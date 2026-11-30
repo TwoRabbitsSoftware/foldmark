@@ -1,0 +1,11 @@
+# Which licence each library of the app is under (F-87, OD-20). The build reads this file and the app's real list of libraries (the runtime classpath of
+# each build), writes the list the licence screen shows, and FAILS if a library has no line here: a new library cannot ship without its licence being
+# recorded. A line is "group[:name] = licence"; the longest match wins. The licences are: apache-2.0, agpl-3.0.
+# Each line was checked against the library's own POM (scripts/quality/check-library-licences.ps1 does that check again).
+androidx.                      = apache-2.0
+org.jetbrains.kotlin:          = apache-2.0
+org.jetbrains.kotlinx:         = apache-2.0
+org.jetbrains:annotations      = apache-2.0
+org.jspecify:                  = apache-2.0
+com.google.guava:listenablefuture = apache-2.0
+com.artifex.mupdf:             = agpl-3.0

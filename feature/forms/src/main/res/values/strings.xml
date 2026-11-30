@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<resources>
+    <!-- The form bar (F-50, design frame FormBar) -->
+    <string name="form_bar_label">Form</string>
+    <string name="form_previous">Previous field</string>
+    <string name="form_next">Next field</string>
+    <string name="form_done">Done</string>
+    <string name="form_check">Check</string>
+    <string name="form_uncheck">Uncheck</string>
+    <string name="form_position">Field %1$d of %2$d</string>
+
+    <!-- The hint at the top of a document that has a form (S-02) -->
+    <plurals name="form_hint">
+        <item quantity="one">This document has a form · %1$d of %2$d filled</item>
+        <item quantity="other">This document has a form · %1$d of %2$d filled</item>
+    </plurals>
+    <string name="form_show_fields">Show fields</string>
+    <string name="form_hide_fields">Hide fields</string>
+    <string name="form_fill_in">Fill in</string>
+
+    <!-- The choice list (SH-10) -->
+    <string name="choice_close">Close</string>
+    <string name="choice_position_one">Field %1$d of %2$d · choose one</string>
+    <string name="choice_position_any">Field %1$d of %2$d · choose any</string>
+    <string name="choice_type_own">Or type your own</string>
+    <string name="choice_type_own_hint">Type your own answer</string>
+    <string name="choice_done">Done</string>
+    <string name="choice_row_selected">%1$s, selected</string>
+    <string name="choice_row_not_selected">%1$s, not selected</string>
+
+    <!-- Short messages (F-50) -->
+    <plurals name="form_field_full">
+        <item quantity="one">This field is full: it holds up to %1$d character.</item>
+        <item quantity="other">This field is full: it holds up to %1$d characters.</item>
+    </plurals>
+    <string name="form_read_only">This field can\'t be changed.</string>
+    <string name="form_not_saved">That answer could not be put in the form. Nothing was changed.</string>
+    <string name="form_held_back">Earlier unsaved changes can\'t be shown on this file</string>
+
+    <!-- D-12: the author of the document does not allow filling in its form (F-04, F-50). The words are those of the other restrictions (SH-07, SH-06). -->
+    <string name="form_restricted_title">Filling in is unavailable</string>
+    <string name="form_restricted_body">The author of this document does not allow changes to it. You can still read and search it.</string>
+    <string name="form_restricted_ok">OK</string>
+
+    <!-- Notices about the kind of form (F-50, the notices of 04-screens) -->
+    <string name="notice_xfa_hybrid">This form was made for Adobe. Some parts of it may not work here.</string>
+    <string name="notice_xfa_pure">This form can\'t be filled in this app. You can read it, or open it in Adobe Acrobat Reader.</string>
+    <string name="notice_scripts_not_run">Scripts in forms are not run, so automatic totals and checks do not work.</string>
+    <string name="notice_ok">OK</string>
+</resources>

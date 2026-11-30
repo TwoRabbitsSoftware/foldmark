@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SH-07's three markup rows (F-40, WO-18): the words of Underline, Strike-out and Squiggly in the text selection's menu. Highlight is WO-16's own row. -->
+<resources>
+    <string name="selection_underline">Underline</string>
+    <string name="selection_strike_out">Strike-out</string>
+    <string name="selection_squiggly">Squiggly</string>
+    <string name="selection_markup_read_only_reason">This file is read-only, so it cannot be marked up.</string>
+    <string name="selection_markup_restricted_reason">The author of this document does not allow changes to it. You can still read and search it.</string>
+</resources>

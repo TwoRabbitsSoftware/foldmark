@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- No INTERNET and no storage permission (OD-07): files come through the system picker, nothing leaves the phone. -->
+
+    <application
+        android:name=".FoldmarkApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="${appLabel}"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Foldmark">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- "Open with": only content addresses (F-02); the app copies the file on arrival and refuses every other scheme. The MIME types are exactly F-98's table and PDF
+                 (never a wildcard type; no JPEG XR): `FileFormats.acceptedMimeTypes`, which a test compares with this list. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/epub+zip" />
+                <data android:mimeType="application/haansofthwpx" />
+                <data android:mimeType="application/oxps" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/vnd.comicbook+zip" />
+                <data android:mimeType="application/vnd.hancom.hwpx" />
+                <data android:mimeType="application/vnd.ms-xpsdocument" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+                <data android:mimeType="application/x-cbt" />
+                <data android:mimeType="application/x-cbz" />
+                <data android:mimeType="application/x-fictionbook" />
+                <data android:mimeType="application/x-mobipocket-ebook" />
+                <data android:mimeType="application/xhtml+xml" />
+                <data android:mimeType="application/xps" />
+                <data android:mimeType="image/bmp" />
+                <data android:mimeType="image/gif" />
+                <data android:mimeType="image/jp2" />
+                <data android:mimeType="image/jpeg" />
+                <data android:mimeType="image/jpx" />
+                <data android:mimeType="image/png" />
+                <data android:mimeType="image/svg+xml" />
+                <data android:mimeType="image/tiff" />
+                <data android:mimeType="image/vnd.adobe.photoshop" />
+                <data android:mimeType="image/x-jbig2" />
+                <data android:mimeType="image/x-pkm" />
+                <data android:mimeType="image/x-portable-anymap" />
+                <data android:mimeType="image/x-portable-arbitrarymap" />
+                <data android:mimeType="image/x-portable-bitmap" />
+                <data android:mimeType="image/x-portable-floatmap" />
+                <data android:mimeType="image/x-portable-graymap" />
+                <data android:mimeType="image/x-portable-pixmap" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <!-- "Open with" from a provider that gives no type: the name's extension (F-98 "Opening"). No type is declared here, so this never matches an address that has one; the extensions are
+                 `FileFormats.acceptedExtensions` (a test compares). Android's simple path patterns are case sensitive and have no character sets, so each extension is listed in lower case and in upper case (a name in mixed case is not
+                 matched here; the file picker takes it). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:pathPattern=".*\\.bmp" />
+                <data android:pathPattern=".*\\.BMP" />
+                <data android:pathPattern=".*\\.cbt" />
+                <data android:pathPattern=".*\\.CBT" />
+                <data android:pathPattern=".*\\.cbz" />
+                <data android:pathPattern=".*\\.CBZ" />
+                <data android:pathPattern=".*\\.epub" />
+                <data android:pathPattern=".*\\.EPUB" />
+                <data android:pathPattern=".*\\.fb2" />
+                <data android:pathPattern=".*\\.FB2" />
+                <data android:pathPattern=".*\\.gif" />
+                <data android:pathPattern=".*\\.GIF" />
+                <data android:pathPattern=".*\\.hwpx" />
+                <data android:pathPattern=".*\\.HWPX" />
+                <data android:pathPattern=".*\\.htm" />
+                <data android:pathPattern=".*\\.HTM" />
+                <data android:pathPattern=".*\\.html" />
+                <data android:pathPattern=".*\\.HTML" />
+                <data android:pathPattern=".*\\.j2k" />
+                <data android:pathPattern=".*\\.J2K" />
+                <data android:pathPattern=".*\\.jb2" />
+                <data android:pathPattern=".*\\.JB2" />
+                <data android:pathPattern=".*\\.jbig2" />
+                <data android:pathPattern=".*\\.JBIG2" />
+                <data android:pathPattern=".*\\.jfif" />
+                <data android:pathPattern=".*\\.JFIF" />
+                <data android:pathPattern=".*\\.jp2" />
+                <data android:pathPattern=".*\\.JP2" />
+                <data android:pathPattern=".*\\.jpeg" />
+                <data android:pathPattern=".*\\.JPEG" />
+                <data android:pathPattern=".*\\.jpg" />
+                <data android:pathPattern=".*\\.JPG" />
+                <data android:pathPattern=".*\\.jpx" />
+                <data android:pathPattern=".*\\.JPX" />
+                <data android:pathPattern=".*\\.log" />
+                <data android:pathPattern=".*\\.LOG" />
+                <data android:pathPattern=".*\\.md" />
+                <data android:pathPattern=".*\\.MD" />
+                <data android:pathPattern=".*\\.mobi" />
+                <data android:pathPattern=".*\\.MOBI" />
+                <data android:pathPattern=".*\\.oxps" />
+                <data android:pathPattern=".*\\.OXPS" />
+                <data android:pathPattern=".*\\.pam" />
+                <data android:pathPattern=".*\\.PAM" />
+                <data android:pathPattern=".*\\.pbm" />
+                <data android:pathPattern=".*\\.PBM" />
+                <data android:pathPattern=".*\\.pdb" />
+                <data android:pathPattern=".*\\.PDB" />
+                <data android:pathPattern=".*\\.pdf" />
+                <data android:pathPattern=".*\\.PDF" />
+                <data android:pathPattern=".*\\.pfm" />
+                <data android:pathPattern=".*\\.PFM" />
+                <data android:pathPattern=".*\\.pgm" />
+                <data android:pathPattern=".*\\.PGM" />
+                <data android:pathPattern=".*\\.pkm" />
+                <data android:pathPattern=".*\\.PKM" />
+                <data android:pathPattern=".*\\.png" />
+                <data android:pathPattern=".*\\.PNG" />
+                <data android:pathPattern=".*\\.pnm" />
+                <data android:pathPattern=".*\\.PNM" />
+                <data android:pathPattern=".*\\.ppm" />
+                <data android:pathPattern=".*\\.PPM" />
+                <data android:pathPattern=".*\\.pptx" />
+                <data android:pathPattern=".*\\.PPTX" />
+                <data android:pathPattern=".*\\.prc" />
+                <data android:pathPattern=".*\\.PRC" />
+                <data android:pathPattern=".*\\.psd" />
+                <data android:pathPattern=".*\\.PSD" />
+                <data android:pathPattern=".*\\.svg" />
+                <data android:pathPattern=".*\\.SVG" />
+                <data android:pathPattern=".*\\.text" />
+                <data android:pathPattern=".*\\.TEXT" />
+                <data android:pathPattern=".*\\.tif" />
+                <data android:pathPattern=".*\\.TIF" />
+                <data android:pathPattern=".*\\.tiff" />
+                <data android:pathPattern=".*\\.TIFF" />
+                <data android:pathPattern=".*\\.txt" />
+                <data android:pathPattern=".*\\.TXT" />
+                <data android:pathPattern=".*\\.xhtml" />
+                <data android:pathPattern=".*\\.XHTML" />
+                <data android:pathPattern=".*\\.xlsx" />
+                <data android:pathPattern=".*\\.XLSX" />
+                <data android:pathPattern=".*\\.xps" />
+                <data android:pathPattern=".*\\.XPS" />
+                <data android:pathPattern=".*\\.docx" />
+                <data android:pathPattern=".*\\.DOCX" />
+            </intent-filter>
+            <!-- Share to the app: the same types. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/epub+zip" />
+                <data android:mimeType="application/haansofthwpx" />
+                <data android:mimeType="application/oxps" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/vnd.comicbook+zip" />
+                <data android:mimeType="application/vnd.hancom.hwpx" />
+                <data android:mimeType="application/vnd.ms-xpsdocument" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+                <data android:mimeType="application/x-cbt" />
+                <data android:mimeType="application/x-cbz" />
+                <data android:mimeType="application/x-fictionbook" />
+                <data android:mimeType="application/x-mobipocket-ebook" />
+                <data android:mimeType="application/xhtml+xml" />
+                <data android:mimeType="application/xps" />
+                <data android:mimeType="image/bmp" />
+                <data android:mimeType="image/gif" />
+                <data android:mimeType="image/jp2" />
+                <data android:mimeType="image/jpeg" />
+                <data android:mimeType="image/jpx" />
+                <data android:mimeType="image/png" />
+                <data android:mimeType="image/svg+xml" />
+                <data android:mimeType="image/tiff" />
+                <data android:mimeType="image/vnd.adobe.photoshop" />
+                <data android:mimeType="image/x-jbig2" />
+                <data android:mimeType="image/x-pkm" />
+                <data android:mimeType="image/x-portable-anymap" />
+                <data android:mimeType="image/x-portable-arbitrarymap" />
+                <data android:mimeType="image/x-portable-bitmap" />
+                <data android:mimeType="image/x-portable-floatmap" />
+                <data android:mimeType="image/x-portable-graymap" />
+                <data android:mimeType="image/x-portable-pixmap" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- Share (F-73): the temporary copies in cache/share are handed to the receiving app through this provider and nothing else. Never exported; the receiving
+             app gets read access to the one file it was sent. The open path refuses this authority when it comes from another app (F-02, AppShare.isOwnAddress). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths" />
+        </provider>
+
+        <!-- The alarm that removes the temporary copies of Share after a day (AppShare.SweepReceiver). -->
+        <receiver android:name=".SweepReceiver" android:exported="false" />
+    </application>
+</manifest>

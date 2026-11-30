@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<resources>
+    <!-- The save status line (04-screens) -->
+    <string name="status_no_changes">No changes</string>
+    <!-- annotate mode's top bar, second line, for a read-only file with no changes (04 S-03) -->
+    <string name="annotate_bar_read_only">Read-only · Save becomes Save a copy</string>
+    <plurals name="status_unsaved">
+        <item quantity="one">%1$d change, not saved yet</item>
+        <item quantity="other">%1$d changes, not saved yet</item>
+    </plurals>
+    <string name="status_saving">Saving… %1$d%%</string>
+    <string name="status_checking">Checking the saved file…</string>
+    <string name="status_saved">Saved just now</string>
+    <string name="status_not_saved">Not saved: %1$s</string>
+    <string name="status_incomplete">Not saved: the file may be incomplete</string>
+    <string name="status_hint_unfinished">The last save did not finish</string>
+    <string name="status_resolve">Resolve</string>
+    <string name="status_save_a_copy_only">Changes can\'t be saved into this file</string>
+    <string name="status_low_storage">Not enough space to save</string>
+    <string name="action_save">Save</string>
+    <string name="wait_for_save">Wait for the save to finish</string>
+
+    <!-- Why a save failed: short (status line) and long (Save failed) -->
+    <string name="reason_short_no_space">storage full</string>
+    <string name="reason_short_read_only_place">this place can\'t be written to</string>
+    <string name="reason_short_io">the file could not be written</string>
+    <string name="reason_short_engine">the app had to reload the file</string>
+    <string name="reason_short_not_available">the file can\'t be reached</string>
+    <string name="reason_short_not_open">no document is open</string>
+    <string name="reason_short_unknown">something went wrong</string>
+    <string name="reason_short_changed_elsewhere">the file may have changed elsewhere</string>
+    <string name="reason_short_backup_missing">the backup of your original is missing</string>
+    <string name="reason_short_unfinished_unreadable">an unfinished save can\'t be read</string>
+    <string name="reason_long_no_space">Not enough space to save</string>
+    <string name="reason_long_read_only_place">This place can\'t be written to</string>
+    <string name="reason_long_io">The file could not be written</string>
+    <string name="reason_long_engine">The app had to reload the file while saving. Nothing was changed in your file. Try again.</string>
+    <string name="reason_long_not_available">The file can\'t be found or reached</string>
+    <string name="reason_long_not_open">No document is open</string>
+    <string name="reason_long_unknown">Something went wrong</string>
+    <string name="reason_long_changed_elsewhere">This file may have been changed by another app since you opened it, so the automatic save stopped. Nothing was written to the file and your changes are kept. Save, or Save a copy, to choose what to do.</string>
+    <string name="reason_long_backup_missing">The backup of your original is missing, so the unfinished save can\'t be finished safely. Nothing was changed in your file now. Use Save a copy to keep your work.</string>
+    <string name="reason_long_backup_missing_restore">The backup of your original is missing, so the unfinished save can\'t be finished safely. Nothing was changed in your file now. Use Save a copy to keep your work, or restore the old version.</string>
+    <string name="reason_long_unfinished_unreadable">The note about an unfinished save can\'t be read, so the app can\'t tell whether one is waiting. Nothing was deleted and nothing was changed in your file. Use Save a copy to keep your work.</string>
+    <string name="status_cant_tell">Can\'t tell whether the last save finished</string>
+    <string name="status_holds_new">Your file holds the new version</string>
+    <string name="cant_tell_title">An unfinished save can\'t be read</string>
+    <string name="cant_tell_copy_made">Your copy is saved and was checked. You can remove what the unreadable save left on this phone; your document stays open as it is.</string>
+    <string name="cant_tell_body">The note about the last save is damaged, so the app can\'t tell whether a save was left unfinished. Nothing was deleted and nothing was changed in your file. Save a copy keeps your work as a new file.</string>
+    <string name="cant_tell_body_read_only">The note about the last save is damaged, so the app can\'t tell whether a save was left unfinished. Nothing was deleted and nothing was changed in your file. You can save a copy once this document can be edited again.</string>
+    <string name="copy_file_name">%1$s (copy).pdf</string>
+    <string name="copy_default_name">the copy</string>
+    <string name="save_failed_title">Couldn\'t save</string>
+    <string name="save_failed_try_again">Try again</string>
+    <string name="save_failed_info">%1$s. Your changes are safe on this phone.</string>
+
+    <!-- D-17: the last save did not finish -->
+    <string name="d17_title">The last save of %1$s did not finish</string>
+    <string name="d17_lead">Your changes are safe.</string>
+    <string name="d17_never_started">The file is still the version saved at %1$s. Your newer changes are kept on this phone.</string>
+    <string name="d17_copy_started">The file may be incomplete. Your complete new version is safe on this phone.</string>
+    <string name="d17_finish">Finish saving</string>
+    <string name="d17_save_a_copy">Save a copy</string>
+    <string name="d17_restore">Restore the old version</string>
+    <string name="d17_later">Later</string>
+    <string name="d17_restore_unavailable_partly">The file was partly overwritten by the interrupted save, and the backup of the old version can\'t be used, so the old version can\'t be restored here. Save a copy keeps your work.</string>
+    <string name="d17_restore_unavailable_unknown">The app can\'t confirm that the old version is still intact, so it can\'t be restored here. Save a copy keeps your work.</string>
+    <string name="d17_na_body">This unfinished save holds %1$s on this phone. The file can\'t be found, so the save can\'t be finished here.</string>
+    <string name="d17_find_file">Find file</string>
+    <string name="d17_save_new_copy">Save the new version as a copy</string>
+    <string name="d17_save_old_copy">Save the old version as a copy</string>
+    <string name="d17_remove">Remove this unfinished save</string>
+    <string name="d17_restore_confirm_title">Restore the old version of %1$s?</string>
+    <string name="d17_restore_confirm_body">Your newer changes will be deleted.</string>
+    <string name="d17_restore_confirm_yes">Restore</string>
+    <string name="d17_remove_confirm_title">Remove the unfinished save of %1$s?</string>
+    <string name="d17_remove_confirm_body">This deletes the newer version and the backup of the old version kept on this phone (%1$s). Your newer version is safe in %2$s.</string>
+    <string name="d17_remove_confirm_yes">Remove</string>
+    <string name="cant_tell_remove_confirm_body">This deletes the damaged note, the newer version and the backup of the old version kept on this phone (%1$s). %2$s itself may be incomplete. Your newer version is safe in %3$s.</string>
+    <string name="d17_holds_new">Your file holds the new version. It couldn\'t be switched to here.</string>
+    <string name="d17_read_only_note">This document is open read-only, so the save can\'t be finished here. Save a copy keeps your work as a new file.</string>
+    <string name="cancel">Cancel</string>
+
+    <!-- D-07: file changed elsewhere -->
+    <string name="d07_title">This file was changed elsewhere</string>
+    <string name="d07_cant_tell_title">The app can\'t tell whether this file was changed elsewhere</string>
+    <string name="d07_body">Overwrite will remove the other changes.</string>
+    <string name="d07_save_a_copy">Save a copy…</string>
+    <string name="d07_overwrite">Overwrite</string>
+    <string name="d07_restore_body">Another app changed \"%1$s\" after the last save stopped. Restore anyway puts the old version back over it and removes the other app\'s changes.</string>
+    <string name="d07_restore_copy_body">Save a copy… keeps your newer version as a new file. Cancel goes back to the earlier choices.</string>
+    <string name="d07_restore_anyway">Restore anyway</string>
+
+    <!-- D-05: read-only or repaired file -->
+    <string name="d05_title">This file can\'t be changed here</string>
+    <string name="d05_read_only">Changes can\'t be saved into this file. It is read-only, or it was opened from another app (Open with or Share), which gives Foldmark only temporary access. You can save a copy.</string>
+    <string name="d05_repaired">This file was damaged and has been repaired for viewing. To keep the original safe, changes are saved as a copy. Some content may be missing from the copy.</string>
+    <string name="d05_save_a_copy">Save a copy</string>
+    <string name="d05_keep_editing">Keep editing</string>
+
+    <!-- D-11 and D-02: discard -->
+    <string name="d11_title">Discard all unsaved changes?</string>
+    <string name="d11_body">This can\'t be undone.</string>
+    <string name="d11_discard">Discard</string>
+    <string name="d02_title">Unsaved changes</string>
+    <string name="d02_save">Save</string>
+    <string name="d02_save_a_copy">Save a copy</string>
+    <string name="d02_discard">Discard</string>
+    <string name="d02_keep_editing">Keep editing</string>
+
+    <!-- D-03 Recover changes (WO-11) -->
+    <string name="d03_title">Recover changes</string>
+    <plurals name="d03_body">
+        <item quantity="one">“%2$s” has %1$d change from %3$s that was never saved.</item>
+        <item quantity="other">“%2$s” has %1$d changes from %3$s that were never saved.</item>
+    </plurals>
+    <string name="d03_body_changed">“%1$s” was changed outside Foldmark since you made these changes, so they can\'t be put back over it. You can restore them as a copy.</string>
+    <string name="d03_restore">Restore</string>
+    <string name="d03_restore_as_copy">Restore as a copy</string>
+    <string name="d03_discard">Discard</string>
+
+    <!-- S1 and the put-back -->
+    <string name="s1_title">Couldn\'t finish saving over this file</string>
+    <plurals name="s1_info">
+        <item quantity="one">Nothing is lost. The check after writing failed, and putting the backup back failed too. Your %1$d change and the backup of the old version are kept on this phone. Use Save a copy now, or open the file later to finish saving or restore the old version.</item>
+        <item quantity="other">Nothing is lost. The check after writing failed, and putting the backup back failed too. Your %1$d changes and the backup of the old version are kept on this phone. Use Save a copy now, or open the file later to finish saving or restore the old version.</item>
+    </plurals>
+    <string name="s1_save_a_copy">Save a copy…</string>
+    <string name="s1_not_now">Not now</string>
+    <string name="put_back_title">Couldn\'t save over this file</string>
+    <string name="put_back_body">Your original is back exactly as it was, and your edits are kept. Use Save a copy.</string>
+    <string name="ok">OK</string>
+
+    <string name="restore_failed_title">Couldn\'t restore the old version</string>
+    <string name="restore_failed_body">Your newer version and the backup are both kept. Try again, or Save a copy.</string>
+    <string name="restore_failed_info">Nothing was deleted. Putting the backup back failed its check. Cancel goes back to the earlier choices, where Finish saving and Save a copy… are still offered.</string>
+    <string name="restore_failed_try_again">Try again</string>
+
+    <!-- Low storage -->
+    <string name="low_storage_title">Not enough space to save</string>
+    <string name="low_storage_body">Saving over this file needs about %1$s free on this phone. Reading still works, and Save a copy is available. Editing waits until there is space.</string>
+
+    <!-- SH-05 Share (F-73): the words of the design (SH-05_*_unsaved-changes, *_pending-save-old-version, *_pending-save-old-unavailable) -->
+    <string name="share_title">Share \u201c%1$s\u201d</string>
+    <string name="share_subtitle">Then Android\u2019s share sheet opens</string>
+    <string name="share_subtitle_pending">The last save didn\u2019t finish. Then Android\u2019s share sheet opens</string>
+    <string name="share_close">Close</string>
+    <string name="share_with_changes">Share with changes</string>
+    <plurals name="share_with_changes_detail">
+        <item quantity="one">Includes your %1$d unsaved change. The file itself isn\u2019t changed.</item>
+        <item quantity="other">Includes your %1$d unsaved changes. The file itself isn\u2019t changed.</item>
+    </plurals>
+    <plurals name="share_with_changes_detail_pending">
+        <item quantity="one">Your complete new version, with its %1$d change. The file itself isn\u2019t changed.</item>
+        <item quantity="other">Your complete new version, with all %1$d changes. The file itself isn\u2019t changed.</item>
+    </plurals>
+    <string name="share_with_changes_detail_pending_no_count">Your complete new version. The file itself isn\u2019t changed.</string>
+    <string name="share_original">Share original</string>
+    <string name="share_original_detail">The file as it was last saved, without your changes.</string>
+    <string name="share_old_version">Share the old version</string>
+    <string name="share_old_version_detail">The version from before the save, taken from its backup. Your changes aren\u2019t included.</string>
+    <string name="share_old_version_unavailable">The file may be incomplete. Share with changes, or finish saving first.</string>
+    <string name="share_preparing">Preparing file</string>
+    <string name="share_failed_title">Could not prepare the file</string>
+    <string name="share_failed_info">Nothing was shared, and your file and your changes are as they were: %1$s.</string>
+    <string name="share_failed_old_unavailable">Nothing was shared. The old version cannot be shared now.</string>
+    <string name="share_failed_changes_unavailable">Earlier unsaved changes can\'t be shown on this file, so they can\'t be shared yet.</string>
+    <string name="share_with_changes_read_only">Earlier unsaved changes can\'t be shown on this file, so they can\'t be shared yet.</string>
+    <string name="menu_share">Share</string>
+    <string name="menu_share_spoken">Share this file</string>
+
+    <!-- Find file refused (cycle 38, F-03 "One document per file") -->
+    <string name="find_refused_title">Can\'t use this file</string>
+    <string name="find_refused_body">This file already has unsaved changes or an unfinished save in Foldmark. Open it from Home to finish them first.</string>
+</resources>

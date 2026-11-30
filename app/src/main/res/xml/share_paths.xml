@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- The only files Foldmark's file provider serves: the temporary copies Share makes (F-73), in the cache folder "share". Nothing else of the app's files. -->
+<paths>
+    <cache-path name="share" path="share/" />
+</paths>

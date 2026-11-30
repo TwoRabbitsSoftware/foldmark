@@ -1,0 +1,20 @@
+# The fonts that are compiled into the MuPDF library of the app (F-87: the licence screen lists the fonts the app contains), by the PostScript name each font carries inside the library.
+# Found by reading the library: the Android package com.artifex.mupdf:fitz 1.28.5 is built (mupdf-android-fitz, tag 1.28.5) with MuPDF 1.28.5 (commit 8ad45e92f0935d3d87f1db3f873086472a5e1b24)
+# by platform/java/Android.mk with -DTOFU_NOTO -DTOFU_CJK -DTOFU_SIL, which leaves out every Noto, CJK and SIL font and keeps the 14 URW Base 14 fonts (source/fitz/font-table.h).
+# This file is in the app's assets (app/src/main/assets/licenses) so that a test on the phone can read it too.
+# scripts/quality/check-mupdf-fonts.ps1 reads the four libraries of the package and fails when they hold other fonts than these (a new MuPDF version must be read again); a unit test keeps
+# this list and the licence screen's families (LicenceCatalogue.mupdfFonts) in step. A line is "family id = PostScript name".
+mupdf-font-nimbus-sans = NimbusSans-Regular
+mupdf-font-nimbus-sans = NimbusSans-Italic
+mupdf-font-nimbus-sans = NimbusSans-Bold
+mupdf-font-nimbus-sans = NimbusSans-BoldItalic
+mupdf-font-nimbus-roman = NimbusRoman-Regular
+mupdf-font-nimbus-roman = NimbusRoman-Italic
+mupdf-font-nimbus-roman = NimbusRoman-Bold
+mupdf-font-nimbus-roman = NimbusRoman-BoldItalic
+mupdf-font-nimbus-mono = NimbusMonoPS-Regular
+mupdf-font-nimbus-mono = NimbusMonoPS-Italic
+mupdf-font-nimbus-mono = NimbusMonoPS-Bold
+mupdf-font-nimbus-mono = NimbusMonoPS-BoldItalic
+mupdf-font-standard-symbols = StandardSymbolsPS
+mupdf-font-dingbats = Dingbats

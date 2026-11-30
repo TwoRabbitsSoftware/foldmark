@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<resources>
+    <!-- The stylus offer (F-84, designer addition 5): the words of the spec. -->
+    <string name="stylus_offer_title">Draw with the stylus only?</string>
+    <string name="stylus_offer_text">Your finger would scroll and zoom, so you can\'t mark the page by accident. You can change this in Settings.</string>
+    <string name="stylus_offer_turn_on">Turn on</string>
+    <string name="stylus_offer_not_now">Not now</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <path d="M31 34 Q31 31 33.5 33.5 L74.5 74.5 Q77 77 74 77 H34 Q31 77 31 74 Z" fill="#FFFFFF"/>
+  <path d="M33.5 33.5 L74.5 74.5 L47 63 Z" fill="#B6A8F2"/>
+  <path d="M35 68.5 H57 V72.5 H35 Z" fill="#FFB547"/>
+</svg>

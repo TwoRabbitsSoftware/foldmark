@@ -1,0 +1,12 @@
+# The fonts the app can carry (F-87, NFR-25). The build looks at every font file of every module and every source set (a file with a font extension, any case: ttf, otf, ttc, otc, woff, woff2, eot, pfb, pfa, cff,
+# dfont) in `src/*/assets`, in `src/*/res/font*` (qualified folders such as font-v26 too) and in `src/*/res/raw*`, and every file in those folders whose first bytes are a font's (TrueType, OpenType, a collection, woff, woff2, Type 1, bare CFF, EOT), whatever its name, and matches each to a licence row by its WHOLE file name (any case): a name that only starts like another
+# font's (CaveatBrush-Regular.ttf) is another font, and gets no row of its own here. The build FAILS for a font file that no line names, and for a file that is not a font (or a font family XML) in a font
+# folder; the ids found are written into the app (licenses/fonts.txt), and the licence screen lists a font only when its file is in the app.
+# A line is "id = file name ; another file name": the id is the id of the row in LicenceCatalogue (feature/settings). A unit test keeps this file, LicenceCatalogue and the licence texts in step;
+# scripts/quality/font-scan-cases.ps1 tries to get font files past the scan, case by case. The licence texts of all five fonts are already in assets/licenses.
+# (The fonts built into MuPDF are not files of the app: see assets/licenses/mupdf-fonts.txt.)
+inter = inter_regular.ttf ; inter_medium.ttf ; inter_semibold.ttf ; inter_bold.ttf
+dancing-script = dancing_script.ttf
+caveat = caveat.ttf
+homemade-apple = homemade_apple.ttf
+open-sans = open_sans.ttf

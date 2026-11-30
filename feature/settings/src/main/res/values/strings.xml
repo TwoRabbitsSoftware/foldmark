@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<resources>
+    <!-- S-06 Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_state_on">On</string>
+    <string name="settings_state_off">Off</string>
+    <string name="menu_settings">Settings</string>
+    <string name="menu_settings_spoken">Settings</string>
+
+    <!-- Appearance -->
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_light_dark">Light or dark</string>
+    <string name="settings_mode_system">Follow system</string>
+    <string name="settings_mode_light">Light</string>
+    <string name="settings_mode_dark">Dark</string>
+    <string name="settings_colour_theme">Colour theme</string>
+    <string name="settings_theme_ink">Ink</string>
+    <string name="settings_theme_sage">Sage</string>
+    <string name="settings_theme_plum">Plum</string>
+    <string name="settings_theme_ember">Ember</string>
+    <string name="settings_theme_wallpaper">Wallpaper</string>
+    <string name="settings_wallpaper_needs_12">Wallpaper colours need Android 12 or later.</string>
+    <string name="settings_wallpaper_fell_back">The colours of this wallpaper are not easy enough to read, so Ink is used.</string>
+
+    <!-- Reading -->
+    <string name="settings_reading">Reading</string>
+    <string name="settings_remember_position">Remember reading position</string>
+    <string name="settings_remember_position_note">Open each file where you left off</string>
+    <string name="settings_default_zoom">Default zoom for new documents</string>
+    <string name="settings_zoom_fit_width">Fit width</string>
+    <string name="settings_zoom_fit_page">Fit page</string>
+    <string name="settings_ask_links">Ask before opening web links</string>
+    <string name="settings_ask_links_note">Shows the full address first</string>
+
+    <!-- Saving -->
+    <string name="settings_signatures">Signatures</string>
+    <string name="settings_saved_signatures">Saved signatures</string>
+    <string name="settings_signatures_none">None saved · add one</string>
+    <string name="settings_signatures_summary">%1$s, %2$s · add or delete</string>
+    <plurals name="settings_signature_count">
+        <item quantity="one">%d signature</item>
+        <item quantity="other">%d signatures</item>
+    </plurals>
+    <plurals name="settings_initials_count">
+        <item quantity="one">%d initials</item>
+        <item quantity="other">%d initials</item>
+    </plurals>
+    <string name="settings_delete_signatures">Delete saved signatures</string>
+    <string name="settings_delete_signatures_note">Asks first</string>
+    <string name="settings_delete_signatures_title">Delete all saved signatures?</string>
+    <string name="settings_delete_signatures_body">Every saved signature and initials will be deleted from this phone. Signatures already placed in files stay.</string>
+    <string name="settings_delete_signatures_confirm">Delete</string>
+    <string name="settings_delete_signatures_failed">Some saved signatures could not be deleted.</string>
+    <string name="settings_marking_up">Marking up</string>
+    <string name="settings_author">Author name for annotations</string>
+    <string name="settings_author_note">Put on the marks you make, so others can tell who made them. Left blank, no name is written. It is never taken from your account.</string>
+    <string name="settings_author_hint">Your name (optional)</string>
+    <string name="settings_stylus_only">Draw with stylus only</string>
+    <string name="settings_stylus_only_note">Your finger scrolls and zooms</string>
+    <string name="settings_saving">Saving</string>
+    <string name="settings_save_automatically">Save automatically</string>
+    <string name="settings_save_automatically_off">Off: you choose when changes go into the file</string>
+    <string name="settings_save_automatically_on">On: changes go into the file a few seconds after your last change, and when you leave</string>
+
+    <!-- Recent files -->
+    <string name="settings_recent">Recent files</string>
+    <string name="settings_remember_recent">Remember recent files</string>
+    <string name="settings_remember_recent_on">Home lists the files you open</string>
+    <string name="settings_remember_recent_off">Off: Home shows only files with unfinished work</string>
+    <string name="settings_clear_recent">Clear recent files</string>
+    <string name="settings_clear_recent_note">Asks first. The files themselves stay.</string>
+    <string name="settings_clear_title">Clear recent files?</string>
+    <plurals name="settings_clear_body">
+        <item quantity="one">%d file will be removed from the list. The file itself is not deleted.</item>
+        <item quantity="other">%d files will be removed from the list. The files themselves are not deleted.</item>
+    </plurals>
+    <plurals name="settings_clear_staying">
+        <item quantity="one">%d file with unsaved changes or an unfinished save stays on Home.</item>
+        <item quantity="other">%d files with unsaved changes or an unfinished save stay on Home.</item>
+    </plurals>
+    <string name="settings_clear_confirm">Clear</string>
+    <string name="settings_clear_nothing_title">Nothing to clear</string>
+    <string name="settings_clear_nothing_empty">There are no recent files to clear.</string>
+    <string name="settings_clear_failed">The list could not be cleared. Nothing was changed.</string>
+
+    <!-- Storage and reset -->
+    <string name="settings_storage">Storage and reset</string>
+    <string name="settings_delete_drafts">Delete drafts</string>
+    <string name="settings_drafts_none">No unsaved changes on this phone</string>
+    <string name="settings_drafts_summary">Unsaved changes on this phone: %1$s · %2$s</string>
+    <plurals name="settings_files">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <string name="settings_reset_all">Reset all settings</string>
+    <string name="settings_reset_all_note">Asks first</string>
+    <string name="settings_reset_title">Reset all settings?</string>
+    <string name="settings_reset_body">Every setting goes back to how it was when you installed the app. Your recent files, your unsaved changes and your saved signatures are not touched.</string>
+    <string name="settings_reset_confirm">Reset</string>
+
+    <!-- the list of drafts -->
+    <string name="settings_drafts_title">Delete drafts</string>
+    <string name="settings_drafts_empty">There are no unsaved changes on this phone.</string>
+    <string name="settings_drafts_nothing_to_delete">Nothing here can be deleted.</string>
+    <string name="settings_drafts_delete">Delete all drafts</string>
+    <string name="settings_draft_deletable">Unsaved changes · %1$s</string>
+    <string name="settings_draft_pending">The last save did not finish. Finish saving or restore the old version first.</string>
+    <string name="settings_draft_open">Open now. Use Discard changes in its menu.</string>
+    <string name="settings_draft_recovered">Recovered document. Remove it from Home.</string>
+    <string name="settings_draft_spoken">%1$s. %2$s</string>
+    <string name="settings_drafts_dialog_title">Delete all drafts?</string>
+    <plurals name="settings_drafts_dialog_body">
+        <item quantity="one">This deletes the unsaved changes of %1$d file (%2$s). They cannot be brought back:</item>
+        <item quantity="other">This deletes the unsaved changes of %1$d files (%2$s). They cannot be brought back:</item>
+    </plurals>
+    <plurals name="settings_drafts_and_more">
+        <item quantity="one">and %d more</item>
+        <item quantity="other">and %d more</item>
+    </plurals>
+    <string name="settings_drafts_dialog_files_stay">The files themselves are not changed.</string>
+    <plurals name="settings_drafts_dialog_kept">
+        <item quantity="one">%d file on the list is not deleted: an unfinished save, an open document or a recovered document.</item>
+        <item quantity="other">%d files on the list are not deleted: unfinished saves, open documents and recovered documents.</item>
+    </plurals>
+    <string name="settings_drafts_dialog_confirm">Delete</string>
+    <plurals name="settings_drafts_deleted">
+        <item quantity="one">%d draft was deleted.</item>
+        <item quantity="other">%d drafts were deleted.</item>
+    </plurals>
+    <plurals name="settings_drafts_failed">
+        <item quantity="one">%d draft could not be deleted. It stays as it was.</item>
+        <item quantity="other">%d drafts could not be deleted. They stay as they were.</item>
+    </plurals>
+
+    <!-- About -->
+    <string name="settings_help_section">Help and about</string>
+    <string name="settings_help">Help</string>
+    <string name="settings_help_note">How to fill, sign, mark up and save</string>
+    <string name="settings_about">About, licences and source code</string>
+    <string name="settings_about_note">Version %1$s</string>
+</resources>

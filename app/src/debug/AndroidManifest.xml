@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- MuPDF for the tests that use the library themselves, in a process of its own (see MuPdfWorkerService): debug builds only -->
+        <service android:name="com.tworabbitssoftware.foldmark.MuPdfWorkerService" android:process=":mupdf_worker" android:exported="false" />
+        <!-- Debug-build-only screens for PickerRequestsInstrumentedTest (an Activity of the test package would run in another process, so they live here): a host that wires the picker the way MainActivity does, and a stand-in for the system picker. -->
+        <activity android:name="com.tworabbitssoftware.foldmark.PickerHostActivity" android:exported="false" />
+        <activity android:name="com.tworabbitssoftware.foldmark.PickerEchoActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Debug-build-only hosts for the Remove animations tests, each in a process of its own (Compose reads the animator scale once per process): MotionHostActivities.kt. Exported so that the test can start them through the shell (a newer Android refuses a start from the background of the test process). -->
+        <activity android:name="com.tworabbitssoftware.foldmark.MotionOnActivity" android:exported="true" android:process=":motion_on" android:launchMode="singleTask" />
+        <activity android:name="com.tworabbitssoftware.foldmark.MotionRemovedActivity" android:exported="true" android:process=":motion_removed" android:launchMode="singleTask" />
+    </application>
+</manifest>

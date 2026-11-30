@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug builds only: the app depends on this module with debugImplementation. -->
+        <provider
+            android:name="com.tworabbitssoftware.foldmark.testing.fakeprovider.FixtureProvider"
+            android:authorities="${applicationId}.fixtures"
+            android:exported="false" />
+        <!-- A documents provider in its own process that behaves like the bad real-world cases (INV-1 tests). A documents provider must be exported
+             and protected by MANAGE_DOCUMENTS, which only the system (and this app, as the provider's owner) holds. -->
+        <provider
+            android:name="com.tworabbitssoftware.foldmark.testing.fakeprovider.FakeDocumentsProvider"
+            android:authorities="${applicationId}.fake"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS"
+            android:process=":provider" />
+    </application>
+</manifest>

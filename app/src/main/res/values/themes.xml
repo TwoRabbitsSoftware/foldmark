@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<resources>
+    <!-- The window itself; the colours inside come from FoldmarkTheme in Compose. -->
+    <style name="Theme.Foldmark" parent="android:Theme.DeviceDefault.DayNight">
+        <item name="android:actionBarStyle">@style/Foldmark.ActionBar</item>
+    </style>
+
+    <!-- The framework's own title bar ("Foldmark" over Home, Settings and Help) is outside Compose: its title is Inter at the weight of a screen title (600), named here as a font resource (NFR-25, WO-26).
+         The bar's colours are set in code (SystemBarsLook); the font comes from here, so it cannot be lost when the title is set again. -->
+    <style name="Foldmark.ActionBar" parent="android:Widget.DeviceDefault.ActionBar">
+        <item name="android:titleTextStyle">@style/Foldmark.ActionBar.Title</item>
+    </style>
+    <style name="Foldmark.ActionBar.Title" parent="android:TextAppearance.DeviceDefault.Widget.ActionBar.Title">
+        <item name="android:fontFamily">@font/inter_semibold</item>
+        <item name="android:textStyle">normal</item>
+    </style>
+</resources>

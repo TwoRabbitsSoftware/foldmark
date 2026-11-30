@@ -1,0 +1,5 @@
+Čačak Ćuprija Đurđevdan Šabac Žabalj. This sample file is made by the project and holds place names only.
+
+Cacak Cuprija Durdevdan Sabac Zabalj: the same names without the marks, the line the tests search for.
+
+Kraljevo Kragujevac Niš Novi Sad Subotica Zrenjanin Valjevo Vranje Leskovac Smederevo Pančevo Požarevac.

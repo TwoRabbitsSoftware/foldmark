@@ -1,0 +1,47 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm << /XFA 5 0 R /Fields [] >> /NeedsRendering true >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /Helv 4 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<<  /Length 461 >>
+stream
+<?xml version="1.0" encoding="UTF-8"?>
+<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/"><template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form1" layout="tb"><pageSet><pageArea name="Page1"><contentArea x="0.25in" y="0.25in" w="8in" h="10.5in"/></pageArea></pageSet><field name="fullName" w="3in" h="0.3in"><ui><textEdit/></ui></field><field name="agree" w="0.3in" h="0.3in"><ui><checkButton/></ui></field></subform></template></xdp:xdp>
+
+endstream
+endobj
+6 0 obj
+<<  /Length 239 >>
+stream
+0.5 w 0 G
+BT /F1 9 Tf 0 g
+1 0 0 1 50 780 Tm (Please wait...) Tj
+1 0 0 1 50 760 Tm (If this message is not eventually replaced by the proper contents of the document, your PDF viewer may not be able to display this type of document.) Tj
+ET
+
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000015 00000 n 
+0000000123 00000 n 
+0000000180 00000 n 
+0000000318 00000 n 
+0000000415 00000 n 
+0000000928 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+1219
+%%EOF

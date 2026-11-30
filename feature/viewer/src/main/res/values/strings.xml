@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<resources>
+    <!-- Shown while the PDF engine restarts and the same file is reopened. Wording from the specification. -->
+    <string name="viewer_reloading">Reloading document</string>
+    <string name="viewer_opening">Opening document</string>
+    <string name="viewer_page_description">Page %1$d of %2$d</string>
+    <string name="viewer_page_description_scanned">Page %1$d of %2$d, scanned image, no text</string>
+    <string name="viewer_page_description_cut">Page %1$d of %2$d, some of its text is missing</string>
+    <string name="viewer_failed">This document could not be opened</string>
+    <string name="viewer_pages_list">Pages</string>
+    <!-- The name of the whole viewer, which takes the keyboard focus (Ctrl and +, -, 0 zoom). -->
+    <string name="viewer_root_description">Document viewer</string>
+    <string name="window_too_small">Make the window larger to continue</string>
+    <string name="viewer_highlight">Highlight</string>
+    <string name="viewer_highlight_failed">The highlight could not be added</string>
+    <string name="viewer_document_menu">Document menu</string>
+    <string name="viewer_zoom">Zoom</string>
+    <!-- SH-04's Text size row, for a flowing file (F-98) -->
+    <string name="viewer_text_size">Text size</string>
+    <string name="viewer_text_size_smaller">Smaller text</string>
+    <string name="viewer_text_size_larger">Larger text</string>
+    <string name="viewer_text_size_smaller_label">A−</string>
+    <string name="viewer_text_size_larger_label">A+</string>
+    <string name="viewer_text_size_smallest">Smallest text size</string>
+    <string name="viewer_text_size_largest">Largest text size</string>
+    <string name="viewer_text_size_percent">Text size %1$d%%</string>
+    <!-- the first time each Office file opens (F-98), above the pages -->
+    <string name="office_notice">The layout is approximate: fonts and page breaks may differ from the original.</string>
+    <string name="viewer_zoom_out">Zoom out</string>
+    <string name="viewer_zoom_in">Zoom in</string>
+    <string name="viewer_zoom_smallest">Smallest zoom</string>
+    <string name="viewer_zoom_largest">Largest zoom</string>
+    <string name="viewer_fit_width">Fit width</string>
+    <string name="viewer_fit_page">Fit page</string>
+    <string name="viewer_fit_width_tap_for_page">Fit width. Tap for fit page</string>
+    <string name="viewer_fit_page_tap_for_width">Fit page. Tap for fit width</string>
+    <string name="viewer_fit_width_reset">Fit width of the page</string>
+    <!-- The zoom as a share of the page width, shown and announced after every zoom step (SH-04). -->
+    <string name="viewer_zoom_percent">%1$d%% of fit width</string>
+    <!-- Shown when the journal of earlier unsaved changes cannot be put into the file (for example, it has fewer pages now): the document is read-only. -->
+    <string name="viewer_read_only">Earlier unsaved changes can\'t be shown on this file.</string>
+    <!-- A page that cannot be drawn (design S-02, "page failed"). -->
+    <string name="viewer_page_failed_title">Page %1$s can\'t be shown</string>
+    <string name="viewer_page_failed_body_only">This page is damaged. Nothing in the file was changed.</string>
+    <string name="viewer_page_failed_body">Part of this page is damaged. The other pages are fine, and nothing in the file was changed.</string>
+    <string name="viewer_try_again">Try again</string>
+    <!-- D-01: the password. Wording from the design handoff, round 4. -->
+    <string name="password_title">This file needs a password</string>
+    <string name="password_body">“%1$s” is protected. Enter its password to open it. The password isn\'t saved. You\'ll be asked again next time.</string>
+    <string name="password_label">Password</string>
+    <string name="password_hint">Passwords are case-sensitive.</string>
+    <string name="password_wrong">Wrong password. Check it and try again. Passwords are case-sensitive.</string>
+    <string name="password_wrong_short">Wrong password</string>
+    <string name="password_show">Show password</string>
+    <string name="password_hide">Hide password</string>
+    <string name="password_cancel">Cancel</string>
+    <string name="password_open">Open</string>
+    <string name="restore_title">Enter the password to continue</string>
+    <string name="restore_body">Enter the password to continue where you left off. Your unsaved changes are kept.</string>
+    <string name="restore_hint">Cancel goes back to Home and keeps your changes.</string>
+    <!-- D-04: a file cannot be opened. -->
+    <string name="cannot_open_title">Can\'t open this file</string>
+    <string name="cannot_open_not_a_pdf">This file is not a PDF. Nothing in it was changed.</string>
+    <string name="cannot_open_empty">This file is empty. There is nothing to show.</string>
+    <string name="cannot_open_damaged">“%1$s” is damaged and can\'t be repaired. Nothing in the file was changed.</string>
+    <string name="cannot_open_damaged_tip">Try asking the sender for a new copy, or download it again if the download stopped early.</string>
+    <string name="cannot_open_not_found">This file can\'t be found. It may have been moved or deleted.</string>
+    <string name="cannot_open_no_access">This app can\'t read this file. Pick it again to open it.</string>
+    <string name="cannot_open_not_supported_named">Foldmark can’t open this %1$s file.</string>
+    <string name="cannot_open_not_supported_picture">Foldmark can’t open this picture.</string>
+    <string name="file_type_office">Office</string>
+    <string name="cannot_open_not_supported">Foldmark can’t open this file.</string>
+    <string name="cannot_open_unknown">This file can\'t be opened.</string>
+    <string name="cannot_open_close">Close</string>
+    <string name="cannot_open_pick_another">Pick another file</string>
+    <!-- The lasting hint of a repaired file (F-05). -->
+    <string name="repaired_title">This file was damaged</string>
+    <string name="repaired_body">It has been repaired for viewing. To keep the original safe, changes are saved as a copy. Some content may be missing from the copy.</string>
+    <string name="repaired_ok">OK</string>
+    <!-- Page navigation (F-12, SH-09) and the top bar. Spoken names follow the design handoff round 5 (notes/spoken-names.md). -->
+    <string name="pill_text">%1$s / %2$s</string>
+    <string name="pill_spoken">Page %1$s of %2$s. Go to page</string>
+    <string name="scrubber_spoken">Page scrubber, page %1$s of %2$s. Drag to move through the document</string>
+    <string name="scrubber_state">Page %1$s of %2$s</string>
+    <string name="jump_back">Back to page %1$s</string>
+    <string name="jump_back_dismiss">Dismiss</string>
+    <string name="go_title">Go to page</string>
+    <string name="go_you_are_on">You are on page %1$s of %2$s</string>
+    <string name="go_field_label">Page number</string>
+    <string name="go_go">Go</string>
+    <string name="go_close">Close</string>
+    <string name="go_out_of_range">There\'s no page %1$s. This document has pages 1 to %2$s.</string>
+    <string name="go_first_page">First page</string>
+    <string name="go_last_page">Last page</string>
+    <string name="go_footer">After any jump, “Back to page %1$s” stays on the reading screen until you scroll on.</string>
+    <string name="topbar_back">Back to files</string>
+    <string name="topbar_read_only">Read-only</string>
+    <string name="topbar_read_only_spoken">Read-only document. Changes can\'t be saved into this file.</string>
+    <!-- Loading (S-02). -->
+    <string name="opening_status">Opening…</string>
+    <string name="opening_status_copying">Copying to this phone…</string>
+    <string name="opening_title">Opening the file</string>
+    <string name="opening_detail">The first page shows as soon as it\'s ready.</string>
+    <string name="copying_title">Copying to this phone</string>
+    <string name="copying_detail">%1$s of %2$s MB. The file opens when the copy is done.</string>
+    <string name="copying_title_from">Copying from %1$s</string>
+    <string name="loading_bar_name">Loading</string>
+    <string name="opening_cancel">Cancel</string>
+    <string name="large_title">Loading %1$s pages</string>
+    <string name="large_detail">You can read the pages that are ready. Search starts when loading finishes.</string>
+    <string name="viewer_selected_word">Selected: %1$s</string>
+    <!-- SH-01 Contents (F-14) -->
+    <string name="contents_title">Contents</string>
+    <string name="contents_subtitle">From the document\'s outline</string>
+    <string name="contents_close">Close contents</string>
+    <string name="contents_button">Contents</string>
+    <string name="contents_you_are_here">You are here</string>
+    <string name="contents_empty">No contents list in this document</string>
+    <string name="contents_loading">Loading contents</string>
+    <string name="contents_cut_short">This list is cut short: the document has more entries than the phone can show.</string>
+    <string name="contents_cut_short_empty">The contents list of this document is too long to show.</string>
+    <string name="contents_entry_spoken">%1$s, page %2$s</string>
+    <string name="contents_untitled">Page %1$d</string>
+    <string name="contents_untitled_nowhere">Untitled entry</string>
+    <string name="contents_expand">Show the entries under %1$s</string>
+    <string name="contents_collapse">Hide the entries under %1$s</string>
+    <!-- D-06 Open link and the notices links can raise (F-15) -->
+    <string name="link_title">Open this link?</string>
+    <string name="link_body_web">It opens in your browser, outside this app. The address comes from the document, so check it first.</string>
+    <string name="link_body_mail">It opens in your email app, outside this app. The address comes from the document, so check it first.</string>
+    <string name="link_body_phone">It opens in your phone app, outside this app. The number comes from the document, so check it first.</string>
+    <string name="link_address_spoken">Address: %1$s</string>
+    <string name="link_open">Open</string>
+    <string name="link_cancel">Cancel</string>
+    <string name="link_unsupported">This link type is not supported for your safety.</string>
+    <string name="link_no_app">No app on this phone can open this link.</string>
+    <!-- S-03 Viewer in annotate mode (F-40, F-43, F-45, WO-18). The tool order and the TalkBack order are fixed: Select, Highlight, Underline, Strike-out, Squiggly, Pen, Highlighter pen, Eraser. -->
+    <string name="annotate_tools_group">Annotation tools</string>
+    <string name="annotate_tool_select">Select</string>
+    <string name="annotate_tool_highlight">Highlight</string>
+    <string name="annotate_tool_underline">Underline</string>
+    <string name="annotate_tool_strike_out">Strike-out</string>
+    <string name="annotate_tool_squiggly">Squiggly</string>
+    <string name="annotate_tool_pen">Pen</string>
+    <string name="annotate_tool_highlighter_pen">Highlighter pen</string>
+    <string name="annotate_tool_eraser">Eraser</string>
+    <string name="annotate_tool_selected">Selected</string>
+    <string name="annotate_tool_hint_select">tap a mark to change it</string>
+    <string name="annotate_active_line">%1$s · %2$s · %3$s</string>
+    <string name="annotate_active_line_select">%1$s · %2$s</string>
+    <string name="annotate_options">Options</string>
+    <string name="annotate_options_for">Options for %1$s</string>
+    <string name="annotate_more_tools">More tools</string>
+    <string name="annotate_tool_not_selected">Not selected</string>
+    <string name="annotate_unavailable_held_back">Earlier unsaved changes can\'t be shown on this file</string>
+    <string name="annotate_unavailable_restricted">The author of this document does not allow changes to it</string>
+    <string name="annotate_options_none">This tool has no options</string>
+    <string name="annotate_opacity">%1$d%% opacity</string>
+    <string name="annotate_undo">Undo</string>
+    <string name="annotate_redo">Redo</string>
+    <string name="annotate_nothing_to_undo">Nothing to undo</string>
+    <string name="annotate_nothing_to_redo">Nothing to redo</string>
+    <string name="annotate_done">Done</string>
+    <string name="annotate_enter">Annotate</string>
+    <!-- the title of annotate mode's top bar, in place of the file name: its own string, so the button's label can change without the title (04 S-03) -->
+    <string name="annotate_top_bar_title">Annotate</string>
+    <string name="annotate_notice_scanned">This page is a picture with no text, so the highlight is a rectangle where you dragged.</string>
+    <string name="annotate_notice_failed">That change could not be made. Nothing was changed.</string>
+    <string name="annotate_notice_close">Close this message</string>
+    <!-- the colours of F-44, by the stable key of core/model's ToolPalette -->
+    <string name="annotate_colour_yellow">Yellow</string>
+    <string name="annotate_colour_orange">Orange</string>
+    <string name="annotate_colour_red">Red</string>
+    <string name="annotate_colour_pink">Pink</string>
+    <string name="annotate_colour_purple">Purple</string>
+    <string name="annotate_colour_blue">Blue</string>
+    <string name="annotate_colour_teal">Teal</string>
+    <string name="annotate_colour_green">Green</string>
+    <string name="annotate_colour_black">Black</string>
+    <string name="annotate_colour_grey">Grey</string>
+    <string name="annotate_thickness_extra_fine">Extra fine</string>
+    <string name="annotate_thickness_fine">Fine</string>
+    <string name="annotate_thickness_medium">Medium</string>
+    <string name="annotate_thickness_bold">Bold</string>
+    <string name="annotate_thickness_extra_bold">Extra bold</string>
+    <!-- SH-06 Annotation actions (F-43) -->
+    <string name="annotation_sheet_title">Selected mark</string>
+    <string name="annotation_type_highlight">Highlight</string>
+    <string name="annotation_type_underline">Underline</string>
+    <string name="annotation_type_strike_out">Strike-out</string>
+    <string name="annotation_type_squiggly">Squiggly</string>
+    <string name="annotation_type_ink">Drawing</string>
+    <string name="annotation_type_other">Mark from another app</string>
+    <!-- the time of a mark made today, in SH-06's one line ("Highlight · Yellow · today, 21:30") -->
+    <string name="annotation_date_today">today, %1$s</string>
+    <string name="annotation_colour">Colour</string>
+    <string name="annotation_copy">Copy</string>
+    <string name="annotation_delete">Delete</string>
+    <string name="annotation_unavailable">Unavailable</string>
+    <string name="annotation_colour_other_reason">The colour of a mark made in another app cannot be changed here.</string>
+    <string name="annotation_copy_no_text">This mark has no text to copy.</string>
+    <string name="annotation_copy_restricted">The author of this document does not allow copying.</string>
+    <string name="annotation_copied">Copied</string>
+    <string name="annotation_colour_choice">%1$s, %2$s</string>
+    <string name="annotation_close">Close</string>
+    <string name="annotation_deleted">Mark deleted</string>
+</resources>

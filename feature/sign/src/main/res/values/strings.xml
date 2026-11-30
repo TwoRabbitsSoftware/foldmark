@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- S-07 the signing pad, SH-08 the signature picker, D-16 About drawn signatures, Manage saved signatures (F-51, F-55, WO-23). -->
+<resources>
+    <!-- S-07 -->
+    <string name="pad_title_signature">Your signature</string>
+    <string name="pad_title_initials">Your initials</string>
+    <string name="pad_for">For %1$s</string>
+    <string name="pad_close">Close</string>
+    <string name="pad_tab_draw">Draw</string>
+    <string name="pad_tab_type">Type</string>
+    <string name="pad_tabs">Draw or type</string>
+    <string name="pad_sign_here">Sign here</string>
+    <string name="pad_describe_empty">Signing pad, empty. Sign with a finger or stylus, or use the Type tab.</string>
+    <plurals name="pad_describe_strokes">
+        <item quantity="one">Signing pad, %d stroke drawn.</item>
+        <item quantity="other">Signing pad, %d strokes drawn.</item>
+    </plurals>
+    <string name="pad_undo_stroke">Undo stroke</string>
+    <string name="pad_clear">Clear</string>
+    <string name="pad_type_label">Type your name</string>
+    <string name="pad_type_label_initials">Type your initials</string>
+    <string name="pad_sample_name">Your name</string>
+    <string name="pad_style_dancing_script">Dancing Script</string>
+    <string name="pad_style_caveat">Caveat</string>
+    <string name="pad_style_homemade_apple">Homemade Apple</string>
+    <string name="pad_style_lacks">This style doesn\'t have these letters: %1$s</string>
+    <string name="pad_style_selected">Selected</string>
+    <string name="pad_style_spoken">%1$s style: %2$s</string>
+    <string name="pad_note_no_style">No handwriting style has every letter of this name, so the letters a style doesn\'t have are drawn in a plain font (Open Sans). Pick the style you like.</string>
+    <string name="pad_note_no_font">No font in Foldmark has %1$s, so they can\'t go into this signature.</string>
+    <string name="pad_remove_letters">Remove %1$s</string>
+    <string name="pad_draw_instead">Draw instead</string>
+    <string name="pad_picture_note">This is a picture of your signature. It is not a certificate-based digital signature.</string>
+    <string name="pad_save_signature">Save this signature for next time</string>
+    <string name="pad_save_initials">Save these initials for next time</string>
+    <string name="pad_cancel">Cancel</string>
+    <string name="pad_done">Done</string>
+    <string name="pad_save_in_settings">Save</string>
+
+    <!-- SH-08 -->
+    <string name="picker_title">Choose a signature</string>
+    <string name="picker_fits">It will fit inside %1$s</string>
+    <string name="picker_close">Close</string>
+    <string name="picker_drawn">Drawn signature</string>
+    <string name="picker_typed">Typed signature</string>
+    <string name="picker_initials">Initials</string>
+    <string name="picker_added">Added %1$s</string>
+    <string name="picker_manage">Manage</string>
+    <string name="picker_new">New signature</string>
+    <string name="picker_private">Saved signatures stay in this app\'s private storage and aren\'t included in phone backups.</string>
+
+    <!-- D-16 -->
+    <string name="d16_title">About drawn signatures</string>
+    <string name="d16_body">This places a picture of your signature. It is not a certificate-based digital signature.</string>
+    <string name="d16_learn_more">Learn more</string>
+    <string name="d16_ok">OK</string>
+
+    <!-- what the person is told after signing -->
+    <string name="notice_not_kept">This signature was placed, but it couldn\'t be kept for next time.</string>
+    <string name="notice_store_full">This signature was placed. You already keep 5; delete one in Settings to keep this one.</string>
+    <string name="notice_cannot_place">This signature is ready, but placing signatures on a page isn\'t available yet.</string>
+    <string name="notice_place_failed">The signature couldn\'t be placed.</string>
+    <string name="notice_ok">OK</string>
+
+    <!-- Manage (S-06) -->
+    <string name="manage_title">Saved signatures</string>
+    <string name="manage_back">Back</string>
+    <string name="manage_empty">No saved signatures. A signature you keep for next time is listed here.</string>
+    <plurals name="manage_summary">
+        <item quantity="one">%1$d of %2$d kept. It stays in this app\'s private storage and isn\'t included in phone backups.</item>
+        <item quantity="other">%1$d of %2$d kept. They stay in this app\'s private storage and aren\'t included in phone backups.</item>
+    </plurals>
+    <string name="manage_delete">Delete</string>
+    <string name="manage_delete_spoken">Delete %1$s</string>
+    <string name="manage_add_signature">Add a signature</string>
+    <string name="manage_add_initials">Add initials</string>
+    <string name="manage_full">You keep 5 already. Delete one to add another.</string>
+    <string name="manage_confirm_title">Delete this signature?</string>
+    <string name="manage_confirm_body">It will be deleted from this phone. Signatures already placed in files stay.</string>
+    <string name="manage_confirm_delete">Delete</string>
+    <string name="manage_confirm_cancel">Cancel</string>
+</resources>

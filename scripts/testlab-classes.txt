@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Every instrumented test class of app/src/androidTest (a class with at least one @Test) and where it runs on a real phone in a cloud lab (docs/testing/device-cloud.md).
+# One class per line: <ClassName> <suite> [# why]. The suite is one of: core, viewer, annotate, screens-1, screens-2 (run by scripts/testlab-run.ps1 -Suite ...)
+# or host (started by a host script with arguments: it skips itself in a lab). The rule is checked by scripts/quality/testlab-classes-check.ps1 (a new class must be put here).
+# 'guarded' = some or all tests start with DeviceKind.assumeEmulator and are skipped (with the reason) on a real phone, because they change the phone itself (display size, navigation mode, rotation, fold).
+
+AccessibilityAuditM7aTest                                  screens-1 # guarded: skips on a real phone (changes the phone)
+AccessibilityAuditM7bRealScreensTest                       screens-1 # guarded: skips on a real phone (changes the phone)
+AccessibilityAuditM7bTest                                  screens-1
+AccessibilityChecksAreLiveTest                             screens-1
+AnimationsOnM7bTest                                        screens-1 # guarded: skips on a real phone (changes the phone)
+AnimationsRemovedM7bTest                                   screens-1 # guarded: skips on a real phone (changes the phone)
+AnnotateCompactHeightInstrumentedTest                      annotate  # guarded: skips on a real phone (changes the phone)
+AnnotateModeInstrumentedTest                               annotate
+AnnotateOverlayTouchTest                                   annotate
+AnnotateRealTouchInstrumentedTest                          annotate
+AnnotateToolBarTest                                        annotate
+AnnotationCoreInstrumentedTest                             core
+AuthorNameInstrumentedTest                                 core
+AuthorNameRealTouchInstrumentedTest                        screens-2
+BinderBudgetInstrumentedTest                               core
+ContentsAndLinksInstrumentedTest                           viewer    # guarded in part: the tests that change the phone skip on a real phone
+ControlsClearOfSystemBarsTest                              screens-1 # guarded: skips on a real phone (changes the phone)
+CopyCardCancelInstrumentedTest                             annotate
+DamagedPictureInstrumentedTest                             core
+DocumentOpenInstrumentedTest                               core
+EditPipelineInstrumentedTest                               core
+EndToEndKillInstrumentedTest                               host      # started by a host script with arguments; skips itself without them
+EngineInstrumentedTest                                     core
+EngineRobustnessTest                                       core
+EngineSmokeTest                                            core
+FindFileRefusalRealTouchInstrumentedTest                   screens-1 # guarded in part: the tests that change the phone skip on a real phone
+FlowPlaceKillInstrumentedTest                              host      # started by a host script with arguments; skips itself without them
+FoldContinuityInstrumentedTest                             viewer    # guarded: skips on a real phone (changes the phone)
+FontCheckInstrumentedTest                                  core
+FormsEngineInstrumentedTest                                core
+FormsRealTouchInstrumentedTest                             annotate
+FormsScreenTest                                            screens-2
+HandlesRound3RealTouchInstrumentedTest                     viewer    # guarded in part: the tests that change the phone skip on a real phone
+HangDumpIdleBoundInstrumentedTest                          core
+HeldSaveStatusLineTest                                     screens-1
+HelpRealTouchInstrumentedTest                              screens-1 # guarded in part: the tests that change the phone skip on a real phone
+HelpScreensTest                                            screens-1
+HighlightUiInstrumentedTest                                annotate
+HomeInstrumentedTest                                       screens-1
+HomeRealTouchInstrumentedTest                              screens-1 # guarded in part: the tests that change the phone skip on a real phone
+HomeScreenM6bTest                                          screens-1
+HomeScreenTest                                             screens-1
+InkHoldInstrumentedTest                                    annotate
+InkInstrumentedTest                                        annotate
+InkKillInstrumentedTest                                    host      # started by a host script with arguments; skips itself without them
+InkTakesInstrumentedTest                                   annotate
+IntegrationInstrumentedTest                                core
+InterFontTest                                              core
+JournalOpenInstrumentedTest                                core
+KillScenarioInstrumentedTest                               host      # started by a host script with arguments; skips itself without them
+LastLineOfDefenceTest                                      core
+LastPageClearOfPillTest                                     viewer
+LaunchRulesTest                                            screens-1
+LoadingCardsTest                                           screens-1
+MemoryBudgetInstrumentedTest                            core
+MuPdfWorkerGuardTest                                       core
+OpenLockTest                                               core
+OpeningControlsClearOfBarsTest                             screens-1 # guarded: skips on a real phone (changes the phone)
+OpeningInstrumentedTest                                    screens-1 # guarded in part: the tests that change the phone skip on a real phone
+OtherFormatsOpenInstrumentedTest                           core
+OtherSampleMakerInstrumentedTest                           core
+OtherTypesInstrumentedTest                                 core
+OtherTypesOpeningInstrumentedTest                          screens-1
+OtherTypesScreensInstrumentedTest                          screens-2 # guarded in part: the tests that change the phone skip on a real phone
+PageFailedTest                                             screens-2
+PageFlashInstrumentedTest                                  viewer
+PageNavigationInstrumentedTest                             viewer    # guarded in part: the tests that change the phone skip on a real phone
+PageOverlayInstrumentedTest                                viewer    # guarded in part: the tests that change the phone skip on a real phone
+PageStillUnderStrokeInstrumentedTest                       viewer
+PageTextBudgetInstrumentedTest                             core
+PageTextOrderInstrumentedTest                              core
+PenAndHandlesRealTouchInstrumentedTest                     annotate
+PickerRequestsInstrumentedTest                             core
+ReadOnlyNoteTest                                           screens-2
+RecoveredCopyKillInstrumentedTest                          host      # started by a host script with arguments; skips itself without them
+RecoveredCopyRebuildInstrumentedTest                       viewer
+RecoveryM6bInstrumentedTest                                screens-2
+RecoveryM6bRealTouchInstrumentedTest                       screens-2 # guarded in part: the tests that change the phone skip on a real phone
+RecoveryM6cInstrumentedTest                                screens-2
+RecoveryM6cRealTouchInstrumentedTest                       screens-2 # guarded in part: the tests that change the phone skip on a real phone
+RecoveryScreensTest                                        screens-2
+ReloadingBannerTest                                        screens-2
+ResolverTargetIoInstrumentedTest                           core
+RestoreAfterLateSettleTest                                 core
+SaveACopyOfRepairedFileInstrumentedTest                    core
+SaveButtonReachableInstrumentedTest                        core
+ScriptsAndRepairInstrumentedTest                           core
+ScrubberDragTest                                           viewer    # guarded in part: the tests that change the phone skip on a real phone
+SearchEngineInstrumentedTest                               viewer
+SearchInstrumentedTest                                     viewer
+SearchSelectRealTouchInstrumentedTest                      viewer
+SelectionBandInstrumentedTest                              viewer
+SelectionHandlesIntermittentRealTouchInstrumentedTest      viewer
+SelectionHandlesRealTouchInstrumentedTest                  viewer
+SelectionInstrumentedTest                                  viewer
+SessionInvalidationInstrumentedTest                        core
+SettingsInstrumentedTest                                   screens-2
+SettingsRealTouchInstrumentedTest                          screens-2 # guarded in part: the tests that change the phone skip on a real phone
+SettingsScreenTest                                         screens-2
+ShareInstrumentedTest                                      screens-2
+ShareRealTouchInstrumentedTest                             screens-2 # guarded in part: the tests that change the phone skip on a real phone
+ShareSheetScreenTest                                       screens-2
+SignatureAppearanceInstrumentedTest                        core
+SigningInstrumentedTest                                    core
+SigningRealTouchInstrumentedTest                           core
+SigningSettingsInstrumentedTest                            core
+StaleWaiterInstrumentedTest                                core
+StoreScreenshotsInstrumentedTest                          screens-2 # guarded: skips on a real phone (changes the phone)
+StylusSettingInstrumentedTest                              screens-2
+TalkBackFlowsM7bTest                                       screens-2
+TestToolsSelfTest                                          viewer
+TitleBarWatchTest                                          screens-2
+ToolOptionsInstrumentedTest                                annotate
+ToolOptionsRealTouchInstrumentedTest                       annotate
+ViewerInstrumentedTest                                     viewer
+ViewerWindowChangeTest                                     viewer
+WindowsInstrumentedTest                                    viewer    # guarded: skips on a real phone (changes the phone)
+WriteMeasurementInstrumentedTest                           core
+ZoomInstrumentedTest                                       viewer

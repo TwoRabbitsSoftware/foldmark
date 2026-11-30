@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<resources>
+    <!-- S-04 Search (F-30). The words are the design's (the round-5 frames' spoken names) and the specification's. -->
+    <string name="search_hint">Find in this file</string>
+    <string name="search_stop">Stop searching</string>
+    <string name="search_clear">Clear search</string>
+    <string name="search_options">Search options</string>
+    <string name="search_options_label">Aa</string>
+    <string name="search_match_case">Match case</string>
+    <string name="search_whole_words">Whole words</string>
+    <string name="search_recent">Recent in this file</string>
+    <string name="search_today">Today</string>
+    <string name="search_yesterday">Yesterday</string>
+    <string name="search_all_results">All results</string>
+    <string name="search_results_panel">Search results</string>
+    <string name="search_close_results">Close the list of results</string>
+    <string name="search_count">%1$s of %2$s</string>
+    <string name="search_still_searching">Still searching · page %1$s of %2$s</string>
+    <string name="search_searching">Searching · page %1$s of %2$s</string>
+    <string name="search_previous">Previous match</string>
+    <string name="search_next">Next match</string>
+    <string name="search_result_page">p. %1$s</string>
+    <string name="search_result_spoken">Page %1$s. %2$s</string>
+    <string name="search_none_title">No results for “%1$s”</string>
+    <string name="search_none_body">All %1$s pages were searched.</string>
+    <string name="search_none_body_case">All %1$s pages were searched with Match case on.</string>
+    <string name="search_none_body_words">All %1$s pages were searched with Whole words on.</string>
+    <string name="search_none_body_both">All %1$s pages were searched with Match case and Whole words on.</string>
+    <string name="search_turn_off_words">Turn off Whole words</string>
+    <string name="search_turn_off_case">Turn off Match case</string>
+    <string name="search_edit">Edit search</string>
+    <string name="search_no_text_title">This document has no searchable text</string>
+    <string name="search_no_text_body">It looks like scanned images of pages, so there are no words to find or copy. Reading and marking up still work.</string>
+    <string name="search_ok">OK</string>
+    <!-- Not in the specification: a search that ended before it finished (the document closed or could not be read), and a search that could not read some pages in full. -->
+    <string name="search_stopped">The search stopped before it finished.</string>
+    <string name="search_cut_short">Some pages could not be searched in full, so there may be more results.</string>
+    <string name="search_top_button">Search in document</string>
+
+    <!-- SH-07 Text selection actions (F-31), D-12 Restricted by author. The rows are 04's. -->
+    <string name="selection_menu">Text selection</string>
+    <string name="selection_copy">Copy</string>
+    <string name="selection_highlight">Highlight</string>
+    <string name="selection_underline">Underline</string>
+    <string name="selection_strike_out">Strike-out</string>
+    <string name="selection_squiggly">Squiggly</string>
+    <string name="selection_search_for_this">Search for this</string>
+    <string name="selection_share_text">Share text</string>
+    <string name="selection_select_all">Select all on page</string>
+    <string name="selection_start_handle">Start of the selection</string>
+    <string name="selection_end_handle">End of the selection</string>
+    <!-- D-12: which action, and that the author of the document set the restriction. Not in the specification word for word. -->
+    <string name="selection_unavailable_title">%1$s is unavailable</string>
+    <string name="restricted_copy_body">The author of this document does not allow copying. You can still read and search it.</string>
+    <string name="restricted_share_body">The author of this document does not allow copying, so its text can\'t be shared. You can still read and search it.</string>
+    <string name="restricted_ok">OK</string>
+    <string name="selection_read_only_reason">This file is read-only, so it cannot be marked up.</string>
+    <string name="restricted_annotate_body">The author of this document does not allow changes to it. You can still read and search it.</string>
+    <string name="selection_highlight_failed">The highlight could not be added.</string>
+    <string name="selection_share_title">Share text</string>
+</resources>

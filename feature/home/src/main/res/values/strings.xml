@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<resources>
+    <!-- S-01 Home -->
+    <string name="home_title_recent">Recent files</string>
+    <string name="home_title_unfinished">Foldmark</string>
+    <string name="home_open_file">Open file</string>
+    <string name="home_type_image">Image</string>
+    <string name="home_type_office">Office</string>
+    <string name="home_settings">Settings</string>
+    <string name="home_help">Help</string>
+    <string name="home_empty_title">Open a PDF to start</string>
+    <string name="home_empty_body">Welcome. Files you open here, and files you open from email or your file manager with this app, will be listed here. Everything stays on this phone.</string>
+    <string name="home_empty_note">You can also open a PDF from email or your file manager and choose this app.</string>
+    <string name="home_unfinished_header">Unfinished work</string>
+    <string name="home_unremembered_title">Recent files aren\'t remembered</string>
+    <string name="home_unremembered_body">Files with unfinished work stay here until you save or discard it. To see every file you open, turn on Remember recent files.</string>
+    <string name="home_open_settings">Open Settings</string>
+    <string name="home_unremembered_nothing">Nothing is waiting. Files you open are not kept in a list while Remember recent files is off.</string>
+
+    <!-- a row -->
+    <string name="home_today">Today, %1$s</string>
+    <string name="home_yesterday">Yesterday</string>
+    <string name="home_progress">page %1$s of %2$s</string>
+    <string name="home_protected">protected</string>
+    <string name="home_not_available_line">Moved or deleted</string>
+    <string name="home_opened_from_another_app">Opened from another app</string>
+    <string name="home_more">More actions for %1$s</string>
+    <string name="home_row_description">%1$s, %2$s</string>
+    <string name="home_thumbnail">First page of %1$s</string>
+
+    <!-- the markers -->
+    <string name="marker_unsaved">Unsaved changes</string>
+    <string name="marker_save_did_not_finish">The last save did not finish</string>
+    <string name="marker_couldnt_open">Couldn\'t open last time</string>
+    <string name="marker_not_available">Not available</string>
+    <string name="marker_password_needed">Password needed</string>
+    <plurals name="marker_unsaved_old">
+        <item quantity="one">Unsaved changes, %1$d day old</item>
+        <item quantity="other">Unsaved changes, %1$d days old</item>
+    </plurals>
+    <string name="marker_recovered">Recovered copy</string>
+    <string name="marker_recovered_changes">Recovered, with unsaved changes</string>
+
+    <!-- SH-11 File actions -->
+    <string name="sheet_open">Open</string>
+    <string name="sheet_find_file">Find file</string>
+    <string name="sheet_find_file_detail">Choose the file again so it can be opened</string>
+    <string name="sheet_share">Share the saved file</string>
+    <string name="sheet_share_detail">Without the unsaved changes</string>
+    <string name="sheet_share_old_version">Share the old version</string>
+    <string name="sheet_share_old_version_detail">The version from before the save, from its backup</string>
+    <string name="sheet_remove">Remove from list</string>
+    <string name="sheet_remove_clean_detail">The file itself isn\'t deleted.</string>
+    <string name="sheet_remove_unsaved_detail">The file itself isn\'t deleted. Its unsaved changes are deleted, after asking.</string>
+    <string name="sheet_remove_pending_reason">Finish saving or restore the old version first</string>
+    <string name="sheet_unsaved_info">Your changes are kept safe on this phone. Open the file to save them.</string>
+    <string name="sheet_pending_info">The last save of this file did not finish. Your changes are safe. Open the file to finish saving or restore the old version.</string>
+    <plurals name="sheet_pages">
+        <item quantity="one">%1$d page</item>
+        <item quantity="other">%1$d pages</item>
+    </plurals>
+
+    <!-- a recovered entry (SH-11, WO-11) -->
+    <string name="sheet_save_copy">Save a copy</string>
+    <string name="sheet_save_copy_detail">Keeps this document as a new file, with its unsaved changes</string>
+    <string name="sheet_recovered_info">The app found this copy of a document that nothing opens any more. Save a copy keeps it, or remove it.</string>
+    <plurals name="sheet_recovered_changes_info">
+        <item quantity="one">The app found this copy of a document, and %1$d change that is not in it yet. Save a copy includes the change.</item>
+        <item quantity="other">The app found this copy of a document, and %1$d changes that are not in it yet. Save a copy includes the changes.</item>
+    </plurals>
+    <string name="sheet_remove_recovered">Remove</string>
+    <string name="sheet_remove_recovered_detail">Deletes the recovered copy from this phone, after asking.</string>
+    <string name="sheet_remove_recovered_reason">Foldmark couldn\'t read all of this document\'s notes, so it can only be saved as a copy for now.</string>
+    <string name="remove_recovered_title">Remove this recovered document?</string>
+    <!-- 04 SH-11: the size of Foldmark's copy; the file itself is not touched -->
+    <string name="remove_recovered_body">This deletes Foldmark\'s copy of it (%1$s). The file itself, if it still exists elsewhere, isn\'t touched.</string>
+    <!-- 04 SH-11 (cycle 42): the title names the unsaved changes -->
+    <plurals name="remove_recovered_title_changes">
+        <item quantity="one">Remove this recovered document and its %1$d unsaved change?</item>
+        <item quantity="other">Remove this recovered document and its %1$d unsaved changes?</item>
+    </plurals>
+    <!-- put in front of the question when the app could not read all of the document's notes: Remove is offered only after a copy was saved and read back -->
+    <string name="remove_recovered_unreadable_body">Foldmark couldn\'t read all of its notes. This deletes Foldmark\'s copy of it (%1$s). Your copy is safe in %2$s. The file itself, if it still exists elsewhere, isn\'t touched.</string>
+    <string name="remove_recovered_the_copy">the copy you saved</string>
+    <string name="remove_recovered_yes">Remove</string>
+    <string name="recovered_copy_saved_title">Copy saved</string>
+    <string name="recovered_copy_saved">The copy was saved as a new file. Nothing was removed.</string>
+    <string name="recovered_copy_failed_title">The copy was not saved</string>
+    <string name="recovered_copy_failed">The copy could not be saved, and the recovered document is as it was. Try again, or choose another place.</string>
+
+    <!-- the 30-day warning (F-72) -->
+    <string name="draft_warning_title">Unsaved changes will be removed soon</string>
+    <plurals name="draft_warning_body">
+        <item quantity="one">“%1$s” has changes from %2$d day ago that were never saved. They\'ll be removed in 3 days unless you open the file and save them.</item>
+        <item quantity="other">“%1$s” has changes from %2$d days ago that were never saved. They\'ll be removed in 3 days unless you open the file and save them.</item>
+    </plurals>
+    <string name="draft_warning_open">Open it</string>
+    <string name="draft_warning_ok">OK</string>
+
+    <!-- the question before an entry with unsaved changes goes -->
+    <string name="remove_unsaved_title">Remove %1$s from the list?</string>
+    <string name="remove_unsaved_body">Its unsaved changes will be deleted too. The file itself isn\'t deleted.</string>
+    <string name="remove_unsaved_yes">Remove and delete changes</string>
+    <string name="cancel">Cancel</string>
+</resources>

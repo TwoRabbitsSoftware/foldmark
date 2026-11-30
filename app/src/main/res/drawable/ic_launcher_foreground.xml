@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- The app icon's foreground (concept 1, "Fold and highlight", chosen by the operator on 2026-11-29): the page, its folded corner, a text line and the yellow highlight. Source: docs/design/icon/concept-1-fold-and-highlight/foreground.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M37 30 H62 L74 42 V77 Q74 80 71 80 H37 Q34 80 34 77 V33 Q34 30 37 30 Z" />
+    <path
+        android:fillColor="#B8C8EE"
+        android:pathData="M62 30 L74 42 H65 Q62 42 62 39 Z" />
+    <path
+        android:fillColor="#B8C8EE"
+        android:pathData="M40 43 H57 V46.5 H40 Z" />
+    <path
+        android:fillColor="#FFC83D"
+        android:pathData="M28 61 L82 52 L84 62 L30 71 Z" />
+</vector>

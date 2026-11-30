@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// Makes the form test files of WO-21 (F-50) with the JDK alone (no library): `java MakeFormSamples.java <output folder>`.
+//   form-fields.pdf  every kind of field F-50 fills: a text field of 5 characters, a text field at the foot of the page, a multi-line text, a check box, two radio groups (one that cannot be switched off), a drop-down with export values,
+//                    an editable drop-down, a multi-select list, a read-only text, and on page 2 a field with a qualified name ("section.p2name")
+//   xfa-hybrid.pdf   an AcroForm (text field, check box) with an XFA template next to it: a hybrid form
+//   xfa-pure.pdf     an XFA template and NO fields, and the "please wait" page Adobe's tools leave for a viewer that cannot show XFA: a pure XFA form
+// Classic cross-reference table, no compression, no dates: the same bytes every run. Sample text uses place names only.
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+public class MakeFormSamples {
+    /** A PDF made of numbered objects, written with a classic cross-reference table. */
+    static final class Pdf {
+        final List<byte[]> objects = new ArrayList<>();
+
+        int reserve() {
+            objects.add(null);
+            return objects.size();
+        }
+
+        void set(int number, String body) {
+            objects.set(number - 1, body.getBytes(StandardCharsets.ISO_8859_1));
+        }
+
+        int add(String body) {
+            int n = reserve();
+            set(n, body);
+            return n;
+        }
+
+        void setStream(int number, String dictionaryEntries, String content) {
+            byte[] data = content.getBytes(StandardCharsets.ISO_8859_1);
+            String head = "<< " + dictionaryEntries + " /Length " + data.length + " >>\nstream\n";
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            out.writeBytes(head.getBytes(StandardCharsets.ISO_8859_1));
+            out.writeBytes(data);
+            out.writeBytes("\nendstream".getBytes(StandardCharsets.ISO_8859_1));
+            objects.set(number - 1, out.toByteArray());
+        }
+
+        int addStream(String dictionaryEntries, String content) {
+            int n = reserve();
+            setStream(n, dictionaryEntries, content);
+            return n;
+        }
+
+        byte[] write(int root) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            out.writeBytes("%PDF-1.7\n%âãÏÓ\n".getBytes(StandardCharsets.ISO_8859_1));
+            int[] offsets = new int[objects.size()];
+            for (int i = 0; i < objects.size(); i++) {
+                offsets[i] = out.size();
+                out.writeBytes(((i + 1) + " 0 obj\n").getBytes(StandardCharsets.ISO_8859_1));
+                out.writeBytes(objects.get(i));
+                out.writeBytes("\nendobj\n".getBytes(StandardCharsets.ISO_8859_1));
+            }
+            int xref = out.size();
+            StringBuilder x = new StringBuilder("xref\n0 " + (objects.size() + 1) + "\n0000000000 65535 f \n");
+            for (int o : offsets) x.append(String.format("%010d 00000 n \n", o));
+            x.append("trailer\n<< /Size ").append(objects.size() + 1).append(" /Root ").append(root).append(" 0 R >>\nstartxref\n").append(xref).append("\n%%EOF\n");
+            out.writeBytes(x.toString().getBytes(StandardCharsets.ISO_8859_1));
+            return out.toByteArray();
+        }
+    }
+
+    /** A PDF text string: ASCII as it is, anything else as UTF-16BE with a byte order mark. */
+    static String text(String s) {
+        boolean ascii = s.chars().allMatch(c -> c < 128 && c != '(' && c != ')' && c != '\\');
+        if (ascii) return "(" + s + ")";
+        StringBuilder h = new StringBuilder("<FEFF");
+        for (char c : s.toCharArray()) h.append(String.format("%04X", (int) c));
+        return h.append(">").toString();
+    }
+
+    static String rect(int l, int b, int r, int t) {
+        return "[" + l + " " + b + " " + r + " " + t + "]";
+    }
+
+    /** Page content: a frame and a caption for each box, so every field is visible in any viewer, filled or not. */
+    static String frames(String... entries) {
+        StringBuilder c = new StringBuilder("0.5 w 0 G\nBT /F1 9 Tf 0 g\n");
+        for (String e : entries) {
+            String[] p = e.split(",", 3);
+            c.append("1 0 0 1 ").append(p[0]).append(" ").append(p[1]).append(" Tm (").append(p[2]).append(") Tj\n");
+        }
+        return c.append("ET\n").toString();
+    }
+
+    static String box(int l, int b, int r, int t) {
+        return l + " " + b + " " + (r - l) + " " + (t - b) + " re S\n";
+    }
+
+    // ---------------------------------------------------------------- form-fields.pdf
+
+    static byte[] formFields() {
+        Pdf pdf = new Pdf();
+        int catalog = pdf.reserve();
+        int pages = pdf.reserve();
+        int page1 = pdf.reserve();
+        int page2 = pdf.reserve();
+        int font = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+        String resources = "<< /Font << /F1 " + font + " 0 R /Helv " + font + " 0 R >> >>";
+        String da = "/DA (/Helv 11 Tf 0 g)";
+
+        List<Integer> annots1 = new ArrayList<>();
+        List<Integer> fields = new ArrayList<>();
+        int pageAnnotArray = 0;
+
+        // text field of 5 characters
+        int code = pdf.add("<< /Type /Annot /Subtype /Widget /FT /Tx /T (code) /TU (Code, at most 5 characters) /MaxLen 5 /Rect " + rect(50, 770, 150, 790) + " /F 4 /P " + page1 + " 0 R " + da + " /MK << /BC [0] >> >>");
+        // multi-line text
+        int note = pdf.add("<< /Type /Annot /Subtype /Widget /FT /Tx /T (note) /TU (Note) /Ff 4096 /Rect " + rect(50, 690, 400, 750) + " /F 4 /P " + page1 + " 0 R " + da + " /MK << /BC [0] >> >>");
+        // check box with an on-state named Yes
+        int yes = pdf.addStream("/Type /XObject /Subtype /Form /BBox [0 0 16 16] /Resources << >>", "0 G 1 w 2 2 m 14 14 l S 2 14 m 14 2 l S\n");
+        int off = pdf.addStream("/Type /XObject /Subtype /Form /BBox [0 0 16 16] /Resources << >>", "\n");
+        int agree = pdf.add("<< /Type /Annot /Subtype /Widget /FT /Btn /T (agree) /TU (I agree) /V /Off /AS /Off /Rect " + rect(50, 650, 66, 666) + " /F 4 /P " + page1 + " 0 R /MK << /BC [0] >> /AP << /N << /Yes " + yes + " 0 R /Off " + off + " 0 R >> >> >>");
+        // radio group colour (can be switched off), kids red, green, blue
+        int colour = pdf.reserve();
+        List<Integer> colourKids = new ArrayList<>();
+        String[] colours = {"red", "green", "blue"};
+        for (int i = 0; i < colours.length; i++) {
+            int on = pdf.addStream("/Type /XObject /Subtype /Form /BBox [0 0 16 16] /Resources << >>", "0 g 4 4 8 8 re f\n");
+            int kid = pdf.add("<< /Type /Annot /Subtype /Widget /Parent " + colour + " 0 R /AS /Off /Rect " + rect(50 + 40 * i, 610, 66 + 40 * i, 626) + " /F 4 /P " + page1 + " 0 R /MK << /BC [0] >> /AP << /N << /" + colours[i] + " " + on + " 0 R /Off " + off + " 0 R >> >> >>");
+            colourKids.add(kid);
+        }
+        pdf.set(colour, "<< /FT /Btn /Ff 32768 /T (colour) /TU (Colour) /V /Off /Kids [" + refs(colourKids) + "] >>");
+        // radio group size (cannot be switched off): small is selected
+        int size = pdf.reserve();
+        List<Integer> sizeKids = new ArrayList<>();
+        String[] sizes = {"small", "large"};
+        for (int i = 0; i < sizes.length; i++) {
+            int on = pdf.addStream("/Type /XObject /Subtype /Form /BBox [0 0 16 16] /Resources << >>", "0 g 4 4 8 8 re f\n");
+            int kid = pdf.add("<< /Type /Annot /Subtype /Widget /Parent " + size + " 0 R /AS /" + (i == 0 ? "small" : "Off") + " /Rect " + rect(50 + 40 * i, 570, 66 + 40 * i, 586) + " /F 4 /P " + page1 + " 0 R /MK << /BC [0] >> /AP << /N << /" + sizes[i] + " " + on + " 0 R /Off " + off + " 0 R >> >> >>");
+            sizeKids.add(kid);
+        }
+        pdf.set(size, "<< /FT /Btn /Ff 49152 /T (size) /TU (Size) /V /small /Kids [" + refs(sizeKids) + "] >>");
+        // drop-down with export values
+        int country = pdf.add("<< /Type /Annot /Subtype /Widget /FT /Ch /T (country) /TU (Country) /Ff 131072 /Opt [[(RS) (Serbia)] [(DE) (Germany)] [(JP) (Japan)]] /Rect " + rect(50, 530, 200, 550) + " /F 4 /P " + page1 + " 0 R " + da + " /MK << /BC [0] >> >>");
+        // editable drop-down
+        int city = pdf.add("<< /Type /Annot /Subtype /Widget /FT /Ch /T (city) /TU (Town) /Ff 393216 /Opt [" + text("Čačak") + " " + text("Šabac") + " " + text("Žabalj") + "] /Rect " + rect(50, 490, 200, 510) + " /F 4 /P " + page1 + " 0 R " + da + " /MK << /BC [0] >> >>");
+        // multi-select list
+        int towns = pdf.add("<< /Type /Annot /Subtype /Widget /FT /Ch /T (towns) /TU (Towns) /Ff 2097152 /Opt [(Valjevo) " + text("Šabac") + " (Kragujevac) " + text("Niš") + "] /Rect " + rect(50, 400, 200, 470) + " /F 4 /P " + page1 + " 0 R " + da + " /MK << /BC [0] >> >>");
+        // read-only text
+        int ref = pdf.add("<< /Type /Annot /Subtype /Widget /FT /Tx /T (ref) /TU (Reference) /Ff 1 /V (REF-001) /Rect " + rect(50, 360, 150, 380) + " /F 4 /P " + page1 + " 0 R " + da + " /MK << /BC [0] >> >>");
+        for (int a : new int[] {code, note, agree}) annots1.add(a);
+        annots1.addAll(colourKids);
+        annots1.addAll(sizeKids);
+        // a text field at the foot of the page: the soft keyboard would cover it, so a test can show it does not
+        int last = pdf.add("<< /Type /Annot /Subtype /Widget /FT /Tx /T (last) /TU (Last line) /Rect " + rect(50, 40, 250, 60) + " /F 4 /P " + page1 + " 0 R " + da + " /MK << /BC [0] >> >>");
+        for (int a : new int[] {country, city, towns, ref, last}) annots1.add(a);
+        for (int f : new int[] {code, note, agree, colour, size, country, city, towns, ref, last}) fields.add(f);
+
+        // page 2: section.p2name
+        int section = pdf.reserve();
+        int p2name = pdf.add("<< /Type /Annot /Subtype /Widget /FT /Tx /T (p2name) /TU (Place on page 2) /Parent " + section + " 0 R /Rect " + rect(50, 770, 250, 790) + " /F 4 /P " + page2 + " 0 R " + da + " /MK << /BC [0] >> >>");
+        pdf.set(section, "<< /T (section) /Kids [" + p2name + " 0 R] >>");
+        fields.add(section);
+
+        int content1 = pdf.addStream("", frames("50,795,Code (at most 5)", "50,755,Note", "70,654,I agree", "50,630,Colour: red green blue", "50,590,Size: small large", "50,555,Country", "50,515,Town (editable)", "50,475,Towns (several)", "50,385,Reference (read-only)", "50,65,Last line (at the foot of the page)")
+            + box(50, 770, 150, 790) + box(50, 690, 400, 750) + box(50, 650, 66, 666) + box(50, 530, 200, 550) + box(50, 490, 200, 510) + box(50, 400, 200, 470) + box(50, 360, 150, 380) + box(50, 40, 250, 60));
+        int content2 = pdf.addStream("", frames("50,795,Place on page 2") + box(50, 770, 250, 790));
+        pdf.set(page1, "<< /Type /Page /Parent " + pages + " 0 R /MediaBox [0 0 595 842] /Resources " + resources + " /Contents " + content1 + " 0 R /Annots [" + refs(annots1) + "] >>");
+        pdf.set(page2, "<< /Type /Page /Parent " + pages + " 0 R /MediaBox [0 0 595 842] /Resources " + resources + " /Contents " + content2 + " 0 R /Annots [" + p2name + " 0 R] >>");
+        pdf.set(pages, "<< /Type /Pages /Kids [" + page1 + " 0 R " + page2 + " 0 R] /Count 2 >>");
+        pdf.set(catalog, "<< /Type /Catalog /Pages " + pages + " 0 R /AcroForm << /Fields [" + refs(fields) + "] " + da + " /DR " + resources + " >> >>");
+        return pdf.write(catalog);
+    }
+
+    // ---------------------------------------------------------------- the XFA files
+
+    static final String XFA_TEMPLATE = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        + "<xdp:xdp xmlns:xdp=\"http://ns.adobe.com/xdp/\"><template xmlns=\"http://www.xfa.org/schema/xfa-template/3.3/\">"
+        + "<subform name=\"form1\" layout=\"tb\"><pageSet><pageArea name=\"Page1\"><contentArea x=\"0.25in\" y=\"0.25in\" w=\"8in\" h=\"10.5in\"/></pageArea></pageSet>"
+        + "<field name=\"fullName\" w=\"3in\" h=\"0.3in\"><ui><textEdit/></ui></field>"
+        + "<field name=\"agree\" w=\"0.3in\" h=\"0.3in\"><ui><checkButton/></ui></field></subform></template></xdp:xdp>\n";
+
+    static byte[] xfa(boolean pure) {
+        Pdf pdf = new Pdf();
+        int catalog = pdf.reserve();
+        int pages = pdf.reserve();
+        int page = pdf.reserve();
+        int font = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+        String resources = "<< /Font << /F1 " + font + " 0 R /Helv " + font + " 0 R >> >>";
+        int xfaStream = pdf.addStream("", XFA_TEMPLATE);
+        String acro;
+        String annots = "";
+        String content;
+        if (pure) {
+            acro = "<< /XFA " + xfaStream + " 0 R /Fields [] >>";
+            content = frames("50,780,Please wait...", "50,760,If this message is not eventually replaced by the proper contents of the document, your PDF viewer may not be able to display this type of document.");
+        } else {
+            int name = pdf.add("<< /Type /Annot /Subtype /Widget /FT /Tx /T (fullName) /TU (Full name) /Rect " + rect(50, 770, 250, 790) + " /F 4 /P " + page + " 0 R /DA (/Helv 11 Tf 0 g) /MK << /BC [0] >> >>");
+            int yes = pdf.addStream("/Type /XObject /Subtype /Form /BBox [0 0 16 16] /Resources << >>", "0 G 1 w 2 2 m 14 14 l S 2 14 m 14 2 l S\n");
+            int off = pdf.addStream("/Type /XObject /Subtype /Form /BBox [0 0 16 16] /Resources << >>", "\n");
+            int agree = pdf.add("<< /Type /Annot /Subtype /Widget /FT /Btn /T (agree) /TU (I agree) /V /Off /AS /Off /Rect " + rect(50, 730, 66, 746) + " /F 4 /P " + page + " 0 R /MK << /BC [0] >> /AP << /N << /Yes " + yes + " 0 R /Off " + off + " 0 R >> >> >>");
+            acro = "<< /XFA " + xfaStream + " 0 R /Fields [" + name + " 0 R " + agree + " 0 R] /DA (/Helv 11 Tf 0 g) /DR " + resources + " >>";
+            annots = " /Annots [" + name + " 0 R " + agree + " 0 R]";
+            content = frames("50,795,Full name (an XFA form with a fallback)", "70,734,I agree") + box(50, 770, 250, 790) + box(50, 730, 66, 746);
+        }
+        int contents = pdf.addStream("", content);
+        pdf.set(page, "<< /Type /Page /Parent " + pages + " 0 R /MediaBox [0 0 595 842] /Resources " + resources + " /Contents " + contents + " 0 R" + annots + " >>");
+        pdf.set(pages, "<< /Type /Pages /Kids [" + page + " 0 R] /Count 1 >>");
+        pdf.set(catalog, "<< /Type /Catalog /Pages " + pages + " 0 R /AcroForm " + acro + (pure ? " /NeedsRendering true" : "") + " >>");
+        return pdf.write(catalog);
+    }
+
+    static String refs(List<Integer> numbers) {
+        StringBuilder s = new StringBuilder();
+        for (int n : numbers) s.append(s.length() == 0 ? "" : " ").append(n).append(" 0 R");
+        return s.toString();
+    }
+
+    public static void main(String[] args) throws IOException {
+        Path out = Path.of(args.length > 0 ? args[0] : ".");
+        Files.createDirectories(out);
+        Files.write(out.resolve("form-fields.pdf"), formFields());
+        Files.write(out.resolve("xfa-hybrid.pdf"), xfa(false));
+        Files.write(out.resolve("xfa-pure.pdf"), xfa(true));
+        System.out.println("wrote form-fields.pdf, xfa-hybrid.pdf, xfa-pure.pdf to " + out.toAbsolutePath());
+    }
+}

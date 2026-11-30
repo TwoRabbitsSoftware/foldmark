@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<resources>
+    <!-- S-09 Help and about (F-87, WO-14). The Save and recover page follows the design's copy with R5-3 (no "never loses your work", plus the uninstall sentence). -->
+    <string name="help_title">Help</string>
+    <string name="help_back">Back</string>
+    <string name="help_back_to_help">Back to Help</string>
+    <string name="help_back_to_about">Back to About</string>
+    <string name="help_row_spoken">%1$s. %2$s</string>
+    <string name="menu_help">Help and about</string>
+    <string name="menu_help_spoken">Help and about</string>
+
+    <!-- the list of topics -->
+    <string name="help_topic_open">Open a file</string>
+    <string name="help_topic_open_note">From this app, email or your file manager</string>
+    <string name="help_topic_read">Read and find your way</string>
+    <string name="help_topic_read_note">Contents, Go to page and Back to page</string>
+    <string name="help_topic_search">Search</string>
+    <string name="help_topic_search_note">Find words and move between results</string>
+    <string name="help_topic_markup">Mark up</string>
+    <string name="help_topic_markup_note">Highlight, draw, erase and undo</string>
+    <string name="help_topic_sign">Fill in and sign a form</string>
+    <string name="help_topic_sign_note">Fields, typed and drawn signatures</string>
+    <string name="help_topic_save">Save and recover</string>
+    <string name="help_topic_save_note">Kept safe, saved, and when a save didn’t finish</string>
+    <string name="help_topic_drawn">What a drawn signature is</string>
+    <string name="help_topic_drawn_note">A picture of your signature, not a certificate</string>
+    <string name="help_topic_hide">Covering text and redaction</string>
+    <string name="help_topic_hide_note">Hiding text is not removing it</string>
+    <string name="help_topic_xfa">Why some forms can’t be filled</string>
+    <string name="help_topic_xfa_note">Adobe XFA forms</string>
+    <string name="help_topic_privacy">Privacy</string>
+    <string name="help_topic_privacy_note">What stays on this phone</string>
+    <string name="help_about_row">About Foldmark</string>
+    <string name="help_about_row_note">Version, licences and source code</string>
+
+    <!-- Open a file -->
+    <string name="help_open_intro">Foldmark opens PDF files from inside the app and from other apps. Other kinds of files open to read only.</string>
+    <string name="help_open_1_h">From Foldmark</string>
+    <string name="help_open_1">On the home screen, tap Open file and choose a file: a PDF, or one of the other kinds that Foldmark can read (see Other kinds of files). A file kept in a cloud storage app works too: that app downloads it first. The files you opened before are listed on the home screen.</string>
+    <string name="help_open_2_h">From email or your file manager</string>
+    <string name="help_open_2">Open the file there and choose Foldmark. Foldmark makes a working copy on this phone and opens that.</string>
+    <string name="help_open_3_h">Passwords and damaged files</string>
+    <string name="help_open_3">A protected file asks for its password before it opens. A damaged file opens in a repaired form when that is possible, and saving then makes a copy, so the original stays as it was.</string>
+    <string name="help_open_4_h">Other kinds of files</string>
+    <string name="help_open_4">E-books, text files, web pages, Office files and pictures open to read only: you can read them, and search and copy their text, but not mark up or save. Office files are shown with an approximate layout, so fonts and page breaks may differ from the original. For books and text, Text size in the Document menu makes the letters larger or smaller.</string>
+
+    <!-- Read and find your way -->
+    <string name="help_read_intro">Scroll to read. Pinch to zoom, or use Zoom in the Document menu to switch between Fit width and Fit page.</string>
+    <string name="help_read_1_h">Contents</string>
+    <string name="help_read_1">If the file has a table of contents, open Contents to jump to a heading.</string>
+    <string name="help_read_2_h">Go to page</string>
+    <string name="help_read_2">Type a page number to go straight there. The handle at the edge of the screen moves quickly through a long file.</string>
+    <string name="help_read_3_h">Back to page</string>
+    <string name="help_read_3">After a link or a jump, Back to page takes you back to where you were.</string>
+    <string name="help_read_4_h">Links</string>
+    <string name="help_read_4">A web link asks before it opens in your browser. You can turn that off in Settings. Mail and phone links always ask.</string>
+
+    <!-- Search -->
+    <string name="help_search_intro">Search finds words and phrases in the file.</string>
+    <string name="help_search_1_h">Finding words</string>
+    <string name="help_search_1">Type what you want to find. Foldmark shows how many matches there are, marks them on the page, and lets you move to the next or the previous one.</string>
+    <string name="help_search_2_h">Files without text</string>
+    <string name="help_search_2">A scanned file is made of pictures, so it has no words to find. Foldmark says so, instead of showing no results.</string>
+
+    <!-- Mark up -->
+    <string name="help_markup_intro">Mark up a file with highlights and drawing, with your finger or a stylus.</string>
+    <string name="help_markup_1_h">Marking text</string>
+    <string name="help_markup_1">Highlight, underline or strike out the words you choose, or mark them with a squiggly line.</string>
+    <string name="help_markup_2_h">Drawing and erasing</string>
+    <string name="help_markup_2">Draw freehand on the page: one finger or the stylus draws, and two fingers scroll. The eraser removes a whole stroke at a touch. A swipe in from the edge of the screen goes Back, so to draw at the very edge, zoom out or scroll the page away from it.</string>
+    <string name="help_markup_3_h">Changing and undoing</string>
+    <string name="help_markup_3">In annotate mode, tap a mark to change its colour or delete it. Drawings can also be moved and resized. Undo and Redo step back and forward through your changes.</string>
+    <string name="help_markup_4_h">What Delete removes</string>
+    <string name="help_markup_4">Delete takes a mark off the page. Its text can still be read inside the file with PDF tools; a later version will let you remove it for good.</string>
+
+    <!-- Fill in and sign a form -->
+    <string name="help_sign_intro">Fill in the fields of a form, and add your signature.</string>
+    <string name="help_sign_1_h">Forms</string>
+    <string name="help_sign_1">Tap a field to fill it in. Only standard PDF forms can be filled: see “Why some forms can’t be filled”.</string>
+    <string name="help_sign_2_h">Signatures</string>
+    <string name="help_sign_2">Type your name in a handwriting style, or draw your signature with a finger or a stylus. You can save up to five signatures and initials, typed or drawn, to use again. They stay on this phone and aren’t included in backups.</string>
+    <string name="help_sign_3_h">What a signature is</string>
+    <string name="help_sign_3">A drawn signature is a picture on the page. See “What a drawn signature is”.</string>
+
+    <!-- Save and recover (R5-3) -->
+    <string name="help_save_intro">Foldmark keeps your changes safe on this phone as you work. Here’s how that differs from saving.</string>
+    <string name="help_save_1_h">Your changes are kept as you work</string>
+    <string name="help_save_1">Each change is kept on this phone within about 2 seconds, and always when you switch to another app. If Android closes Foldmark or the phone switches off, your changes kept by then come back the next time you open the file.</string>
+    <string name="help_save_2_h">Saving puts them into the file</string>
+    <string name="help_save_2">Save writes your changes into the PDF, so other apps see them. The line under the file name always says where you are: “3 changes, not saved yet”, or “No changes” once they’re saved.</string>
+    <string name="help_save_3_h">Save a copy keeps the original</string>
+    <string name="help_save_3">Save a copy writes a new file and leaves the original as it was. Use it for files you can’t change, like ones shared from another app.</string>
+    <string name="help_save_4_h">If a save didn’t finish</string>
+    <string name="help_save_4">Foldmark keeps a backup of the old version until the new one is checked. If a save stops, the next time you open the file you can finish saving, save a copy, or restore the old version.</string>
+    <string name="help_save_5_h">What deletes kept changes</string>
+    <string name="help_save_5">Uninstalling Foldmark or clearing its storage deletes unsaved changes and unfinished saves. Save first to keep them.</string>
+
+    <!-- What a drawn signature is -->
+    <string name="help_drawn_intro">A drawn signature is a picture of your signature, placed on the page. It is not a certificate-based digital signature.</string>
+    <string name="help_drawn_1_h">What it is</string>
+    <string name="help_drawn_1">It looks like your handwriting, and anyone can see what it says. It does not prove who placed it, or that the file has not changed since.</string>
+    <string name="help_drawn_2_h">When you need a digital signature</string>
+    <string name="help_drawn_2">Some contracts and offices ask for a certificate-based digital signature, made with a certificate from a signing service. Foldmark can’t make those.</string>
+
+    <!-- Covering text and redaction -->
+    <string name="help_hide_intro">Foldmark can’t edit the text that is already in a PDF. Hiding text and removing text are different things.</string>
+    <string name="help_hide_1_h">Cover and retype only hides</string>
+    <string name="help_hide_1">Covering words with a box and typing new ones on top hides the old words. They are still in the file, and can still be found, copied and read aloud.</string>
+    <string name="help_hide_2_h">Redaction removes</string>
+    <string name="help_hide_2">Redaction takes text and pictures out of the file for good, so they can’t be found or copied. Use it, on a copy, for anything private.</string>
+    <string name="help_hide_3_h">In this version</string>
+    <string name="help_hide_3">Cover and retype and redaction come in a later version of Foldmark.</string>
+
+    <!-- Why some forms can't be filled -->
+    <string name="help_xfa_intro">Some forms, made with Adobe’s older XFA technology, can’t be filled in Foldmark.</string>
+    <string name="help_xfa_1_h">What happens</string>
+    <string name="help_xfa_1">Foldmark opens these files and shows a notice. In a form that also contains a standard form, the standard fields can be filled, but some parts made for Adobe may not work. A form made only with XFA usually shows one page asking for a newer reader, and its fields can’t be filled.</string>
+    <string name="help_xfa_2_h">What you can do</string>
+    <string name="help_xfa_2">Ask whoever sent the form for a standard PDF form, or fill it in on a computer with Adobe’s own reader.</string>
+
+    <!-- Privacy -->
+    <string name="help_privacy_intro">Foldmark keeps your files and settings on this phone, and sends nothing anywhere.</string>
+    <string name="help_privacy_1_h">No internet access</string>
+    <string name="help_privacy_1">Foldmark has no permission to use the internet, so it cannot send your files, your settings or anything about how you use it. There is no account, no advertising and no tracking.</string>
+    <string name="help_privacy_2_h">What stays on this phone</string>
+    <string name="help_privacy_2">Recent files, where you stopped reading, your settings, and the unsaved changes of your files are kept in Foldmark’s own storage on this phone. Settings lets you clear the list of recent files and delete drafts. Uninstalling Foldmark removes all of it.</string>
+    <string name="help_privacy_3_h">When something leaves the phone</string>
+    <string name="help_privacy_3">Only when you share a file with another app, or open a link in your browser. Those apps and sites follow their own rules.</string>
+
+    <!-- About -->
+    <string name="about_title">About</string>
+    <string name="about_name">Foldmark</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_point_free">Free and open source</string>
+    <string name="about_point_offline">Works fully offline</string>
+    <string name="about_point_private">No account, no ads, no tracking</string>
+    <string name="about_point_sends">Sends nothing unless you share a file</string>
+    <string name="about_source">Source code</string>
+    <string name="about_source_note">%1$s · opens in your browser and needs a connection</string>
+    <string name="about_source_address" translatable="false">github.com/TwoRabbitsSoftware/foldmark</string>
+    <string name="about_licence">Licence</string>
+    <string name="about_licence_note">GNU Affero General Public License 3.0 or later · read the full text</string>
+    <string name="about_licences">Open-source licences</string>
+    <string name="about_licences_note">The libraries and fonts this app is built on</string>
+    <!-- the AGPL's Appropriate Legal Notices (F-87, cycle 51): exactly these words. The year and the holder come from LegalNotices. -->
+    <string name="about_notice_copyright">Copyright © %1$d %2$s.</string>
+    <string name="about_notice_warranty">Foldmark comes with ABSOLUTELY NO WARRANTY. It is free software: you may share and change it under the GNU Affero General Public License, version 3 or later.</string>
+    <string name="about_privacy">Privacy</string>
+    <string name="about_privacy_note">What the app keeps on this phone, and what it never sends</string>
+    <!-- quoted so that the space before the name is kept: XML drops a space at the end of a text -->
+    <string name="about_made_by_prefix">"Made by "</string>
+    <string name="about_made_by_name" translatable="false">TwoRabbitsSoftware</string>
+    <string name="about_made_by_spoken" translatable="false">Made by TwoRabbitsSoftware</string>
+    <string name="about_no_browser_title">No web browser</string>
+    <string name="about_no_browser">Foldmark could not find a web browser on this phone to open the source code. The address is github.com/TwoRabbitsSoftware/foldmark.</string>
+
+    <!-- Open-source licences -->
+    <string name="licences_title">Open-source licences</string>
+    <string name="licences_intro">Foldmark is free software, built on these open-source projects. Tap one to read its full licence.</string>
+    <string name="licences_foldmark">Foldmark</string>
+    <string name="licences_foldmark_note">GNU Affero General Public License 3.0 or later</string>
+    <string name="licences_mupdf">MuPDF</string>
+    <string name="licences_mupdf_note">PDF engine · version %1$s · GNU Affero General Public License 3.0</string>
+    <string name="licences_mupdf_note_no_version">PDF engine · GNU Affero General Public License 3.0</string>
+    <string name="licences_mupdf_fonts">Fonts inside MuPDF</string>
+    <string name="licences_mupdf_fonts_note">The standard PDF fonts built into the PDF engine</string>
+    <string name="licences_inter">Inter</string>
+    <string name="licences_dancing_script">Dancing Script</string>
+    <string name="licences_caveat">Caveat</string>
+    <string name="licences_homemade_apple">Homemade Apple</string>
+    <string name="licences_open_sans">Open Sans</string>
+    <string name="licences_ofl_note">SIL Open Font License 1.1</string>
+    <string name="licences_apache_note">Apache License 2.0</string>
+    <string name="licences_libraries">Other libraries</string>
+    <plurals name="licences_libraries_note">
+        <item quantity="one">%1$d library, listed from the build</item>
+        <item quantity="other">%1$d libraries, listed from the build</item>
+    </plurals>
+    <string name="licences_libraries_note_none">The full list comes from the build</string>
+    <string name="licences_text_missing">The text of this licence could not be read. It is also at https://www.gnu.org/licenses/ and https://www.apache.org/licenses/ .</string>
+
+    <!-- Other libraries -->
+    <string name="libraries_title">Other libraries</string>
+    <string name="libraries_intro">These libraries are part of this version of Foldmark. Each is used under the licence shown.</string>
+    <string name="libraries_read_apache">Apache License 2.0 · read the full text</string>
+    <string name="libraries_line">%1$s · version %2$s</string>
+
+    <!-- Fonts inside MuPDF (F-87): the 14 URW fonts that MuPDF 1.28.5 is built with in the app's package. The copyright lines are the ones the fonts themselves carry. -->
+    <string name="mupdf_fonts_title">Fonts inside MuPDF</string>
+    <string name="mupdf_fonts_intro">The PDF engine has the 14 standard PDF fonts built in. They are made by URW++, and the engine uses them for a PDF that does not carry its own fonts. MuPDF’s sources give them under the SIL Open Font License 1.1. Their publisher also offers them under the GNU Affero General Public License with an exception for embedding them in documents. Tap one to read the full text.</string>
+    <string name="mupdf_font_nimbus_sans">Nimbus Sans</string>
+    <string name="mupdf_font_nimbus_sans_note">Regular, italic, bold and bold italic · © 2014 (URW)++ Design &amp; Development · SIL Open Font License 1.1</string>
+    <string name="mupdf_font_nimbus_roman">Nimbus Roman</string>
+    <string name="mupdf_font_nimbus_roman_note">Regular, italic, bold and bold italic · © 2014 (URW)++ Design &amp; Development · SIL Open Font License 1.1</string>
+    <string name="mupdf_font_nimbus_mono">Nimbus Mono PS</string>
+    <string name="mupdf_font_nimbus_mono_note">Regular, italic, bold and bold italic · © 2014 (URW)++ Design &amp; Development · SIL Open Font License 1.1</string>
+    <string name="mupdf_font_standard_symbols">Standard Symbols PS</string>
+    <string name="mupdf_font_standard_symbols_note">© 2015 URW Software · SIL Open Font License 1.1</string>
+    <string name="mupdf_font_dingbats">Dingbats</string>
+    <string name="mupdf_font_dingbats_note">© 2013 (URW)++ Design &amp; Development · SIL Open Font License 1.1</string>
+    <string name="mupdf_font_exception">The publisher’s own terms</string>
+    <string name="mupdf_font_exception_note">GNU Affero General Public License 3.0, with permission to embed the fonts in documents</string>
+</resources>

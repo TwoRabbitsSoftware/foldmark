@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SH-02 Tool options (F-44, WO-19). The spoken names of the colours are keyed by the stable key of core/model's ToolPalette. -->
+<resources>
+    <string name="tool_highlight">Highlight</string>
+    <string name="tool_underline">Underline</string>
+    <string name="tool_strike_out">Strike-out</string>
+    <string name="tool_squiggly">Squiggly</string>
+    <string name="tool_pen">Pen</string>
+    <string name="tool_highlighter_pen">Highlighter pen</string>
+
+    <string name="options_title">%1$s options</string>
+    <string name="options_subtitle_strokes">Used for your next strokes</string>
+    <string name="options_subtitle_marks">Used for your next marks</string>
+    <string name="options_close">Close</string>
+    <string name="options_colour">Colour</string>
+    <string name="options_thickness">Thickness</string>
+    <string name="options_opacity">Opacity</string>
+    <string name="options_opacity_value">%1$d%%</string>
+
+    <!-- what TalkBack reads: "Highlight, yellow" (F-44) -->
+    <string name="options_colour_spoken">%1$s, %2$s</string>
+    <string name="options_colour_selected">Selected</string>
+    <string name="options_thickness_spoken">%1$s, %2$s point</string>
+    <string name="options_preview">Preview: %1$s, %2$s</string>
+    <string name="options_preview_opacity">Preview: %1$s, %2$s, %3$s</string>
+
+    <string name="colour_yellow">Yellow</string>
+    <string name="colour_orange">Orange</string>
+    <string name="colour_red">Red</string>
+    <string name="colour_pink">Pink</string>
+    <string name="colour_purple">Purple</string>
+    <string name="colour_blue">Blue</string>
+    <string name="colour_teal">Teal</string>
+    <string name="colour_green">Green</string>
+    <string name="colour_black">Black</string>
+    <string name="colour_grey">Grey</string>
+
+    <string name="thickness_extra_fine">Extra fine</string>
+    <string name="thickness_fine">Fine</string>
+    <string name="thickness_medium">Medium</string>
+    <string name="thickness_bold">Bold</string>
+    <string name="thickness_extra_bold">Extra bold</string>
+</resources>

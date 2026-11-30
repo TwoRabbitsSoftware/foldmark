@@ -1,0 +1,73 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm << /XFA 5 0 R /Fields [6 0 R 9 0 R] /DA (/Helv 11 Tf 0 g) /DR << /Font << /F1 4 0 R /Helv 4 0 R >> >> >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /Helv 4 0 R >> >> /Contents 10 0 R /Annots [6 0 R 9 0 R] >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<<  /Length 461 >>
+stream
+<?xml version="1.0" encoding="UTF-8"?>
+<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/"><template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form1" layout="tb"><pageSet><pageArea name="Page1"><contentArea x="0.25in" y="0.25in" w="8in" h="10.5in"/></pageArea></pageSet><field name="fullName" w="3in" h="0.3in"><ui><textEdit/></ui></field><field name="agree" w="0.3in" h="0.3in"><ui><checkButton/></ui></field></subform></template></xdp:xdp>
+
+endstream
+endobj
+6 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (fullName) /TU (Full name) /Rect [50 770 250 790] /F 4 /P 3 0 R /DA (/Helv 11 Tf 0 g) /MK << /BC [0] >> >>
+endobj
+7 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 16 16] /Resources << >> /Length 40 >>
+stream
+0 G 1 w 2 2 m 14 14 l S 2 14 m 14 2 l S
+
+endstream
+endobj
+8 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 16 16] /Resources << >> /Length 1 >>
+stream
+
+
+endstream
+endobj
+9 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Btn /T (agree) /TU (I agree) /V /Off /AS /Off /Rect [50 730 66 746] /F 4 /P 3 0 R /MK << /BC [0] >> /AP << /N << /Yes 7 0 R /Off 8 0 R >> >> >>
+endobj
+10 0 obj
+<<  /Length 160 >>
+stream
+0.5 w 0 G
+BT /F1 9 Tf 0 g
+1 0 0 1 50 795 Tm (Full name (an XFA form with a fallback)) Tj
+1 0 0 1 70 734 Tm (I agree) Tj
+ET
+50 770 200 20 re S
+50 730 16 16 re S
+
+endstream
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000015 00000 n 
+0000000179 00000 n 
+0000000236 00000 n 
+0000000397 00000 n 
+0000000494 00000 n 
+0000001007 00000 n 
+0000001173 00000 n 
+0000001328 00000 n 
+0000001443 00000 n 
+0000001640 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R >>
+startxref
+1853
+%%EOF

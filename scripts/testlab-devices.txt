@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# The default device matrix of scripts\testlab-run.ps1 (used when no -Device or -DeviceFile is given; docs/testing/device-cloud.md, section 4). Real phones of Firebase Test Lab,
+# as its own list shows them (gcloud firebase test android models list). One device per line: model=<MODEL_ID>,version=<API level>[,locale=en][,orientation=portrait|landscape|default].
+# Everything after a # is a comment. LOW END FIRST: Foldmark is made for older phones too. A run on all of them is one device-run per line: look at the price and the daily quota first.
+
+# 1. Android 10 (API 29, our minimum), low end, small screen: Galaxy A10
+model=a10,version=29,locale=en,orientation=portrait
+# 2. a Pixel on the newest Android of the list: Pixel 9 (API 36)
+model=tokay,version=36,locale=en,orientation=portrait
+# 3. a Samsung foldable: Galaxy Z Fold8 (API 37)
+model=h8q,version=37,locale=en,orientation=portrait
+# 4. a Samsung flip: Galaxy Z Flip6 (API 34)
+model=b6q,version=34,locale=en,orientation=portrait
+# 5. a Google foldable: Pixel 9 Pro Fold (API 36)
+model=comet,version=36,locale=en,orientation=portrait
+# 6. a tablet: Galaxy Tab S10+ (API 36)
+model=gts10pwifi,version=36,locale=en,orientation=portrait
