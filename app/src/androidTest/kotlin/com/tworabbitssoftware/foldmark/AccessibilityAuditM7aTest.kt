@@ -194,9 +194,7 @@ class AccessibilityAuditM7aTest {
         if (!fits && topY < barTop - 24f && topY >= areaTop - 2f) { ok(screen, "field clear of the bar", "'${f.label}' (taller than the free part) starts at y=${topY.toInt()}, the bar's top is at y=${barTop.toInt()}; its top is clear"); return true }
         if (final) {
             val detail = "'${f.label}' ends at y=${bottom.toInt()} (starts at y=${topY.toInt()}), below the top of the bar at y=${barTop.toInt()}: the field is under it, after the bar has been still for a second; the list says: ${app().viewerStates.peek(MAIN_WINDOW)?.scrollDebug?.let { d -> var s = ""; InstrumentationRegistry.getInstrumentation().runOnMainSync { s = d() }; s }}; the forms' last steps: ${app().viewerStates.peek(MAIN_WINDOW)?.settleLog}"
-            // the last field of the last page: a KNOWN item with a follow-up (forms-last-field-reveal), so that main stays green; the follow-up's two leads: revealRect waits on session.pageSize and may land after the steps,
-            // and centerY is coerced to at most 1 for a field near the bottom of its page
-            if (f.label == "Last line") Log.w(TAG, "$look $screen: field clear of the bar: KNOWN-FOLLOW-UP forms-last-field-reveal $detail") else gap(screen, "field clear of the bar", detail)
+            gap(screen, "field clear of the bar", detail)
         }
         return false
     }
@@ -736,7 +734,7 @@ class AccessibilityAuditM7aTest {
                 compose.waitFor("the form bar or the choice list") { compose.present(FormTags.NEXT) || compose.present(FormTags.SHEET) }
                 compose.waitForIdle()
                 letTimePass(500)
-                letTimePass(1_200) // the field is brought clear of the bar by the forms in up to three steps of 300 ms
+                letTimePass(1_200) // the field is brought clear of the bar by the forms in up to twelve steps of 150 ms (with the Compose clock running)
                 val kind = activeKind()
                 val sheet = compose.present(FormTags.SHEET)
                 if (compose.present(FormTags.EDITOR_INPUT)) {

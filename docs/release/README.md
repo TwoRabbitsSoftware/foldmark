@@ -63,7 +63,7 @@ on the name.
    (`<application id>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, which only the app itself can hold; so no `INTERNET`: nothing leaves the phone, OD-07), not debuggable.
 2. **Every native library is 64-bit (`arm64-v8a` or `x86_64`) and its LOAD segments are aligned to 16 KB** (p_align 0x4000 or more, with the same file offset and address modulo the alignment): Android 15 devices with 16 KB pages
    refuse a library that is not.
-3. **No diagnostic log tag** (`FOLDMARK-HANDLE`, `FOLDMARK-LAYOUT`, `FOLDMARK-ANNOTATE`) in any class. The release build's R8 rules (`app/proguard-release-rules.pro`) remove every `Log.v`, `Log.d` and `Log.i`
+3. **No diagnostic log tag** (`FOLDMARK-HANDLE`, `FOLDMARK-LAYOUT`, `FOLDMARK-ANNOTATE`, `FOLDMARK-FORMS`) in any class. The release build's R8 rules (`app/proguard-release-rules.pro`) remove every `Log.v`, `Log.d` and `Log.i`
    call of the release build; `Log.w` and `Log.e` (a failure that happened) stay. The phone-test and debug builds keep their diagnostic lines.
    **A kept warning names only the failure's class** in the release build (`FailureLog` in `core:model`): an exception's message can hold a picked file's `content://` address,
    and so its name, so the release logs the warning's own text and the exception's class name (R8 renames the app's own classes: `mapping.txt` reads them back), never the

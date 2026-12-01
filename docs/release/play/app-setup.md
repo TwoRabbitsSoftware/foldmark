@@ -7,7 +7,7 @@ is one line per form with the answer for Foldmark, and one line on why.
 
 | Task | What it asks | Answer for Foldmark | Why |
 |---|---|---|---|
-| **Privacy policy** | A web address for your privacy policy | The published `privacy-policy.md` (put it on a public web page first, for example on the source repository's site, and fill in `<DATE>`; the contact is tworabbitssoftware@outlook.com) | Every app must have one, even an app that collects nothing |
+| **Privacy policy** | A web address for your privacy policy | The published `privacy-policy.md` (put it on a public web page first, for example on the source repository's site, with its effective date, 1 December 2026, changed if it goes public later; the contact is tworabbitssoftware@outlook.com) | Every app must have one, even an app that collects nothing |
 | **App access** | Whether reviewers need a login or special access to use the app | **All functionality is available without special access** | No account, no login, no paid area |
 | **Ads** | Whether the app contains ads | **No, my app does not contain ads** | No ads library (OD-02) |
 | **Content rating** | The IARC questionnaire | See `content-rating.md` | Expected: Everyone / PEGI 3 |

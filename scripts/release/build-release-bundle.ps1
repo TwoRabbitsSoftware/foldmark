@@ -16,7 +16,7 @@
 #        - bundletool validate, and bundletool dump manifest: the application id, versionCode (the one asked for), versionName, targetSdk (36 or more), the permissions (no INTERNET,
 #          none but AndroidX Core's own-package signature permission DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION), not debuggable;
 #        - every .so in it is a 64-bit library of arm64-v8a or x86_64 whose LOAD segments are aligned to 16 KB (p_align 0x4000 or more; the same offset and address modulo the alignment);
-#        - the debug-only diagnostic tags (FOLDMARK-HANDLE, FOLDMARK-LAYOUT, FOLDMARK-ANNOTATE) are in no class of it (R8 removes the Log.i calls of the release build);
+#        - the debug-only diagnostic tags (FOLDMARK-HANDLE, FOLDMARK-LAYOUT, FOLDMARK-ANNOTATE, FOLDMARK-FORMS) are in no class of it (R8 removes the Log.i calls of the release build);
 #        - it is signed (jarsigner verifies it) and not with the debug key;
 #   4. prints the SHA-256 of the bundle (and writes it next to it).
 
@@ -138,7 +138,7 @@ function Test-Bundle([string]$aab, [int]$expectedVersionCode) {
         $latin = [System.Text.Encoding]::GetEncoding(28591)
         $dexes = @($zip.Entries | Where-Object { $_.FullName -match '/dex/[^/]+\.dex$' })
         if ($dexes.Count -eq 0) { throw 'no classes.dex in the bundle' }
-        $tags = @('FOLDMARK-HANDLE', 'FOLDMARK-LAYOUT', 'FOLDMARK-ANNOTATE')
+        $tags = @('FOLDMARK-HANDLE', 'FOLDMARK-LAYOUT', 'FOLDMARK-ANNOTATE', 'FOLDMARK-FORMS')
         foreach ($dex in $dexes) {
             $text = $latin.GetString((Read-Entry $dex))
             foreach ($tag in $tags) { if ($text.Contains($tag)) { throw "$($dex.FullName) holds the diagnostic tag ${tag}: R8 did not remove the Log.i calls of the release build" } }

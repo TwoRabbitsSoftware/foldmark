@@ -101,7 +101,7 @@ store listing's message (OD-33). The open decisions that matter most now:
 - **Re-confirmed by the operator on 2026-11-20** (cycle 56, FACT, passed on by the lead): asked
   whether to move the minimum to Android 12 (API 31: 77.7% of active devices, against 93.9% for
   Android 10), the operator answered "Ok, don't change anything then." **The minimum stays Android
-  10 (API 29).** The share is still re-checked before release (M8). It is also a claim of the store
+  10 (API 29).** The share is still re-checked before release (M8). **Re-checked for M8 on 2026-12-01:** Android 10 and newer reach **96.6%** of Android devices by Statcounter's measure (web traffic, phones and tablets) (Statcounter, October 2026 data, page updated 2026-11-03, read 2026-12-01 via apilevels.com; re-checked for M8, rq-b123a705d105), so the minimum holds. It is also a claim of the store
   listing (OD-33).
 - **What it changes:** which phones can install the app, and the test matrix. The team's
   Android 10 emulator `pdf-phone-api29` now exists, so the minimum can be tested (builder-2's
@@ -455,7 +455,7 @@ store listing's message (OD-33). The open decisions that matter most now:
   | Free | OD-02: free, with no payment features in any tier | none |
   | Open source (AGPL) | OD-18 and OD-19: AGPL 3.0 or later, with the source public at `https://github.com/TwoRabbitsSoftware/foldmark` from the first public test release; no closed libraries (OD-05) | The listing links that address |
   | No ads, no tracking, no subscriptions | OD-02 (no ads, no payment features); OD-07 (no internet permission: `check.ps1` fails a build whose manifest has `INTERNET` or `ACCESS_NETWORK_STATE`, for the debug and phoneTest builds; M8 checks the release candidate itself); OD-05 (no Google Play Services, Crashlytics or Firebase). So the data-safety form says no data is collected or shared | "No tracking" speaks for the app only, not for Google Play's own install statistics |
-  | Works on older phones (Android 10 and newer) | OD-06: the minimum is Android 10 (API 29), 93.9% of active devices; tested on the team's Android 10 emulator `pdf-phone-api29` | **64-bit phones only:** only arm64-v8a and x86_64 are shipped (technical-approach, "Shipped ABIs"), so a phone that runs Android 10 in 32-bit mode can't install the app, and Google Play doesn't offer it there (ESTIMATE: some low-cost phones do). **Speed on a low-end phone is not measured** (NFR-05 names a mid-range phone). So the listing says "Android 10 and newer", never "any phone" or "fast on old phones" |
+  | Works on older phones (Android 10 and newer) | OD-06: the minimum is Android 10 (API 29), 96.6% of Android devices by Statcounter's measure (web traffic, phones and tablets) (Statcounter, October 2026 data, page updated 2026-11-03, read 2026-12-01 via apilevels.com; re-checked for M8, rq-b123a705d105); tested on the team's Android 10 emulator `pdf-phone-api29` | **64-bit phones only:** only arm64-v8a and x86_64 are shipped (technical-approach, "Shipped ABIs"), so a phone that runs Android 10 in 32-bit mode can't install the app, and Google Play doesn't offer it there (ESTIMATE: some low-cost phones do). **Speed on a low-end phone is not measured** (NFR-05 names a mid-range phone). So the listing says "Android 10 and newer", never "any phone" or "fast on old phones" |
 
 - **Other file types and scripts** (cycle 57, after WO-29): if the listing names other file types
   (F-98, "when possible"), it doesn't promise every language's letters. Their letters come from the

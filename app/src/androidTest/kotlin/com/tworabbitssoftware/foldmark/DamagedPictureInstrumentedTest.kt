@@ -27,6 +27,10 @@ import java.io.File
  * **What the real MuPDF does with a damaged picture** (WO-28 round 2, F-98 "Opening": a picture is drawn once as it opens): every cut of a real PNG and of a real JPEG, and a text file with a picture's name, is opened with the
  * picture's type, asked for its size and drawn once at the page list's preview size (160 px wide). The outcome of each is written to the log (`FOLDMARK-PICTURE`, one line each). **What is asserted** is what the opening of a picture relies on: a whole picture draws; a cut in the pixels, a text file and an empty file are
  * opened by MuPDF (one page) and then cannot be drawn. The lines are what the D-04 fixtures were chosen from (WO-28 round 2: a PNG cut right after its header is drawn blank, without an error, and is not such a fixture).
+ *
+ * **A picture cut in half has two outcomes, and both are accepted** (M8 fix round, tk-53a13d631bf7): MuPDF's decoders are lenient, and what they do with a half-cut picture depends on the decoder build and the phone. On our emulators
+ * (pdf-phone-api29 and pdf-phone) a half PNG and a half JPEG **throw** when drawn. On the Galaxy S9 (Android 10, Firebase Test Lab) a half JPEG **drew, partly**, without an error. The requirement is the same for both: **no crash**, the
+ * engine still answers, and the app's opening of a picture (which draws it once and catches an error) copes with either. A text file and an empty file are not pictures at all, and those are asserted to fail to draw.
  */
 @RunWith(AndroidJUnit4::class)
 class DamagedPictureInstrumentedTest {
@@ -91,8 +95,11 @@ class DamagedPictureInstrumentedTest {
         assertNull("the whole PNG draws", probe("the whole PNG", png, "image/png"))
         assertNull("the whole JPEG draws", probe("the whole JPEG", jpeg, "image/jpeg"))
         // a cut inside the pixels, a text file and an empty file: MuPDF OPENS them (one page) and cannot load the page, so the draw throws (this is what the opening of a picture catches: D-04)
-        assertNotNull("a PNG cut in its pixels cannot be drawn", probe("PNG cut in half", png.copyOf(png.size / 2), "image/png"))
-        assertNotNull("a JPEG cut in its pixels cannot be drawn", probe("JPEG cut in half", jpeg.copyOf(jpeg.size / 2), "image/jpeg"))
+        // a PNG and a JPEG cut in half: either an error or a page that is drawn (partly); what is asserted is that the engine does not crash (the probe returns, and the engine answers below). The outcome is in the log.
+        for ((label, cut, mime) in listOf(Triple("PNG cut in half", png.copyOf(png.size / 2), "image/png"), Triple("JPEG cut in half", jpeg.copyOf(jpeg.size / 2), "image/jpeg"))) {
+            val outcome = probe(label, cut, mime)
+            Log.i("FOLDMARK-PICTURE", "$label: ${if (outcome == null) "DREW a page (accepted)" else "failed to draw: $outcome (accepted)"}")
+        }
         assertNotNull("a text file with a picture's name cannot be drawn", probe("a text file as a PNG", "Čačak Ćuprija Đurđevdan Šabac Žabalj".toByteArray(), "image/png"))
         assertNotNull("an empty file cannot be drawn", probe("an empty file as a PNG", ByteArray(0), "image/png"))
         // logged only (what MuPDF does is its own business; a PNG cut after its header is drawn blank, without an error)

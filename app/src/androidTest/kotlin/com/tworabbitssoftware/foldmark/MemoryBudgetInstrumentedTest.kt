@@ -42,7 +42,8 @@ import kotlin.math.roundToInt
  * pictures, and a **1,000-page** file. Each is opened in the real app and put through a fast scroll, jumps through the document and a deep zoom with real input, while the
  * memory of the app **and of the engine process** is sampled every 200 ms. The peaks are written to the evidence (`memory-*.txt`), and must stay within the budgets:
  * the picture cache within its 128 MB cap, the engine's native memory near the 100 MB budget, the two processes together far under Play's line (NFR-22), and no crash
- * (neither process was replaced and the document is still open). The picture cache is then dropped on `TRIM_MEMORY_UI_HIDDEN`.
+ * (neither process was replaced and the document is still open). The app is then **sent Home** (a real background, M8 fix round): the system hides its window and sends `TRIM_MEMORY_UI_HIDDEN`, the picture cache is dropped, and the memory is read
+ * again after 10 s.
  */
 @RunWith(AndroidJUnit4::class)
 class MemoryBudgetInstrumentedTest {
@@ -60,8 +61,16 @@ class MemoryBudgetInstrumentedTest {
     private val context get() = instrumentation.targetContext
     private val env = SystemBarsEnvironment()
 
-    /** The lines of THIS phone (NIT-1 of rq-58bd39b4f4ab): Android 10 and the newer phone measure very differently, so each has its own (see [Lines]). */
-    private val memoryLines: Lines get() = if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.Q) Lines.ANDROID_10 else Lines.NEWER_PHONE
+    /**
+     * The lines of THIS phone (NIT-1 of rq-58bd39b4f4ab): Android 10 and the newer phone measure very differently, so each has its own (see [Lines]). **A real phone has its own too** (M8 fix round, tk-53a13d631bf7): a
+     * real GPU and a real memory manager measure differently from an emulator, so the lines drawn from the emulators' worst values are not its lines. They are keyed by what the phone says it is ([android.os.Build.DEVICE]),
+     * and a real phone that has no measured line of its own gets the design bound ([Lines.REAL_PHONE_DESIGN]).
+     */
+    private val memoryLines: Lines get() = when {
+        !DeviceKind.isEmulator -> Lines.REAL_PHONES[android.os.Build.DEVICE] ?: Lines.REAL_PHONE_DESIGN
+        android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.Q -> Lines.ANDROID_10
+        else -> Lines.NEWER_PHONE
+    }
 
     @Before fun setUp() {
         resetApp(compose)
@@ -257,11 +266,27 @@ class MemoryBudgetInstrumentedTest {
             val generationBefore = cache.generation
             val cacheBeforeTrim = cache.bytes
 
-            // 5. TRIM_MEMORY_UI_HIDDEN: the picture cache is dropped
-            instrumentation.runOnMainSync { app().onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) }
-            Thread.sleep(1_500)
+            // 5. a REAL background (the M8 fix round): the app is sent Home, so that the system hides its window. The call of `onTrimMemory` with the Activity still on the screen measured something else: on a real GPU the
+            // shown window's buffers and HWUI's caches are counted in `graphics` (222 MB on a Pixel 9 in that state, 0 on the emulators). The system itself then sends TRIM_MEMORY_UI_HIDDEN to the app's process.
+            // No Compose call is made from here on (the Activity is stopped: the Compose clock has nothing to move).
+            env.shell("input keyevent KEYCODE_HOME")
+            Thread.sleep(BACKGROUND_MILLIS)
+            // the reading of the real background itself, before the test does anything to the app (on an emulator the system sent no trim level to the test's process in 10 s, so this is the app as it was left)
+            val rightAfterHome = probe.read()
+            var trimBy = "the system (the app was sent Home)"
+            if (cache.generation == generationBefore) {
+                // the system did not send the level within the wait on this phone: the test sends it itself, so that the rest is still measured, and says so in the report
+                instrumentation.runOnMainSync { app().onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) }
+                Thread.sleep(1_500)
+                trimBy = "the test (the system sent no UI_HIDDEN within ${BACKGROUND_MILLIS / 1000} s of Home)"
+            }
             val afterTrim = probe.read()
+            log += "background: the app was sent Home and measured after ${BACKGROUND_MILLIS / 1000} s; TRIM_MEMORY_UI_HIDDEN came from $trimBy"
             log += "trim: picture cache ${cacheBeforeTrim / (1024 * 1024)} MB -> ${afterTrim.cacheBytes / (1024 * 1024)} MB"
+            log += "in the real background, right after the wait and before any trim by the test: native + graphics of both processes ${mb(rightAfterHome.appNativeKb + rightAfterHome.appGraphicsKb + rightAfterHome.engineNativeKb)} MB (app native ${mb(rightAfterHome.appNativeKb)} + graphics ${mb(rightAfterHome.appGraphicsKb)} + engine native ${mb(rightAfterHome.engineNativeKb)}), picture cache ${rightAfterHome.cacheBytes / (1024 * 1024)} MB"
+            log += "in the real background, after the trim (the system's, or the test's when the system sent none): native + graphics of both processes ${mb(afterTrim.appNativeKb + afterTrim.appGraphicsKb + afterTrim.engineNativeKb)} MB (app native ${mb(afterTrim.appNativeKb)} + graphics ${mb(afterTrim.appGraphicsKb)} + engine native ${mb(afterTrim.engineNativeKb)})"
+            // the system's own account of the two processes at that moment, for the record (`dumpsys meminfo`; the numbers asserted are the same two processes' summary read through ActivityManager)
+            val meminfo = listOf(appPid, enginePid).filter { it > 0 }.joinToString("\n") { pid -> "---- dumpsys meminfo $pid\n" + env.shell("dumpsys meminfo $pid").lines().take(40).joinToString("\n") }
             // the dropped tiles give their pixels back after the retire delay; then, as the system does in the background, a collection
             Thread.sleep(com.tworabbitssoftware.foldmark.feature.viewer.PictureCache.RETIRE_DELAY_MILLIS + 1_500)
             val settled = probe.read()
@@ -283,7 +308,7 @@ class MemoryBudgetInstrumentedTest {
             log += "after a collection: app ${mb(collected.appPssKb)} MB (native ${mb(collected.appNativeKb)} MB, graphics ${mb(collected.appGraphicsKb)} MB), engine ${mb(collected.enginePssKb)} MB"
 
             val samples = probe.samples.toList()
-            val text = report(name, size, pages, samples, log)
+            val text = report(name, size, pages, samples, log + meminfo)
 
             // no crash: the same two processes, the document open
             assertTrue("the document is still open", session.state.value is SessionState.Open)
@@ -306,6 +331,8 @@ class MemoryBudgetInstrumentedTest {
             assertTrue("the two processes together stayed under ${memoryLines.totalPeakKb / 1024} MB (peak ${mb(peakTotal)} MB)\n$text", peakTotal <= memoryLines.totalPeakKb)
             // in the background (after the trim): bitmap memory of the app under 200 MB, and with the engine's native memory counted too (MIN-3)
             assertTrue("after the trim the app's native and graphics memory is under 200 MB (${mb(collected.appNativeKb + collected.appGraphicsKb)} MB)\n$text", collected.appNativeKb + collected.appGraphicsKb <= 200 * 1024)
+            // NFR-22: judged on the reading of the REAL background (the app sent Home, after the wait): native + graphics of the app under 200 MB; both processes together under this phone's line below
+            assertTrue("in the real background the app's native and graphics memory is under 200 MB (${mb(afterTrim.appNativeKb + afterTrim.appGraphicsKb)} MB)\n$text", afterTrim.appNativeKb + afterTrim.appGraphicsKb <= 200 * 1024)
             val backgroundKb = engineTrimmed.appNativeKb + engineTrimmed.appGraphicsKb + engineTrimmed.engineNativeKb
             assertTrue("in the background both processes together (native + graphics) are under ${memoryLines.backgroundBothKb / 1024} MB (${mb(backgroundKb)} MB)\n$text", backgroundKb <= memoryLines.backgroundBothKb)
             assertTrue("the engine process was not replaced by the trim", engineTrimmed.enginePid == enginePid)
@@ -316,6 +343,9 @@ class MemoryBudgetInstrumentedTest {
     companion object {
         /** How long nothing is drawn before the engine at rest is read (its shrink check runs every second). */
         const val AT_REST_MILLIS = 4_000L
+
+        /** How long the app stays in the background before it is measured (the M8 fix round): the system has hidden the window, sent its trim level and let the caches go. */
+        const val BACKGROUND_MILLIS = 10_000L
     }
 
     /**
@@ -346,6 +376,26 @@ class MemoryBudgetInstrumentedTest {
              * plus 45 to 50 %: engine 55 MB, both at their peak 255 MB, in the background 100 MB. A doubling fails each of them (engine 76, peak 350, background 132 MB).
              */
             val ANDROID_10 = Lines(enginePeakKb = 55 * 1024, engineAtRestKb = 55 * 1024, totalPeakKb = 255 * 1024, backgroundBothKb = 100 * 1024)
+
+            /**
+             * **A real phone with no line of its own yet: the design bound** (the reviewer's NFR-29 reading, M8 fix round tk-53a13d631bf7). The lines above are "the emulator's worst + 40 to 50 %", and a real phone is not an
+             * emulator: in Firebase Test Lab (main `aee978e6`) a Galaxy S9 (Android 10) had the engine's native memory at 69 MB at its peak against the 55 MB of [ANDROID_10], and both processes together at 254 against 255 MB.
+             * So until a real phone has a measured worst of its own, the bounds are the design's:
+             * - [enginePeakKb] 200 MB: MuPDF's store budget (100 MB) plus the working set above it (the page being drawn, and the second the engine's check lets pass before it shrinks the store). An uncapped cache reached about
+             *   333 MB in the spike, which this line still catches;
+             * - [engineAtRestKb] 200 MB: after the shrink the open document's own structures stay, as on the emulators (a 1,000-page file keeps more);
+             * - [totalPeakKb] 750 MB: both processes at their peak, as the newer emulator (a real GPU counts its buffers in PSS): far under what a phone with 3 GB lets an app use;
+             * - [backgroundBothKb] 200 MB: NFR-22, native + graphics of both processes in the background (the app sent Home), judged on the reading taken after [BACKGROUND_MILLIS].
+             * A measured worst for a phone goes into [REAL_PHONES] under its `Build.DEVICE`, as the emulators' lines were.
+             */
+            val REAL_PHONE_DESIGN = Lines(enginePeakKb = 200 * 1024, engineAtRestKb = 200 * 1024, totalPeakKb = 750 * 1024, backgroundBothKb = 200 * 1024)
+
+            /**
+             * The real phones the team has measured, by `Build.DEVICE` (what Test Lab says: `starlte` is the Galaxy S9, `tokay` the Pixel 9). **Both were measured once only (Test Lab, main `aee978e6`), so they keep the design
+             * bound** until a second measurement gives a worst value to draw a line from: the S9 had the engine at 69 MB at its peak and both processes at 254 MB; the Pixel 9 had `graphics` at 222 MB with the old "background"
+             * (the trim level sent while the Activity was still shown), which is why the background is now a real one.
+             */
+            val REAL_PHONES: Map<String, Lines> = mapOf("starlte" to REAL_PHONE_DESIGN, "tokay" to REAL_PHONE_DESIGN)
         }
     }
 

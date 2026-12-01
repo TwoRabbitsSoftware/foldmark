@@ -30,6 +30,7 @@ the name, and this name has none.
 > • Draw with your finger or a stylus, with a pen or a highlighter pen, and erase a stroke at a touch.
 > • Undo and redo your changes.
 > • Sign a document with a drawn or a typed signature.
+> • Fill in PDF forms: text fields, check boxes, radio buttons and lists.
 >
 > Your work is safe. Your changes are kept on the phone as you make them, so your work comes back if the phone restarts or the app is closed. Save into the original file, or save a copy, and Foldmark checks the saved file before it tells you it is saved.
 >
@@ -43,6 +44,7 @@ the name, and this name has none.
 > • Your files, settings and drafts stay on your phone.
 >
 > Lightweight and open:
+> • Under 10 MB to download.
 > • Works on Android 10 and newer (64-bit phones).
 > • Free, with no paid features.
 > • Open source under the GNU Affero General Public License 3.0 or later. The source code is at https://github.com/TwoRabbitsSoftware/foldmark
@@ -51,22 +53,21 @@ the name, and this name has none.
 >
 > Made by Two Rabbits Software.
 
-About 2,000 characters, well under 4,000.
+About 2,100 characters, well under 4,000.
 
-**Before you paste it, check three things:**
+**Before you paste it, check these:**
 - **The source link** must work **before the first closed-test build reaches testers**: everyone who receives the app must be able to get its source, for that version (AGPL section 6; OD-18, OD-20). Tag the commit each test build is made from.
 - **"64-bit phones"** must still be true of the release build: only arm64-v8a and x86_64 are shipped.
-- **The permissions:** check the release bundle's own merged manifest before upload (`bundletool dump manifest`, or `check.ps1`'s manifest step on the release variant). A library can add a permission there, and the claims table below cites an older debug build.
+- **The permissions:** check the release bundle's own merged manifest before upload (`bundletool dump manifest`, or `check.ps1`'s manifest step on the release variant). A library can add a permission there. The claims table below was checked on the bundle `foldmark-0.9.0-1-c01c5c67.aab`; check again for every new bundle.
+- **"Under 10 MB to download"** was measured on that bundle (8.9 MB on a 64-bit phone). Measure again if a bundle grows (`bundletool get-size total`).
 - **The other file types:** keep the paragraph only if the release build still opens them. The listing names no language, because letters come from the phone's own fonts.
 
 ## Coming: not in the listing yet
 
 | Feature | Why not yet | Add when |
 |---|---|---|
-| **Filling in forms** (text fields, check boxes, choice lists) | WO-21 is not merged: `feature/forms` on `main` holds only its module marker | WO-21 is merged and in the release build. Then add: "• Fill in PDF forms: text fields, check boxes, radio buttons and lists." |
 | Printing, page organising, notes, shapes, text boxes | Planned for v1, not built | Their release |
 | Covering text, and redaction | Planned for v2, not built | Their release |
-| A file size ("under X MB") | OD-33: no size until it is measured on the release build | It is measured |
 
 **Never claim:** "fast on old phones" or "any phone" (OD-33: speed on a low-end phone is not measured,
 and 32-bit phones can't install it), "every language", or "secure" or "encrypted" storage.
@@ -119,15 +120,17 @@ away from the edges, because Play may crop them.
   the website, which can be the source repository (`https://github.com/TwoRabbitsSoftware/foldmark`).
 - **Privacy policy URL:** the published `privacy-policy.md` (see that file).
 
-## How the claims were checked (on `main`, `e7d65cb2`)
+## How the claims were checked (on `main` `aee978e6` and its bundle `foldmark-0.9.0-1-c01c5c67.aab`, the M8 release review rq-b123a705d105)
 
 | Claim | Where it was checked |
 |---|---|
-| No internet access | `app/src/main/AndroidManifest.xml` has no `uses-permission`; `ManifestMatchesFormatsTest` ("the manifest asks for no permission"); `check.ps1` fails a build with `INTERNET` or `ACCESS_NETWORK_STATE` (OD-33). An older merged debug manifest (13 Nov) shows only AndroidX's own `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, a signature permission that only the app itself holds, not a user permission |
-| No ads, tracking, analytics or crash reporting | `gradle/libs.versions.toml`: only AndroidX, Compose, Kotlin coroutines, MuPDF and test libraries; no Firebase, Play Services, Crashlytics, Sentry, ads or billing |
+| No internet access | **The bundle:** `aapt2 dump permissions` and `bundletool dump manifest` show only AndroidX Core's own-package `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (a signature permission that only the app itself holds, not one a person is asked for): no `INTERNET`, no `ACCESS_NETWORK_STATE`, no `AD_ID`. Also `app/src/main/AndroidManifest.xml` has no `uses-permission`, `ManifestMatchesFormatsTest`, and `check.ps1` fails a build with `INTERNET` or `ACCESS_NETWORK_STATE` (OD-33) |
+| No ads, tracking, analytics or crash reporting | **The bundle's** `assets/licenses/libraries.txt`: 97 libraries, 96 Apache-licensed AndroidX and Kotlin libraries plus MuPDF (AGPL); no Firebase, Play Services, Crashlytics, Sentry, ads, analytics or billing |
 | Free, no subscriptions | No billing library; OD-02 |
 | Open source, AGPL-3.0-or-later | `LICENSE`; the SPDX headers |
-| Android 10 and newer | `app/build.gradle.kts`: `minSdk = 29`, `targetSdk = 36` |
+| Android 10 and newer | **The bundle's** manifest: `minSdkVersion 29`, `targetSdkVersion 36`; installed from the bundle on the Android 10 emulator, it started and opened a PDF |
+| 64-bit phones | The bundle holds only `arm64-v8a` and `x86_64` libraries |
+| Under 10 MB to download | `bundletool get-size total` on the bundle's APK set: **8,918,595 bytes** on a 64-bit phone (arm64-v8a, Android 10, 420 dpi), 8.92 to 9.14 MB over every Android version, ABI and language. Play's own figure may differ a little; installed, the app takes more (its native library is stored uncompressed) |
 | Files stay on the phone | No internet permission; `allowBackup="false"`, and `data_extraction_rules.xml` and `backup_rules.xml` exclude everything from cloud backup and device transfer |
 | Highlight, draw, sign, search, save, recover, other file types, foldables | Merged: WO-18 (annotate), WO-20 (ink), WO-22 and WO-23 (signatures), search, WO-2 and WO-3 (save and recover), WO-27 to WO-29 (other file types) |
-| Forms: **coming** | `feature/forms` on `main` has only `ModuleMarker.kt` |
+| Fill in forms | Merged: WO-21 (forms: text fields, check boxes, radio buttons, drop-downs and lists) and its accessibility audit (WO-24 phase B), on `aee978e6`. A known limit: a list where several choices can be picked keeps them in the file, but other PDF apps may not show them (F-50's limits) |

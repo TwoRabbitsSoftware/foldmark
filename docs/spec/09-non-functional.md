@@ -130,8 +130,8 @@ signature-field files [E §7].
 
 ## Compatibility
 
-- **Minimum Android 10 (API 29)**, reaching 93.9% of active devices in October 2026; confirm the
-  figure before release [P §5.1][P §5.2] (OD-06).
+- **Minimum Android 10 (API 29)**, reaching **96.6% of Android devices by Statcounter's measure (web traffic, phones and tablets)** (Statcounter, October 2026 data, page updated 2026-11-03, read 2026-12-01 via apilevels.com; re-checked for M8, rq-b123a705d105)
+  [P §5.1][P §5.2] (OD-06). The earlier 93.9% came from another source.
 - **Target API 36** at launch, and **API 37 before August 2027** [P §5.3].
 - **Fully resizable**, with no orientation locks. Required in practice from target 36 on screens
   600 dp and wider [P §2.7].

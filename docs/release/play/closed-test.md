@@ -49,6 +49,14 @@ page.**
      app installed, and **open it now and then** (a few times a week is plenty). Google looks at
      whether the app was really used, not only installed.
 5. **Feedback:** ask testers to tell you what went wrong, or what confused them, by email or message.
+   **Also ask about these, which we know can happen:**
+   - while filling in a form, does the page ever jump back by itself after they scroll?
+   - a list where several answers can be picked: the choices are saved, but other PDF apps may not show them;
+   - a damaged picture inside a document may show half-drawn on some phones.
+
+   **For you, not the testers:** phones that run only 32-bit apps (for example the Galaxy A10) can't install
+   Foldmark (Google's Test Lab showed it), and Play doesn't offer it to them. A tester with such a phone can't take part.
+
    **Keep a short list:** Google asks about it later, and it helps us.
 6. **Updates:** a new version during the test goes into the same track. Testers get it as a normal
    Play update. The 14 days carry on.

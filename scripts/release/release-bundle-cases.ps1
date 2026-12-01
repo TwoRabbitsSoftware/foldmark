@@ -9,7 +9,7 @@
 #   2. with FOLDMARK_RELEASE_SIGNING naming a file that does not exist, it fails with the message that says so;
 #   3. with a THROWAWAY key (made here with keytool, in build\release-check, with a password made up for this run and deleted with the key), the release bundle is built and passes the script's checks:
 #      bundletool validates it, the manifest has the application id, the versionCode asked for, targetSdk 36 or more, no permission (so no INTERNET), the native libraries are 64-bit and 16 KB aligned,
-#      no FOLDMARK-HANDLE/-LAYOUT/-ANNOTATE tag is left in the classes, and it is signed with a key that is not the debug key;
+#      no FOLDMARK-HANDLE/-LAYOUT/-ANNOTATE/-FORMS tag is left in the classes, and it is signed with a key that is not the debug key;
 #   4. the checks can fail: the same bundle checked for another versionCode is refused.
 
 $ErrorActionPreference = 'Stop'
