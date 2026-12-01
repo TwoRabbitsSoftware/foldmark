@@ -4,6 +4,7 @@ package com.tworabbitssoftware.foldmark.feature.viewer
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.setValue
@@ -92,6 +93,51 @@ class ViewerState(val cache: PictureCache) {
      */
     var bottomReservePx: Int by mutableIntStateOf(0)
 
+    /**
+     * Where the top edge of the form bar (with its tick button, its message or its choice list) is in the window, in pixels; infinity when none stands there (WO-24 phase B). The pill's stack stands above it, so the
+     * bar never lies on the pill or the "Back to page N" chip: [pillStackLiftPx] is how far the stack has to go up.
+     */
+    var bottomBarTopPx: Float by androidx.compose.runtime.mutableFloatStateOf(Float.POSITIVE_INFINITY)
+
+    /** How tall that bar stack is, in pixels (0 when none): the field being filled in is centred in what it leaves, and the page list has this much more room at its end, so the last field can come out from under it. */
+    var bottomBarCoverPx: Float by androidx.compose.runtime.mutableFloatStateOf(0f)
+
+    /**
+     * **A switch for a test, off in the app** (WO-24 phase B fix round, MIN-1): while it is on, the forms and the viewer keep [settleLog] and a [scrollDebug] reading and write `FOLDMARK-FORMS` lines, which name the
+     * fields of the document. The app never turns it on, so no text of a document reaches a log and none of those strings is built; only an instrumented test sets it.
+     */
+    @Volatile var diagnostics: Boolean = false
+
+    /** What the page list says about its scroll now, for a log line of a test: set by the viewer only while [diagnostics] is on. */
+    var scrollDebug: (() -> String)? = null
+
+    /** The last lines of what the forms did to bring a field clear of their bar, for a test to print: kept only while [diagnostics] is on. */
+    var settleLog: String = ""
+        private set
+
+    /** Adds a line to [settleLog] and to the log; [text] is built only while [diagnostics] is on. */
+    fun note(text: () -> String) {
+        if (!diagnostics) return
+        val line = text()
+        settleLog = (settleLog + " | " + line).takeLast(900)
+        android.util.Log.i("FOLDMARK-FORMS", line)
+    }
+
+    /**
+     * The bar stack's own layout (set by the forms): its top edge is read from it WHEN IT IS NEEDED ([barTopNow]), because the logs of WO-24 phase B round 3 showed [bottomBarTopPx], which only changes when the
+     * layout callback runs, standing at the place of the bar before the keyboard came (y=2298) while the bar was at y=1415.
+     */
+    var barCoordinates: androidx.compose.ui.layout.LayoutCoordinates? = null
+
+    /** Where the top edge of the bar stack is in the window now, in pixels; infinity when none stands there. */
+    fun barTopNow(): Float = barCoordinates?.takeIf { it.isAttached && it.size.height > 0 }?.positionInRoot()?.y ?: Float.POSITIVE_INFINITY
+
+    /**
+     * True while a text field of a form is being typed into (WO-24 phase B): the keyboard, the editor and the form bar have the bottom of the screen, as the Highlight button has it while a word is selected, so the
+     * page pill, the jump-back chip **and the link notice above it (they are one stack)** are not drawn. At 200% text on a phone the page area that is left above the keyboard is 300 px high (the hint alone is 700), and the pill's stack, put above the bar, lay on the editor.
+     */
+    var formsEditing: Boolean by mutableStateOf(false)
+
     private val columns = ConcurrentHashMap<Int, List<ColumnBox>>()
 
     /** The columns found on page [index] (from 0) while it is on screen, or empty when its text is not loaded or it has no clear columns. Read by the double tap. */
@@ -155,6 +201,9 @@ class ViewerState(val cache: PictureCache) {
 
     /** What the page list is asked to do (go to a page or to a place). One per window, so the app's own handlers (the mouse's back button) can ask it too. */
     internal val navigator = PageNavigator()
+
+    /** Moves the page list by [px] pixels (positive: the pages go up): the forms bring the field they are on clear of their bar with it (WO-24 phase B). */
+    fun scrollByPx(px: Float) = navigator.scrollBy(px)
 
     private val mouseBack = MouseBackSwallow()
 

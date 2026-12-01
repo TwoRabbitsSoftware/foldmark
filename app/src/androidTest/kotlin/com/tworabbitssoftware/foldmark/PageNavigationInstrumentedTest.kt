@@ -441,8 +441,9 @@ class PageNavigationInstrumentedTest {
                     val button = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
                     val inside = drawn.left >= button.left - 1f && drawn.right <= button.right + 1f && drawn.top >= button.top - 1f && drawn.bottom <= button.bottom + 1f
                     assertTrue(
-                        "$label is whole at 200 % text in portrait (text '${layout.layoutInput.text.text}', ${layout.lineCount} lines of at most $limit, ellipsis $ellipsized, drawn at $drawn in its button $button)",
-                        layout.layoutInput.text.text == label && layout.lineCount <= limit && !ellipsized && inside,
+                        "$label is whole at 200 % text in portrait (text '${layout.layoutInput.text.text}', ${layout.lineCount} lines of at most $limit, ellipsis $ellipsized, height overflow ${layout.didOverflowHeight}, drawn at $drawn in its button $button)",
+                        // didOverflowHeight is in again for First and Last page, which have two lines (the review rq-ef77ea98a5f2, MIN-1): a label that needs a third line is cut by the height, not by the width
+                        layout.layoutInput.text.text == label && layout.lineCount <= limit && !ellipsized && !(limit == 2 && layout.didOverflowHeight) && inside,
                     )
                 }
             }

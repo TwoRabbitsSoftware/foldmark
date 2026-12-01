@@ -47,7 +47,9 @@ fun FormsStrip(controller: FormsController, held: Boolean, modifier: Modifier = 
                 onOk = { scope.launch { controller.closeNotice(notice) } },
             )
         }
-        if (controller.hintShown) FormHint(
+        // The hint (the fill count, Fill in, Show fields) is not drawn while a field is the active one (WO-24 phase B round 3): at 200% text on a phone it is 700 px tall and, with the bar, left the page about 80 px.
+        // The form bar says "Field N of M" and what the person is on; the hint is back as soon as they leave the field (Done), with its count and Show fields as before.
+        if (controller.hintShown && controller.active == null) FormHint(
             controller.filled, controller.total, controller.fieldsShown,
             onToggle = { controller.fieldsShown = !controller.fieldsShown },
             onFillIn = { scope.launch { controller.fillIn() } },

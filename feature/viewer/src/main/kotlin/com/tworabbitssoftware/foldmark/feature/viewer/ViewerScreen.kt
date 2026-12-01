@@ -166,6 +166,16 @@ internal class PageNavigator {
     fun toPlaceCentred(place: Place) {
         request = NavRequest(nextId++, place.page, place, pan = true)
     }
+
+    /** A move of the page list by [px] pixels (positive: the pages go up, the reader goes on), asked by the forms to bring a field clear of their bar (WO-24 phase B). */
+    class ScrollByRequest(val id: Long, val px: Float)
+
+    var scrollByRequest by mutableStateOf<ScrollByRequest?>(null)
+    var scrollByHandled = 0L
+
+    fun scrollBy(px: Float) {
+        scrollByRequest = ScrollByRequest(nextId++, px)
+    }
 }
 
 /** Test tags, so the instrumented tests can find the parts of the viewer. */
@@ -547,14 +557,19 @@ private fun ViewerBody(
                         .padding(top = topPadDp + (if (showMenuButton) 56.dp else 0.dp), bottom = 120.dp),
                 )
             }
-            if (selection == null && !loadingCardUp) {
+            if (selection == null && !loadingCardUp && !state.formsEditing) {
                 // what stands above this stack is told its height ([ViewerState.bottomStackPx]), and 0 when it goes
                 DisposableEffect(state) { onDispose { state.bottomStackPx = 0 } }
+                // the form bar (F-50) is at the bottom too: the stack stands above its top edge, 8 dp clear of it (the stack's own place is read before the shift, so there is no loop)
+                var stackBottomPx by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+                val stackLiftPx = with(density) { (stackBottomPx - state.bottomBarTopPx + 8.dp.toPx()).coerceAtLeast(0f).roundToInt() }
                 // with the chip or the link notice on the screen the stack stands above what has the bottom centre (annotate mode's card): a touch target half under it is not one
                 val stackAboveTheCard = if ((state.jumps.visible && state.jumps.top != null) || state.linkNotice != null) with(density) { state.bottomReservePx.toDp() } else 0.dp
                 // at the bottom centre; in a window of compact height, at the bottom end as the design has it (S-02 compact height, bars hidden)
                 Column(
                     Modifier.align(if (windowClass.compactHeight) Alignment.BottomEnd else Alignment.BottomCenter).onSizeChanged { state.bottomStackPx = it.height }.clearOfSystemBars()
+                        .onGloballyPositioned { stackBottomPx = it.positionInRoot().y + it.size.height }
+                        .offset { IntOffset(0, -stackLiftPx) }
                         .padding(bottom = PAGE_PILL_BOTTOM_MARGIN + stackAboveTheCard, end = if (windowClass.compactHeight) 12.dp else 0.dp),
                     horizontalAlignment = if (windowClass.compactHeight) Alignment.End else Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -973,6 +988,24 @@ private fun PageList(
         }
         // The scrubber, Go to page or the jump-back control asked to move to a page or to a place. A page goes to the top of the page area; a place (the place before a
         // jump) is put back at the window's centre the way the restore does it, so "Back to page 3" lands at the same spot.
+        SideEffect {
+            state.scrollDebug = if (!state.diagnostics) null else ({
+                val info = listState.layoutInfo
+                "canScrollForward=${listState.canScrollForward} first=${listState.firstVisibleItemIndex}+${listState.firstVisibleItemScrollOffset} items=${info.totalItemsCount} viewport=${info.viewportStartOffset}..${info.viewportEndOffset} " +
+                    "beforePadding=${info.beforeContentPadding} afterPadding=${info.afterContentPadding} lastItemEnd=${info.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size }}"
+            })
+        }
+        val scrollByAsked = navigator.scrollByRequest
+        LaunchedEffect(scrollByAsked) {
+            val asked = scrollByAsked ?: return@LaunchedEffect
+            if (asked.id <= navigator.scrollByHandled) {
+                state.note { "scrollBy ${asked.px.toInt()} (id ${asked.id}) NOT taken: handled up to ${navigator.scrollByHandled}" }
+                return@LaunchedEffect
+            }
+            navigator.scrollByHandled = asked.id
+            val consumed = listState.scrollBy(asked.px)
+            state.note { "scrollBy ${asked.px.toInt()} (id ${asked.id}): the list consumed ${consumed.toInt()}" }
+        }
         val navRequest = navigator.request
         LaunchedEffect(navRequest) {
             val asked = navRequest ?: return@LaunchedEffect
@@ -1213,7 +1246,7 @@ private fun PageList(
             LazyColumn(
                 state = listState,
                 // the end: the system bar, and the room of the page pill (the last page scrolls clear of it). Only the list's end: the page's size and the reader's place are worked out from [bottomPadPx] alone.
-                contentPadding = PaddingValues(top = with(density) { topPadPx.toDp() }, bottom = with(density) { bottomPadPx.toDp() } + pagePillRoom(density)),
+                contentPadding = PaddingValues(top = with(density) { topPadPx.toDp() }, bottom = with(density) { bottomPadPx.toDp() + state.bottomBarCoverPx.toDp() } + pagePillRoom(density)),
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {

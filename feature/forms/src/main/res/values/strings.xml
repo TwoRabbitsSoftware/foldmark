@@ -8,6 +8,8 @@
     <string name="form_done">Done</string>
     <string name="form_check">Check</string>
     <string name="form_uncheck">Uncheck</string>
+    <string name="form_state_ticked">Ticked</string>
+    <string name="form_state_not_ticked">Not ticked</string>
     <string name="form_position">Field %1$d of %2$d</string>
 
     <!-- The hint at the top of a document that has a form (S-02) -->

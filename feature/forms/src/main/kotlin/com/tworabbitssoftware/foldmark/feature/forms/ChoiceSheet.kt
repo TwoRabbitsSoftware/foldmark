@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -200,13 +201,14 @@ private fun OwnAnswer(field: FormField, onTyped: (String) -> Unit) {
 
 /** A text button of at least 48 dp. */
 @Composable
-internal fun TextButton48(text: String, tag: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+internal fun TextButton48(text: String, tag: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit, state: String? = null) {
     Row(
         modifier = Modifier
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(24.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp)
+            .semantics { if (state != null) stateDescription = state }
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {

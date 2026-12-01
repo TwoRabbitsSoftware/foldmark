@@ -22,15 +22,25 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
@@ -61,6 +71,7 @@ import com.tworabbitssoftware.foldmark.feature.viewer.ViewerState
 import com.tworabbitssoftware.foldmark.ui.design.FoldmarkTheme
 import com.tworabbitssoftware.foldmark.ui.design.clearOfSystemBars
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -72,12 +83,57 @@ import kotlin.math.roundToInt
 @Composable
 fun BoxScope.FormsLayer(controller: FormsController, session: DocumentSession, viewer: ViewerState, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
     var origin by remember { mutableStateOf(Offset.Zero) }
     var area by remember { mutableStateOf(IntSize.Zero) }
     val field = controller.activeField
     // the viewer brings a field into the middle of the page area, which the keyboard has made smaller
     LaunchedEffect(controller, session, viewer) {
-        controller.reveal = { page, rect -> viewer.revealRect(session, page, rect.left, rect.top, rect.right, rect.bottom) }
+        controller.reveal = { page, rect ->
+            // the field is centred in what the bar at the bottom leaves, not in the whole area (WO-24 phase B: it ended under the bar): the rectangle is extended downwards by what the bar covers, which moves the centre
+            // the viewer uses to where the middle of the free part is
+            val cover = viewer.bottomBarCoverPx
+            val a = viewer.pointInRoot(page, rect.left, rect.top)
+            val b = viewer.pointInRoot(page, rect.left, rect.bottom)
+            val pxPerPt = if (a != null && b != null && rect.bottom > rect.top) (b.y - a.y) / (rect.bottom - rect.top) else 0f
+            val extraPt = if (cover > 0f && pxPerPt > 0f) cover / pxPerPt else 0f
+            viewer.revealRect(session, page, rect.left, rect.top, rect.right, rect.bottom + extraPt)
+        }
+    }
+    // the bar comes after the field is made active and moves (the keyboard slides in, a choice list grows, a message comes): whenever its top edge or its height changes, the field is centred in what is left again
+    // and then LOOKED AT (WO-24 phase B round 3): its lower edge must be above the top of the bar, 8 dp clear; what is missing is made by a scroll of the list, up to three times, never so far that the field's top
+    // leaves the area. One effect: a change of the bar cancels the steps of the one before (the logs of round 3 showed steps of old bars moving the page against the new one).
+    // the bar's top edge is read live (viewer.barTopNow()): after the field is asked for the keyboard slides in and the bar moves up, and the value the layout callback had left was the old one. The steps run for about
+    // two seconds: whenever the bar has moved the field is centred again, and each step measures the field's lower edge against the bar's top (8 dp clear) and scrolls the list the rest of the way, never so far
+    // that the field's top leaves the area (a field taller than the free space shows its top).
+    // ONE effect for the whole life of the layer, and the steps run in collectLatest: a change of the active field, of the bar's top edge or of its height cancels the steps of the one before and starts them again.
+    // (WO-24 phase B round 4: an effect keyed on the field and the bar was started, and cancelled without a restart, when the keyboard came, for the last field of the last page; the logs show its steps stop there.)
+    // The steps only measure and move the list: no reveal here (it asks the engine for the page's size, which does not come back while the engine is busy with the entry just typed).
+    LaunchedEffect(controller, viewer) {
+        snapshotFlow { Triple(controller.activeField?.id, viewer.bottomBarTopPx.roundToInt().takeIf { viewer.bottomBarTopPx != Float.POSITIVE_INFINITY }, viewer.bottomBarCoverPx.roundToInt()) }
+            .collectLatest { _ ->
+                val f = controller.activeField ?: return@collectLatest
+                viewer.note { "'${f.label}' steps start (cover ${viewer.bottomBarCoverPx.toInt()}, bar ${viewer.bottomBarTopPx.toInt()})" }
+                repeat(12) { step ->
+                    delay(150)
+                    if (viewer.barTopNow() == Float.POSITIVE_INFINITY) {
+                        viewer.note { "'${f.label}' step ${step + 1}: no bar" }
+                        return@repeat
+                    }
+                    val top = viewer.pointInRoot(f.page, f.rect.left, f.rect.top)
+                    val bottom = viewer.pointInRoot(f.page, f.rect.right, f.rect.bottom)
+                    val live = viewer.barTopNow()
+                    if (top == null || bottom == null || live == Float.POSITIVE_INFINITY) {
+                        viewer.note { "'${f.label}' step ${step + 1}: the field is not on a laid-out page yet (top ${top?.y?.toInt()} bottom ${bottom?.y?.toInt()} bar ${live.toInt()})" }
+                        return@repeat
+                    }
+                    val over = bottom.y - (live - with(density) { 8.dp.toPx() })
+                    val room = top.y - origin.y // how far the field's top can still go up and stay in the area
+                    val move = minOf(over, room)
+                    viewer.note { "'${f.label}' step ${step + 1}: field top ${top.y.toInt()} bottom ${bottom.y.toInt()}, bar top ${live.toInt()} (callback ${viewer.bottomBarTopPx.toInt()}), cover ${viewer.bottomBarCoverPx.toInt()} px, area origin ${origin.y.toInt()} height ${area.height}, over ${over.toInt()} room ${room.toInt()} move ${move.toInt()}" }
+                    if (move > 2f) viewer.scrollByPx(move)
+                }
+            }
     }
     LaunchedEffect(controller.editing, field?.id, area.height) {
         val f = controller.activeField
@@ -89,8 +145,16 @@ fun BoxScope.FormsLayer(controller: FormsController, session: DocumentSession, v
     Box(modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot(); area = it.size }) {
         if (controller.restricted) FormRestrictedDialog(onOk = controller::dismissRestricted)
         if (controller.editing && field != null) FieldEditor(controller, field, viewer, origin, area, scope)
+        // what stands at the bottom tells the viewer where its top edge is: the page pill's stack stands above it (WO-24 phase B)
+        DisposableEffect(viewer) { onDispose { viewer.bottomBarTopPx = Float.POSITIVE_INFINITY; viewer.bottomBarCoverPx = 0f; viewer.formsEditing = false } }
+        SideEffect { viewer.formsEditing = controller.editing && field != null }
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().clearOfSystemBars(WindowInsetsSides.Horizontal),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().clearOfSystemBars(WindowInsetsSides.Horizontal)
+                .onGloballyPositioned {
+                    viewer.barCoordinates = it
+                    viewer.bottomBarTopPx = if (it.size.height > 0) it.positionInRoot().y else Float.POSITIVE_INFINITY
+                    viewer.bottomBarCoverPx = it.size.height.toFloat()
+                },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             controller.message?.let { FormMessageLine(it, onGone = controller::clearMessage) }
@@ -134,6 +198,7 @@ private fun FieldEditor(controller: FormsController, field: FormField, viewer: V
     val y = topLeft.y.coerceIn(0f, maxOf(0f, area.height - h))
     val focus = remember(field.id) { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(field.id) {
         runCatching { focus.requestFocus() }
         keyboard?.show()
@@ -161,7 +226,15 @@ private fun FieldEditor(controller: FormsController, field: FormField, viewer: V
                 imeAction = if (field.multiline) ImeAction.Default else ImeAction.Done,
             ),
             keyboardActions = KeyboardActions(onDone = { scope.launch { controller.done() } }),
-            modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag(FormTags.EDITOR_INPUT).semantics { contentDescription = label },
+            modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                .onPreviewKeyEvent { event ->
+                    // Tab and Shift+Tab move the focus on, also out of a multi-line field (which would take the Tab as a character): the keyboard, and Switch Access with it, can leave the editor
+                    if (event.key == Key.Tab) {
+                        if (event.type == KeyEventType.KeyDown) focusManager.moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+                        true
+                    } else false
+                }
+                .testTag(FormTags.EDITOR_INPUT).semantics { contentDescription = label },
         )
     }
 }
@@ -171,7 +244,8 @@ private fun FieldEditor(controller: FormsController, field: FormField, viewer: V
 private fun CheckBoxAction(on: Boolean, onClick: () -> Unit) {
     val colors = FoldmarkTheme.colors
     Row(Modifier.fillMaxWidth().background(colors.bar).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
-        TextButton48(stringResource(if (on) R.string.form_uncheck else R.string.form_check), FormTags.CHECK, colors.accent, onClick)
+        // the button is named by what it does (Check / Uncheck) and says what the box is now (Ticked / Not ticked)
+        TextButton48(stringResource(if (on) R.string.form_uncheck else R.string.form_check), FormTags.CHECK, colors.accent, onClick, state = stringResource(if (on) R.string.form_state_ticked else R.string.form_state_not_ticked))
     }
 }
 
