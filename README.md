@@ -1,14 +1,17 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Foldmark
 
-Foldmark is a free, open-source PDF reader and editor for Android phones, made with folding phones
-in mind. Read, search, highlight, underline, draw, sign and fill in forms. It also opens e-books
-(EPUB, FB2, MOBI), text and Markdown, comic archives, pictures and Office files to read.
+Foldmark is a small, free, open-source PDF reader and editor for Android: under 10 MB to download,
+no internet access, and it runs on phones with Android 10 and newer. Read, search, highlight,
+underline, draw, sign and fill in forms. It also opens e-books (EPUB, FB2, MOBI), text and Markdown,
+comic archives, pictures and Office files to read.
 
 - **No ads, no tracking, no analytics, no account, no subscriptions.**
 - **Offline:** the app has no permission to use the internet. Your files, settings and drafts stay
   on your phone ([privacy policy](docs/release/play/privacy-policy.md)).
 - **Older phones too:** Android 10 (API 29) and newer, 64-bit (arm64-v8a and x86_64).
+- **Foldables and tablets too:** the tools sit beside the page on a big screen, and your place stays put
+  when you fold or turn the phone.
 - **Open source** under the GNU Affero General Public License 3.0 or later ([`LICENSE`](LICENSE)).
   It reads documents with [MuPDF](https://mupdf.com/) (AGPL).
 

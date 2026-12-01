@@ -21,7 +21,7 @@ the name, and this name has none.
 
 ## Full description (max 4000 characters)
 
-> Foldmark is a free, open-source PDF reader and editor for Android phones, made with folding phones in mind.
+> Foldmark is a small, free, open-source PDF reader and editor for Android: under 10 MB to download, no internet access, and it runs on 64-bit phones with Android 10 and newer. Read, search, highlight, underline, draw, sign and fill in forms.
 >
 > Open a PDF from Foldmark itself, from your email or from your file manager, and read it the way you like: zoom, jump through the contents, go to a page, and come back to where you were. Search the whole document and see the matches marked on each page. Select text to copy it.
 >
@@ -34,7 +34,7 @@ the name, and this name has none.
 >
 > Your work is safe. Your changes are kept on the phone as you make them, so your work comes back if the phone restarts or the app is closed. Save into the original file, or save a copy, and Foldmark checks the saved file before it tells you it is saved.
 >
-> Made for folding phones. On an open foldable or a tablet the tools sit in a rail beside the page; half-folded, the page stays on one half and Contents can open on the other; your place and your work stay put when you fold or turn the phone.
+> Works well on foldables and tablets too: the tools sit beside the page on a big screen, and your place stays put when you fold or turn the phone.
 >
 > More than PDF. E-books without copy protection (EPUB, FB2, MOBI), text and Markdown files, web pages saved as files, Word, Excel and PowerPoint files, comic archives and pictures open to read only. Office files are shown with an approximate layout.
 >
@@ -94,7 +94,7 @@ place name, never a person's name, in any document.
 
 **Optional captions** (short, on a plain band above each shot): "Read anywhere", "Highlight and
 underline", "Draw with a pen or stylus", "Sign documents", "Search every page", "Your files stay on your
-phone", "Made for folding phones".
+phone", "Light on older phones".
 
 ## Feature graphic (1024 × 500 px)
 
@@ -118,7 +118,7 @@ away from the edges, because Play may crop them.
 - **Category:** Productivity.
 - **Contact details:** the email address `tworabbitssoftware@outlook.com` (required), and optionally
   the website, which can be the source repository (`https://github.com/TwoRabbitsSoftware/foldmark`).
-- **Privacy policy URL:** the published `privacy-policy.md` (see that file).
+- **Privacy policy URL:** `https://tworabbitssoftware.github.io/foldmark/privacy.html` (the published `privacy-policy.md`; paste exactly this address).
 
 ## How the claims were checked (on `main` `aee978e6` and its bundle `foldmark-0.9.0-1-c01c5c67.aab`, the M8 release review rq-b123a705d105)
 
@@ -132,5 +132,6 @@ away from the edges, because Play may crop them.
 | 64-bit phones | The bundle holds only `arm64-v8a` and `x86_64` libraries |
 | Under 10 MB to download | `bundletool get-size total` on the bundle's APK set: **8,918,595 bytes** on a 64-bit phone (arm64-v8a, Android 10, 420 dpi), 8.92 to 9.14 MB over every Android version, ABI and language. Play's own figure may differ a little; installed, the app takes more (its native library is stored uncompressed) |
 | Files stay on the phone | No internet permission; `allowBackup="false"`, and `data_extraction_rules.xml` and `backup_rules.xml` exclude everything from cloud backup and device transfer |
-| Highlight, draw, sign, search, save, recover, other file types, foldables | Merged: WO-18 (annotate), WO-20 (ink), WO-22 and WO-23 (signatures), search, WO-2 and WO-3 (save and recover), WO-27 to WO-29 (other file types) |
+| Foldables and tablets: the tools beside the page on a big screen; the place kept on a fold or a turn | Merged in `aee978e6`: annotate mode's tool rail beside the page on a wide window (04, S-03), and the place and the work kept through a fold, an unfold or a turn (06; `FoldContinuityInstrumentedTest`). Only these two are claimed: nothing is said of a half-folded posture |
+| Highlight, draw, sign, search, save, recover, other file types | Merged: WO-18 (annotate), WO-20 (ink), WO-22 and WO-23 (signatures), search, WO-2 and WO-3 (save and recover), WO-27 to WO-29 (other file types) |
 | Fill in forms | Merged: WO-21 (forms: text fields, check boxes, radio buttons, drop-downs and lists) and its accessibility audit (WO-24 phase B), on `aee978e6`. A known limit: a list where several choices can be picked keeps them in the file, but other PDF apps may not show them (F-50's limits) |

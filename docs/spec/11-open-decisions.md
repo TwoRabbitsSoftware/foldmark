@@ -476,6 +476,11 @@ store listing's message (OD-33). The open decisions that matter most now:
   rq-1e2f4c799339): `check.ps1` checks the debug and phoneTest builds only, so M8 dumps the
   permissions of what Play serves (`aapt2 dump permissions` on the release APK, or `bundletool dump
   manifest` on the release bundle) and finds no `INTERNET` and no `ACCESS_NETWORK_STATE`.
+- **Folding moves from the headline to a supporting line** (the operator, 2026-12-01, passed on by
+  the lead in `tk-741aa36f9fa8`): the app has no feature made only for folding phones, and its bigger
+  benefit is that it is small and runs on older phones. The opening line of the README, the listing and
+  the site now leads with small (under 10 MB to download), no internet access and Android 10 and newer;
+  foldables and tablets are one line lower down.
 
 ## Status of every round-1 assumption
 
