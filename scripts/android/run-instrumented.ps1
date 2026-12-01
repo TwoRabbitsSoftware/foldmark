@@ -12,11 +12,13 @@
 #   7. stops ONLY the processes it started, and deletes the lock, also when something failed.
 #
 #   scripts\android\run-instrumented.ps1 [-Avd pdf-phone] [-Tests com.tworabbitssoftware.foldmark.SaveRowsInstrumentedTest] [-OutDir build\android]
-#                                         [-AdbRoot] [-Kill] [-DebugApk <path>] [-TestApk <path>] [-MinFreeGB 6] [-Slot 1|2]
+#                                         [-AdbRoot] [-Kill] [-DebugApk <path>] [-TestApk <path>] [-AppPackage <id>] [-MinFreeGB 6] [-Slot 1|2]
 #
 # -Slot    1 (the default, exactly the one-emulator behaviour: port 5554, pids\emulator.lock) or 2 (port 5556, pids\emulator-2.lock). Two emulators run at once only
 #          when they are DIFFERENT AVDs. Every adb call of the run (and of the scripts it starts) goes to the slot's serial (ANDROID_SERIAL=emulator-<port>).
 # -Tests   a class, or class#method, or a comma-separated list (passed to `am instrument -e class`); default: every test.
+# -AppPackage  the application id of the APK under test (its test APK is <id>.test). The default, com.tworabbitssoftware.foldmark, is the debug build. For the tested phoneTest build (built with
+#          -PfoldmarkTestedBuildType=phoneTest; -DebugApk and -TestApk name its two APKs) it is com.tworabbitssoftware.foldmark.phonetest. It is what the run uninstalls first, instruments, and pulls the evidence of.
 # -AdbRoot restart adbd as root first (needed on Android 10 for the host-driven kill tests; the AVD must be a userdebug image).
 # -ProcessDeath  after the instrumented run (and the kill scenarios), run scripts\device-tests\process-death.ps1 on this emulator: Android closes the app
 #          while a document is open, and the document comes back (WO-3, WO-7). Pass a small -Tests class when only this is wanted.
@@ -42,6 +44,7 @@ param(
     [switch]$ProcessDeath,
     [string]$DebugApk = '',
     [string]$TestApk = '',
+    [string]$AppPackage = 'com.tworabbitssoftware.foldmark',
     [int]$MinFreeGB = 6,
     [string]$LockFile = '',
     [ValidateSet(1, 2)][int]$Slot = 1,
@@ -56,7 +59,7 @@ $slotInfo = Get-EmulatorSlot $Slot
 $otherInfo = Get-EmulatorSlot (3 - $Slot)
 $serial = $slotInfo.Serial
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$pkg = 'com.tworabbitssoftware.foldmark'
+$pkg = $AppPackage
 if (-not $env:ANDROID_HOME) { throw 'ANDROID_HOME is not set (the team SDK)' }
 $adb = Join-Path $env:ANDROID_HOME 'platform-tools\adb.exe'
 $emulator = Join-Path $env:ANDROID_HOME 'emulator\emulator.exe'

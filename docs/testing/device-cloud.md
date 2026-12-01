@@ -80,7 +80,7 @@ scripts\testlab-run.ps1 -Type robo -Device 'model=h8q,version=37,locale=en,orien
 
 The script (`-DryRun` is also spelled `--dry-run`, and `--type robo` is understood):
 
-1. builds the debug app and test APKs (`gradlew assembleDebug assembleDebugAndroidTest`; `-BuildType phoneTest` builds the shrunk pair with `-PfoldmarkTestedBuildType=phoneTest`) unless `-NoBuild`;
+1. builds the debug app and test APKs (`gradlew assembleDebug assembleDebugAndroidTest`; `-BuildType phoneTest` builds the shrunk pair with `-PfoldmarkTestedBuildType=phoneTest`) unless `-NoBuild`; (the same pair on a local emulator: `scripts\android\run-instrumented.ps1 -AppPackage com.tworabbitssoftware.foldmark.phonetest -DebugApk app\build\outputs\apk\phoneTest\app-phoneTest.apk -TestApk app\build\outputs\apk\androidTest\phoneTest\app-phoneTest-androidTest.apk -Tests <a class>`; without `-AppPackage` the script installs and instruments the debug package);
 2. for each suite makes one `gcloud firebase test android run --type instrumentation --app ... --test ... --test-targets "class <full name>,class ..." --device ... --timeout 40m --num-flaky-test-attempts 0 --results-dir foldmark-<suite>-<time>`;
 3. takes the project and the results bucket from `-Project` and `-ResultsBucket` only if given (otherwise from the operator's own `gcloud config`), and any other flag from `-GcloudArgs` (for example `--no-record-video`); `-DirectoriesToPull /sdcard/...` names device folders to copy back; `-Gcloud <path>` names another gcloud command.
 

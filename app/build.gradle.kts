@@ -110,7 +110,7 @@ android {
             // engine service get no extra rule here, so what R8 does to them is what the phone gets.
             testProguardFiles("proguard-test-rules.pro")
             // The app itself is shrunk with the same extra rules in that run, so the test runner finds what it needs (never in the phone build).
-            if (providers.gradleProperty("foldmarkTestedBuildType").isPresent) proguardFiles("proguard-test-rules.pro")
+            if (testedPhoneTest) proguardFiles("proguard-test-rules.pro")
             manifestPlaceholders["appLabel"] = "Foldmark (test)"
             signingConfig = signingConfigs.findByName("foldmarkTest") ?: signingConfigs.getByName("debug")
         }
