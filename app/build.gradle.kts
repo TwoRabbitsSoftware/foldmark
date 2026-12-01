@@ -34,6 +34,9 @@ val releaseVersionCode: Int = providers.gradleProperty("foldmarkVersionCode").ma
 }.getOrElse(1)
 val releaseVersionName: String = providers.gradleProperty("foldmarkVersionName").getOrElse("0.9.0")
 
+// True only when the team asks for the instrumented tests on the shrunk phoneTest build: -PfoldmarkTestedBuildType=phoneTest (docs/testing/device-cloud.md, scripts\testlab-run.ps1 -BuildType phoneTest).
+val testedPhoneTest: Boolean = providers.gradleProperty("foldmarkTestedBuildType").orNull == "phoneTest"
+
 android {
     namespace = "com.tworabbitssoftware.foldmark"
 
@@ -120,6 +123,15 @@ android {
     sourceSets {
         // The INV-1 rows are shared with the unit tests in :data:save: one set of rows, run against an in-memory provider and against a provider in its own process.
         getByName("androidTest").kotlin.directories.add("../testing/scenarios/kotlin")
+        // Only when the team asks for the instrumented tests on the shrunk phoneTest build (-PfoldmarkTestedBuildType=phoneTest): the test helpers that live in src/debug (the picker host and stand-in
+        // screens, the two motion hosts, the MuPDF worker service, the hang dump text) and their manifest entries are compiled into that build too, because the tests name them. WITHOUT the property
+        // the phoneTest build (the operator's phone, the testers) and the release build carry none of them.
+        if (testedPhoneTest) {
+            getByName("phoneTest") {
+                kotlin.directories.add("src/debug/kotlin")
+                manifest.srcFile("src/debug/AndroidManifest.xml")
+            }
+        }
     }
 
     buildFeatures {
@@ -168,6 +180,13 @@ dependencies {
     debugImplementation(project(":testing:fakeprovider"))
     debugImplementation(libs.compose.ui.test.manifest)
     debugImplementation(libs.mupdf.fitz) // MuPdfWorkerService: MuPDF for the tests that use it themselves, in a process of their own
+    // The same three for the shrunk phoneTest build, only when the instrumented tests are asked to run on it (see the source set above): the picker and fake documents providers, the test activity
+    // of the Compose tests, and MuPDF for the worker service. Never in the phoneTest build the testers get, never in release.
+    if (testedPhoneTest) {
+        add("phoneTestImplementation", project(":testing:fakeprovider"))
+        add("phoneTestImplementation", libs.compose.ui.test.manifest)
+        add("phoneTestImplementation", libs.mupdf.fitz)
+    }
 
     testImplementation(libs.junit)
 
