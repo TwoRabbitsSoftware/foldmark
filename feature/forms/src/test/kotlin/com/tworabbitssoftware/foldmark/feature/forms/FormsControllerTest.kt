@@ -59,7 +59,17 @@ class FormsControllerTest {
 
         override suspend fun info() = infoNow
 
-        override suspend fun fields(page: Int) = fields[page].orEmpty()
+        /** The document's number ([FormsPort.documents]); a test moves it to say "the session opened the document again". */
+        val documentNumber = MutableStateFlow(1)
+        override val documents: kotlinx.coroutines.flow.Flow<Int> get() = documentNumber
+
+        /** How many times a page's fields were read. */
+        var fieldReads = 0
+
+        override suspend fun fields(page: Int): List<FormField> {
+            fieldReads++
+            return fields[page].orEmpty()
+        }
 
         override suspend fun set(page: Int, id: FormFieldId, value: String, alsoOn: List<Int>) {
             val list = fields.getValue(page)
@@ -528,6 +538,72 @@ class FormsControllerTest {
         c.tap(0, 100f, 110f)
         c.choose("Ćuprija")
         assertEquals("a field with one box has no other page", listOf(listOf(1), listOf(2), emptyList<Int>()), p.alsoOn)
+    }
+
+    /** K29: D-03's Restore opens the document again with the held changes put in; the page revisions start over, so only a new document number tells the controller to read everything again. */
+    @Test fun `a document opened again with other content is read again, so the count, the editor text and a check box follow it`() = runTest(UnconfinedTestDispatcher()) {
+        val (c, p) = loaded()
+        val job = launch { c.followDocument() }
+        assertEquals(0, c.filled)
+        p.holds(name.id, "Pirot") // the held changes are put into the document: the controller has not read them
+        p.holds(agree.id, "Yes")
+        p.holds(country.id, "DE")
+        p.documentNumber.value = 2
+        assertEquals("the bar counts them", 3, c.filled)
+        c.tap(0, 100f, 110f)
+        assertEquals("the editor starts from the restored text", "Pirot", c.draft)
+        c.done()
+        c.tap(0, 100f, 170f)
+        assertEquals("a tap on the ticked box unticks it", listOf("agree=Off"), p.sets)
+        job.cancel()
+    }
+
+    /** K29 round 2: a discard (or any open again) takes the text away while its editor is open; Done must not make the old text an entry again. */
+    @Test fun `an editor open when the document is read again is closed, and Done afterwards makes no entry`() = runTest(UnconfinedTestDispatcher()) {
+        val (c, p) = loaded(FakePort(mapOf(0 to listOf(name.copy(value = "Pirot"), code), 1 to listOf(town))))
+        val job = launch { c.followDocument() }
+        c.tap(0, 100f, 110f)
+        assertTrue(c.editing)
+        assertEquals("Pirot", c.draft)
+        assertEquals(1, c.filled)
+        p.holds(name.id, "") // Discard: the document does not hold the text any more
+        p.documentNumber.value = 2
+        assertFalse("the editor is gone", c.editing)
+        assertNull("nobody is being filled in", c.active)
+        assertEquals("the bar counts the new values", 0, c.filled)
+        c.done()
+        c.commit()
+        assertEquals("no entry was made", emptyList<String>(), p.sets)
+        assertEquals("", c.fieldsOf(0).first { it.id == name.id }.value)
+        job.cancel()
+    }
+
+    @Test fun `a list or drop-down sheet open when the document is read again is closed and no entry follows`() = runTest(UnconfinedTestDispatcher()) {
+        val (c, p) = loaded(FakePort(mapOf(0 to listOf(name, country.copy(value = "RS")), 1 to listOf(town))))
+        val job = launch { c.followDocument() }
+        c.tap(0, 100f, 260f)
+        assertTrue(c.sheetOpen)
+        p.holds(country.id, "")
+        p.documentNumber.value = 2
+        assertFalse("the sheet is gone", c.sheetOpen)
+        assertNull(c.active)
+        c.done()
+        c.commit()
+        assertEquals(emptyList<String>(), p.sets)
+        assertEquals("", c.fieldsOf(0).first { it.id == country.id }.value)
+        job.cancel()
+    }
+
+    @Test fun `the first document number reads nothing again, and neither does the same number`() = runTest(UnconfinedTestDispatcher()) {
+        val (c, p) = loaded()
+        val reads = p.fieldReads
+        val job = launch { c.followDocument() }
+        assertEquals("the number the controller starts with is the document it just read", reads, p.fieldReads)
+        p.documentNumber.value = 1
+        assertEquals(reads, p.fieldReads)
+        p.documentNumber.value = 2
+        assertTrue("a new number reads the pages again", p.fieldReads > reads)
+        job.cancel()
     }
 
     @Test fun `a field changed under it, seen on one of its pages, is read again on every page that shows it`() = runTest(UnconfinedTestDispatcher()) {

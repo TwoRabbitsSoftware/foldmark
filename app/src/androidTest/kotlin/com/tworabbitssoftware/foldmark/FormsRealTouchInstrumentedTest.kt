@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -580,6 +581,135 @@ class FormsRealTouchInstrumentedTest {
             awaiting { session.redo() }
             waitFor { valueOf("towns").contains("Valjevo") }
             assertPicture("redo: page 2's list shows the pick again", 1, "towns", plainOnTwo, same = false, insetPt = 3f)
+        }
+    }
+
+    // ---------------------------------------------------------------- K29: after Restore the form bar and the editors say what the restored document holds
+
+    /** The app stops with unsaved changes (what the journal holds stays), the way a kill leaves it: the scenario ends, the session closes, the window forgets its viewer. */
+    private fun stopKeepingTheJournal(scenario: ActivityScenario<MainActivity>) {
+        scenario.close()
+        awaiting {
+            app().sessions.peek(MAIN_WINDOW)?.let {
+                it.close()
+                app().sessions.release(MAIN_WINDOW)
+            }
+        }
+        // the viewer's picture cache is Compose state: it is dropped on the main thread
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { app().viewerStates.release(MAIN_WINDOW) }
+    }
+
+    /** The file is opened again from Home and D-03 asks ("Recover changes"); the forms of the new session have read the document as it is now: without the held changes. */
+    private fun reopenToTheQuestion(name: String): ActivityScenario<MainActivity> {
+        val scenario = launch(name)
+        waitFor { present(ViewerTags.page(0)) }
+        waitFor { forms().loaded }
+        waitFor { session.awaitingAnswer.value }
+        return scenario
+    }
+
+    private fun restore() {
+        app().recoveryOf(MAIN_WINDOW)!!.onRestoreChanges()
+        waitFor { !session.awaitingAnswer.value && !session.readOnly.value && session.state.value is SessionState.Open }
+    }
+
+    /**
+     * What the reviewer saw (rq-86b91d7749ad F-1): Town and River filled in and a box ticked, the app stopped, the file opened again, Restore. The pages draw the entries; **the bar must say "3 of 5 filled"**, the
+     * editor of Town must start from "Pirot", the list of River must have "Tisa" chosen, and a tap on the ticked box must untick it (a bar that still held the old values ticked it again).
+     */
+    @Test fun afterRestoringUnsavedChangesTheFormBarAndTheEditorsHoldTheRestoredValues() {
+        val first = launch(Fixtures.FORM_TWO_PAGES)
+        waitFor { present(ViewerTags.page(0)) }
+        waitFor { forms().loaded }
+        val tisa = field("river").options.first { it.label == "Tisa" }.value
+        awaiting {
+            session.setField(field("town").page, field("town").id, "Pirot")
+            session.setField(field("river").page, field("river").id, tisa)
+            session.setField(field("copy").page, field("copy").id, "Yes")
+        }
+        waitFor { hintShows("3 of 5 filled") }
+        stopKeepingTheJournal(first)
+
+        reopenToTheQuestion(Fixtures.FORM_TWO_PAGES).use {
+            assertTrue("held back until the answer: the bar says what the opened file holds", hintShows("0 of 5 filled"))
+            restore()
+            waitFor { hintShows("3 of 5 filled") }
+            assertEquals(listOf("Pirot", tisa, "Yes"), listOf(valueOf("town"), valueOf("river"), valueOf("copy")))
+            // the editor starts from the restored text
+            tapField("town")
+            waitFor { present(FormTags.EDITOR) }
+            assertEquals("Pirot", forms().draft)
+            tapNode(FormTags.DONE)
+            waitFor { !present(FormTags.EDITOR) }
+            // the list has the restored choice
+            tapField("river")
+            waitFor { present(FormTags.SHEET) }
+            assertEquals(tisa, forms().sheetField()!!.value)
+            RealTouch.shell("input keyevent KEYCODE_BACK")
+            waitFor { !present(FormTags.SHEET) }
+            // a tap on the ticked box unticks it
+            tapField("copy")
+            waitFor { valueOf("copy") == FormFields.OFF }
+            tapNode(FormTags.DONE)
+            waitFor { hintShows("2 of 5 filled") }
+            val saved = valuesIn(save("k29-restored"))
+            assertEquals(listOf("Pirot", tisa, FormFields.OFF), listOf(saved["town"], saved["river"], saved["copy"]))
+        }
+    }
+
+    /** The same on the other kinds of field (a radio group, a drop-down and a text field of `form-fields.pdf`), and an entry made after the restore, with its undo and redo, moves the bar too. */
+    @Test fun afterRestoringTheBarFollowsLaterEntriesWithTheirUndoAndRedo() {
+        val first = launch(Fixtures.FORM_FIELDS)
+        waitFor { present(ViewerTags.page(0)) }
+        waitFor { forms().loaded }
+        val before = forms().filled
+        awaiting {
+            session.setField(field("country").page, field("country").id, "DE")
+            session.setField(field("colour").page, field("colour").id, "green")
+            session.setField(field("last").page, field("last").id, "Šabac")
+        }
+        waitFor { forms().filled == before + 3 }
+        stopKeepingTheJournal(first)
+
+        reopenToTheQuestion(Fixtures.FORM_FIELDS).use {
+            assertEquals("held back until the answer", before, forms().filled)
+            restore()
+            waitFor { forms().filled == before + 3 }
+            assertEquals(listOf("DE", "green", "Šabac"), listOf(valueOf("country"), valueOf("colour"), valueOf("last")))
+            // an entry made after the restore, and its undo and redo (the session's undo history starts empty at an open: the restored entries are not in it)
+            awaiting { session.setField(field("code").page, field("code").id, "Valje") }
+            waitFor { forms().filled == before + 4 && valueOf("code") == "Valje" }
+            awaiting { session.undo() }
+            waitFor { forms().filled == before + 3 && valueOf("code") == "" }
+            awaiting { session.redo() }
+            waitFor { forms().filled == before + 4 && valueOf("code") == "Valje" }
+            assertEquals(listOf("DE", "green", "Šabac"), listOf(valueOf("country"), valueOf("colour"), valueOf("last")))
+        }
+    }
+
+    /**
+     * The reviewer's MAJOR-1 (rq-87dd909eb78a): Town's editor is open with "Pirot" (an unsaved entry); "Back to files", "Unsaved changes", Discard, "Discard all unsaved changes?", Discard. The text is gone from the
+     * page, so **the editor must be gone too**; before the fix it stayed open with "Pirot" and Done made the discarded text an entry again ("1 change, not saved yet").
+     */
+    @Test fun anEditorOpenWhenUnsavedChangesAreDiscardedIsClosedAndNothingComesBack() {
+        open(Fixtures.FORM_TWO_PAGES) {
+            awaiting { session.setField(field("town").page, field("town").id, "Pirot") }
+            waitFor { hintShows("1 of 5 filled") }
+            tapField("town")
+            waitFor { present(FormTags.EDITOR) }
+            assertEquals("Pirot", forms().draft)
+            compose.onNodeWithContentDescription("Back to files").performClick()
+            waitFor { present(RecoveryTags.button("discard")) }
+            tapNode(RecoveryTags.button("discard")) // D-02: Unsaved changes
+            Thread.sleep(800)
+            waitFor { present(RecoveryTags.button("discard")) }
+            tapNode(RecoveryTags.button("discard")) // D-11: Discard all unsaved changes?
+            waitFor { valueOf("town") == "" }
+            waitFor { !present(FormTags.EDITOR) }
+            assertEquals("nobody is being filled in", null, forms().active)
+            assertEquals("the bar counts the document as it is", 0, forms().filled)
+            Thread.sleep(1_000)
+            assertEquals("nothing is unsaved: no entry came back", 0, session.edits.unsavedCount.value)
         }
     }
 

@@ -384,6 +384,7 @@ class FoldmarkApp : Application() {
         val overlay = com.tworabbitssoftware.foldmark.feature.forms.FormsOverlay(controller, scope) { annotates[windowKey]?.active?.value != true }
         scope.launch { controller.load() }
         scope.launch { controller.follow(session.pageRevisions) }
+        scope.launch { controller.followDocument() }
         return FormsOfWindow(session, controller, overlay, scope).also { formsByWindow[windowKey] = it }
     }
 

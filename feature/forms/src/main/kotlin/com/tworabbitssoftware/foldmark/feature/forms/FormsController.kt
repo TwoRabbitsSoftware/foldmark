@@ -17,6 +17,11 @@ import com.tworabbitssoftware.foldmark.core.model.XfaKind
 import com.tworabbitssoftware.foldmark.core.session.DocumentSession
 import com.tworabbitssoftware.foldmark.core.session.SessionState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterNotNull
 import java.io.IOException
 
 /** What the controller needs of the document: the session in the app, a fake in a test. */
@@ -41,6 +46,12 @@ interface FormsPort {
 
     /** Remembers that the notice was shown for this document. May throw [IOException]: the notice then comes again at the next open. */
     suspend fun markNoticeShown(notice: FormNotice) {}
+
+    /**
+     * **The document as it is now, one number that changes whenever the session holds another document or another state of it** (an open again with the held changes put in: Restore, Restore as a copy; a discard):
+     * it is emitted only while the document is open, so its fields can be read at once. A new number means every field may hold another value (K29). Never changes for an entry, an undo or a redo (the page revisions say those).
+     */
+    val documents: Flow<Int> get() = emptyFlow()
 
     suspend fun info(): FormInfo
 
@@ -69,6 +80,9 @@ class SessionFormsPort(
     override suspend fun markNoticeShown(notice: FormNotice) = remember(notice)
 
     override suspend fun info(): FormInfo = session.formInfo()
+
+    override val documents: Flow<Int>
+        get() = combine(session.state, session.revision) { state, revision -> if (state is SessionState.Open) revision else null }.filterNotNull().distinctUntilChanged()
 
     override suspend fun fields(page: Int): List<FormField> = session.formFields(page)
 
@@ -302,6 +316,34 @@ class FormsController(private val port: FormsPort) {
             seen = now
             if (loaded) for (page in pagesWith(changed.flatMap { fieldsOf(it) }.map { it.id }.toSet())) refreshPage(page)
         }
+    }
+
+    /**
+     * Follows the document itself (K29): when the session opens the document again with other content (D-03's Restore puts the held changes into it, a discard takes them away) its page revisions start over and
+     * [follow] sees no page change, so **everything is read again**, as at a fresh open: the bar's count, the fields the editors start from, the check boxes' states. Runs until its scope ends.
+     */
+    suspend fun followDocument() {
+        var seen: Int? = null
+        port.documents.collect { now ->
+            val before = seen
+            seen = now
+            if (before != null && before != now) {
+                endFilling()
+                load()
+            }
+        }
+    }
+
+    /**
+     * Ends the filling of a field **without making an entry**: the editor or the sheet closes (the overlay draws them from this state), and the text typed so far goes. For when the document under it was replaced
+     * (a discard takes the text away, a restore puts other text in): a Done after that must not make the old text an entry again.
+     */
+    private fun endFilling() {
+        active = null
+        editing = false
+        sheetOpen = false
+        draft = ""
+        message = null
     }
 
     // ---------------------------------------------------------------- touches
