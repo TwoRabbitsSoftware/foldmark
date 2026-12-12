@@ -23,8 +23,8 @@ page.**
    - **where:** **Test and release → Testing → Closed testing**, then make a track (Play calls the
      first one "Alpha") and **Create new release**;
    - **what:** upload the signed app bundle (`.aab`) that the lead gives you;
-   - **then:** write a line of release notes ("First test version.") and **Save → Review release →
-     Start rollout**.
+   - **then:** write a line of release notes ("First test version."; an update has its own line, step 6
+     below) and **Save → Review release → Start rollout**.
 4. **Google reviews it.** This can take a few hours to a few days for a new account. The dashboard
    shows the status. Nothing is visible to testers until the review passes.
 
@@ -56,10 +56,6 @@ page.**
      answer in that list is changed; so does a field that appears on two pages, until that field is changed.);
    - in a long form where one field appears on every page (a name on each page), does an answer take long to
      show? Up to about a second at 300 pages is expected;
-   - after **Recover changes** → **Restore** on a form, the form's count ("0 of 5 filled") and a field you open
-     can show the old values, though the page shows your entries. Your entries are kept. To see them right, tap
-     **Save**, then close the file and open it again, before changing anything more in that form. (Fixed in the
-     first update.);
    - a damaged picture inside a document may show half-drawn on some phones.
 
    **For you, not the testers:** phones that run only 32-bit apps (for example the Galaxy A10) can't install
@@ -68,6 +64,10 @@ page.**
    **Keep a short list:** Google asks about it later, and it helps us.
 6. **Updates:** a new version during the test goes into the same track. Testers get it as a normal
    Play update. The 14 days carry on.
+   - **Each update needs its own line of release notes,** written when you upload it (**Create new
+     release**, then the release notes box). Testers see it in Play. Don't reuse "First test version."
+   - **The first update** (version 0.9.1, the bundle `foldmark-0.9.1-2-5f8ad3f0.aab`): "Fixes the form count and the
+     fields you open after Recover changes → Restore: they now show your restored entries."
 
 ## After the 14 days
 
