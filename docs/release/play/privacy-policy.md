@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Foldmark privacy policy
 
-*Effective 1 December 2026*
+*Effective 12 December 2026 (updated from the version of 1 December 2026)*
 
 Foldmark is a PDF reader and editor for Android, made by Two Rabbits Software. This policy explains
 what happens to your information when you use it. **In short: Foldmark collects nothing, shares

@@ -56,6 +56,10 @@ page.**
      answer in that list is changed; so does a field that appears on two pages, until that field is changed.);
    - in a long form where one field appears on every page (a name on each page), does an answer take long to
      show? Up to about a second at 300 pages is expected;
+   - after **Recover changes** → **Restore** on a form, the form's count ("0 of 5 filled") and a field you open
+     can show the old values, though the page shows your entries. Your entries are kept. To see them right, tap
+     **Save**, then close the file and open it again, before changing anything more in that form. (Fixed in the
+     first update.);
    - a damaged picture inside a document may show half-drawn on some phones.
 
    **For you, not the testers:** phones that run only 32-bit apps (for example the Galaxy A10) can't install
