@@ -6,7 +6,7 @@ package com.tworabbitssoftware.foldmark.core.model
  * The fixed order of SH-07's rows (04, SH-07 "Shows"). **Added in WO-16 (m3b-search-select); WO-16's own file, under a shared lease.** Underline, Strike-out and Squiggly are WO-18's: until it is merged
  * nobody contributes them and they are not shown (a row nobody contributed is hidden, as in the Document menu).
  */
-enum class SelectionActionId { Copy, Highlight, Underline, StrikeOut, Squiggly, SearchForThis, ShareText, SelectAllOnPage }
+enum class SelectionActionId { Copy, Highlight, Underline, StrikeOut, Squiggly, SearchForThis, ShareText, SelectAllOnPage, ChangeMark }
 
 /** The text of the selection on one page, and the shapes that cover it (one per line), in PDF points from the page's top-left corner as shown: what a markup action works on. */
 data class SelectedPart(val page: Int, val text: String, val quads: List<Quad>)

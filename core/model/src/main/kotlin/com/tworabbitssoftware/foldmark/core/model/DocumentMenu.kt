@@ -2,8 +2,8 @@
 
 package com.tworabbitssoftware.foldmark.core.model
 
-/** The fixed order of SH-04's MVP rows (04, the Document menu). */
-enum class DocumentMenuRowId { SaveACopy, Share, Zoom, Settings, Help, DiscardChanges }
+/** The fixed order of SH-04's MVP rows (04, the Document menu): Annotate comes first (the operator's change of 2026-12-09, it was a button in the top bar). */
+enum class DocumentMenuRowId { Annotate, SaveACopy, Share, Zoom, Settings, Help, DiscardChanges }
 
 /**
  * One SH-04 row, contributed by the module that owns it. `feature/viewer` only draws the rows it is given, in the fixed order of [DocumentMenuRowId],
@@ -14,7 +14,9 @@ enum class DocumentMenuRowId { SaveACopy, Share, Zoom, Settings, Help, DiscardCh
  * @property spokenName what a screen reader says for the row (it may be longer than [label]).
  * @property enabled false when the row cannot be used now; it is then drawn with [disabledReason] under it.
  * @property disabledReason why the row is unavailable ("Unavailable items show why", 04); null when [enabled].
- * @property action what the row does; the menu closes after it.
+ * @property action what the row does; the menu closes after it, unless [keepsMenuOpen].
+ * @property dimmed the row is drawn like an unavailable one, but a touch still reaches [action] (Annotate while the engine has not yet said what the file allows: a touch asks again).
+ * @property keepsMenuOpen the menu stays open after [action].
  */
 data class DocumentMenuRow(
     val id: DocumentMenuRowId,
@@ -22,5 +24,7 @@ data class DocumentMenuRow(
     val spokenName: String,
     val enabled: Boolean,
     val disabledReason: String?,
+    val dimmed: Boolean = false,
+    val keepsMenuOpen: Boolean = false,
     val action: () -> Unit,
 )

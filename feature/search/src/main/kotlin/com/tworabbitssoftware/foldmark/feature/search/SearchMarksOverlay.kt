@@ -3,7 +3,6 @@
 package com.tworabbitssoftware.foldmark.feature.search
 
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
@@ -12,6 +11,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.tworabbitssoftware.foldmark.core.model.Quad
 import com.tworabbitssoftware.foldmark.core.model.SearchHit
+import com.tworabbitssoftware.foldmark.feature.viewer.drawMark
 import com.tworabbitssoftware.foldmark.feature.viewer.OverlayLayer
 import com.tworabbitssoftware.foldmark.feature.viewer.PageGesture
 import com.tworabbitssoftware.foldmark.feature.viewer.PageOverlay
@@ -52,14 +52,14 @@ class SearchMarksOverlay(private val model: SearchModel) : PageOverlay {
         val indices = indicesOf(state.hits, page)
         if (indices.isEmpty()) return
         // the current match is drawn last, on top of the others
-        for (i in indices) if (i != state.current) for (q in state.hits[i].quads) scope.drawPath(path(q, space, grow = 0f), MARK, blendMode = BlendMode.Multiply)
+        for (i in indices) if (i != state.current) for (q in state.hits[i].quads) scope.drawMark(path(q, space, grow = 0f), MARK, space)
         val current = state.hits.getOrNull(state.current)
         if (current != null && current.page == page) {
             val grow = with(scope) { 1.5.dp.toPx() }
             val outline = with(scope) { 2.dp.toPx() }
             for (q in current.quads) {
                 val p = path(q, space, grow)
-                scope.drawPath(p, CURRENT, blendMode = BlendMode.Multiply)
+                scope.drawMark(p, CURRENT, space, nightAlpha = 0.6f)
                 scope.drawPath(p, CURRENT_OUTLINE, style = Stroke(width = outline, join = StrokeJoin.Round))
             }
         }

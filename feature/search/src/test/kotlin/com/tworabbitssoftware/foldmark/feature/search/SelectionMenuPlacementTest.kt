@@ -166,4 +166,40 @@ class SelectionMenuPlacementTest {
         val p = chooseMenuPlacement(true, listOf(knob(1600f), knob(900f)), paneTop = 0, paneBottom = 2000, cardHeight = 300, topGap = 40, bottomGap = 200, clearance = 100f)
         assertEquals(MenuPlacement.Top, p)
     }
-}
+
+    // ---------------------------------------------------------------- a short page strip: the search bar above, the results bar and the keyboard below (the Galaxy S9, 2026-12-07)
+
+    /** The strip of a 360 x 760 dp phone with the search open and the keyboard up, in its pixels: 1090 high; the card 576; 420 kept under it when docked at the bottom (the page pill and the results bar), 228 of them really taken. */
+    private fun strip(handle: HandleSpan, preferBottom: Boolean = true, compactHeight: Int = 192) = chooseMenuPlacement(
+        preferBottom, listOf(handle, handle), paneTop = 0, paneBottom = 1090, cardHeight = 576, topGap = 24, bottomGap = 420, clearance = 132f, lastBottomGap = 228, compactHeight = compactHeight,
+    )
+
+    @Test fun `a word near the top of the short strip - the card goes under it, into the room kept for the page pill`() {
+        // the word's handle is 45 to 107: both docked places lie on it (24 to 600, 94 to 670), and a place between them does too; the first free one, 240, is under the docked bottom (94)
+        val p = strip(HandleSpan(45f, 107f))
+        assertEquals(MenuPlacement.At(240), p)
+        // it stays above the results bar (1090 - 228)
+        assertTrue(240 + 576 <= 1090 - 228)
+        // without that room (as before) the card was docked on the handle
+        assertEquals(MenuPlacement.Bottom, chooseMenuPlacement(true, listOf(HandleSpan(45f, 107f)), paneTop = 0, paneBottom = 1090, cardHeight = 576, topGap = 24, bottomGap = 420, clearance = 132f))
+    }
+
+    @Test fun `a word in the middle of the short strip - the whole card fits nowhere, so it is cut to the room under the word and clear of it`() {
+        val word = HandleSpan(300f, 362f)
+        val p = strip(word)
+        // above: 300 - 132 - 1 - 24 = 143; below: 862 - (362 + 132 + 1) = 367
+        assertEquals(MenuPlacement.Compact(495, 367), p)
+        assertTrue("clear of the handle", 495 >= word.bottom + 132f && 495 + 367 <= 1090 - 228)
+    }
+
+    @Test fun `a word low in the short strip - the cut card goes above it`() {
+        val p = strip(HandleSpan(560f, 622f))
+        assertEquals(MenuPlacement.Compact(24, 403), p) // above: 560 - 132 - 1 - 24 = 403; below: 862 - 755 = 107, less than a row
+    }
+
+    @Test fun `where not even one row fits above or below, the card stays on the preferred edge as the spec says, and a card that may not be cut stays there too`() {
+        // a selection from near the top to near the bottom: no room either side
+        val long = listOf(HandleSpan(60f, 122f), HandleSpan(780f, 842f))
+        assertEquals(MenuPlacement.Bottom, chooseMenuPlacement(true, long, paneTop = 0, paneBottom = 900, cardHeight = 576, topGap = 24, bottomGap = 192, clearance = 132f, lastBottomGap = 24, compactHeight = 192))
+        assertEquals(MenuPlacement.Bottom, strip(HandleSpan(300f, 362f), compactHeight = 0))
+    }}

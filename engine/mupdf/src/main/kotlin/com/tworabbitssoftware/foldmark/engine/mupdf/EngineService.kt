@@ -37,6 +37,7 @@ import com.tworabbitssoftware.foldmark.core.model.AnnotationInfo
 import com.tworabbitssoftware.foldmark.core.model.AnnotationKind
 import com.tworabbitssoftware.foldmark.core.model.AuthorName
 import com.tworabbitssoftware.foldmark.core.model.InkPoint
+import com.tworabbitssoftware.foldmark.core.model.OtherAnnotationKind
 import com.tworabbitssoftware.foldmark.core.model.PageRect
 import com.tworabbitssoftware.foldmark.core.model.Quad as ModelQuad
 import com.tworabbitssoftware.foldmark.engine.api.PageSearch
@@ -124,13 +125,25 @@ class EngineService : Service() {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) emptyStore("onTrimMemory($level)")
     }
 
-    /** Empties MuPDF's store on the MuPDF thread, and logs what it freed. */
+    /**
+     * Empties MuPDF's store on the MuPDF thread, logs what it freed, and then **asks the allocator to give that memory back to the system at once** ([NativeHeapPurge]): on a low-memory phone the allocator
+     * (jemalloc) otherwise keeps it while the engine is idle (tk-25b25158485c). The second log line, with the resident memory before and after the purge, is written by the debug and phoneTest builds only.
+     */
     private fun emptyStore(why: String) {
         try {
             mupdf.execute {
                 val before = Debug.getNativeHeapAllocatedSize()
                 com.artifex.mupdf.fitz.Context.shrinkStore(0)
                 Log.i("EngineService", "$why: MuPDF's store emptied; native heap allocated ${before / 1024} KB -> ${Debug.getNativeHeapAllocatedSize() / 1024} KB")
+                val residentBefore = if (FailureLog.whole) NativeHeapPurge.residentAnonymousKb() else null
+                val purged = NativeHeapPurge.run()
+                if (FailureLog.whole) {
+                    Log.i(
+                        "EngineService",
+                        "$why: allocator purge (mallopt M_PURGE) ${purged?.let { "returned $it" } ?: "skipped, no library"}; " +
+                            "resident anonymous memory ${residentBefore ?: "?"} KB -> ${NativeHeapPurge.residentAnonymousKb() ?: "?"} KB",
+                    )
+                }
             }
         } catch (_: RejectedExecutionException) {
             // the service is going away
@@ -241,6 +254,8 @@ class EngineService : Service() {
         override fun annotationsAt(handle: Long, page: Int, x: Float, y: Float): Bundle = onMupdfThread { readAnnotationsAt(handle, page, x, y) }
 
         override fun annotationById(handle: Long, id: String): Bundle = onMupdfThread { readAnnotationById(handle, id) }
+
+        override fun annotationsOn(handle: Long, page: Int): Bundle = onMupdfThread { readAnnotationsOn(handle, page) }
 
         override fun changeAnnotation(handle: Long, id: String, what: Int, a: Float, b: Float, c: Float, d: Float, colorArgb: Int): Int =
             onMupdfThread { changeAnnotationOf(handle, id, what, a, b, c, d, colorArgb) }
@@ -637,7 +652,10 @@ class EngineService : Service() {
             builder.result()
         } catch (e: Throwable) {
             // a stop of our own keeps what was read (the builder marked the page cut short); any other failure is a page with no text
-            if (!stopped) Log.w("EngineService", "page text of page $index could not be read: ${FailureLog.brief(e)}")
+            if (!stopped) {
+                Log.d("EngineService", "page text of page $index could not be read")
+                Log.w("EngineService", "a page's text could not be read: ${FailureLog.brief(e)}")
+            }
             if (stopped) builder.result() else PageTextMapping.flatten(null)
         }
         if (flat.truncated) Log.i("EngineService", "page text of page $index cut short: ${builder.describe()}")
@@ -703,13 +721,16 @@ class EngineService : Service() {
             val result = forms.setValue(documents[handle]?.document?.asPDF(), page, index, name, value)
             if (result >= FormEngine.REFUSED) {
                 lastFailureText = forms.lastFailure
-                Log.w(TAG_DIAG, "set of field $name on page $index: ${forms.lastFailure}")
+                // the kept warning names no field and no value (09 Privacy); the debug line, stripped from the release build, does
+                Log.d(TAG_DIAG, "set of field $name on page $index: ${forms.lastFailure}")
+                Log.w(TAG_DIAG, "a form field was not set: ${if (result == FormEngine.REFUSED) "refused" else "failed"}")
             }
             result
         }
     } catch (e: Throwable) {
         lastFailureText = "set of field $name threw $e"
-        Log.w(TAG_DIAG, lastFailureText)
+        Log.d(TAG_DIAG, lastFailureText)
+        FailureLog.warn(TAG_DIAG, "setting a form field threw", e)
         FormEngine.FAILED
     }
 
@@ -849,7 +870,19 @@ class EngineService : Service() {
             bounds = PageRect(bounds.x0, bounds.y0, bounds.x1, bounds.y1), movable = kind.canMove, quads = quads, strokes = strokes,
             strokeWidthPt = if (kind == AnnotationKind.Ink) annotation.borderWidth else null,
             objectNumber = number, indexOnPage = if (pdfPage == null) -1 else withWrappers { w -> indexOfObject(annotsOf(pdfPage, w), number) },
+            otherKind = if (kind == AnnotationKind.Other) otherKindOf(type, annotation) else null,
+            noteText = if (type == PDFAnnotation.TYPE_TEXT) AnnotationMapping.noteTextOf(runCatching { annotation.contents }.getOrNull()) else null,
         )
+    }
+
+    /** What another kind of mark is, in plain words (F-43, "Marks on this page"): a typed signature of ours is a signature whatever its PDF type. */
+    private fun otherKindOf(type: Int, annotation: PDFAnnotation): OtherAnnotationKind = when {
+        runCatching { signatures.isOurs(annotation) }.getOrDefault(false) -> OtherAnnotationKind.Signature
+        type == PDFAnnotation.TYPE_TEXT -> OtherAnnotationKind.Note
+        type == PDFAnnotation.TYPE_STAMP -> OtherAnnotationKind.Stamp
+        type == PDFAnnotation.TYPE_FREE_TEXT -> OtherAnnotationKind.TextBox
+        type == PDFAnnotation.TYPE_SQUARE || type == PDFAnnotation.TYPE_CIRCLE || type == PDFAnnotation.TYPE_LINE || type == PDFAnnotation.TYPE_POLYGON || type == PDFAnnotation.TYPE_POLY_LINE -> OtherAnnotationKind.Shape
+        else -> OtherAnnotationKind.Other
     }
 
     private fun flatBundle(list: List<AnnotationInfo>): Bundle {
@@ -872,6 +905,8 @@ class EngineService : Service() {
             putFloatArray("widths", flat.widths)
             putIntArray("objects", flat.objects)
             putIntArray("indexes", flat.indexes)
+            putIntArray("otherKinds", flat.otherKinds)
+            putStringArray("noteTexts", flat.noteTexts)
         }
     }
 
@@ -890,6 +925,26 @@ class EngineService : Service() {
                     found += info
                     annotationPages["$handle/${info.id.value}"] = index
                 }
+            }
+            flatBundle(found)
+        } finally {
+            annotations.forEach { runCatching { it.destroy() } }
+        }
+    } catch (_: Throwable) {
+        flatBundle(emptyList())
+    }
+
+    /** Every mark of the page [index], in the order the page draws them (the last on top), other apps' too; links, widgets and pop-ups are left out (F-43, "Marks on this page"). */
+    private fun readAnnotationsOn(handle: Long, index: Int): Bundle = try {
+        val doc = documents[handle]
+        val page = if (doc == null) null else loadPage(doc, index)
+        val annotations = annotationsOf(page)
+        try {
+            val found = ArrayList<AnnotationInfo>()
+            for (a in annotations) {
+                val info = infoOf(index, a, page as? PDFPage) ?: continue
+                found += info
+                annotationPages["$handle/${info.id.value}"] = index
             }
             flatBundle(found)
         } finally {
@@ -1126,7 +1181,8 @@ class EngineService : Service() {
         }
     } catch (e: Throwable) {
         lastFailureText = "delete of $idValue (object $obj) threw $e"
-        Log.w(TAG_DIAG, "delete of $idValue (object $obj) threw ${FailureLog.brief(e)}")
+        Log.d(TAG_DIAG, "delete of $idValue (object $obj)")
+        FailureLog.warn(TAG_DIAG, "deleting a mark threw", e)
         2
     }
 
@@ -1164,7 +1220,8 @@ class EngineService : Service() {
         withWrappers { w -> restoreIn(w, handle, index, idValue, obj, at) }
     } catch (e: Throwable) {
         lastFailureText = "restore of $idValue (object $obj) threw $e"
-        Log.w(TAG_DIAG, "restore of $idValue (object $obj) threw ${FailureLog.brief(e)}")
+        Log.d(TAG_DIAG, "restore of $idValue (object $obj)")
+        FailureLog.warn(TAG_DIAG, "restoring a mark threw", e)
         2
     }
 
@@ -1182,7 +1239,8 @@ class EngineService : Service() {
         val generation = generationInFile(doc, obj)
         if (generation == null) {
             lastFailureText = "restore of $idValue (object $obj): the file could not be read for the object's generation"
-            Log.w(TAG_DIAG, lastFailureText)
+            Log.d(TAG_DIAG, lastFailureText)
+            Log.w(TAG_DIAG, "a mark was not restored: the file could not be read for its object's generation")
             return 2
         }
         val reference = w.keep(pdf.newIndirect(obj, generation)) ?: return 1
@@ -1204,7 +1262,8 @@ class EngineService : Service() {
         reloadPage(doc, index)
         if (!pageHolds(doc, index, obj)) {
             lastFailureText = "restore of $idValue (object $obj): the page's annotation list did not take the object"
-            Log.w(TAG_DIAG, lastFailureText)
+            Log.d(TAG_DIAG, lastFailureText)
+            Log.w(TAG_DIAG, "a mark was not restored: the page's annotation list did not take it")
             insertedButNotLoaded(annots, obj)
             return 2
         }
@@ -1438,7 +1497,8 @@ class EngineService : Service() {
             intArrayOf(location.chapter, location.page, doc.document.countPages(location.chapter))
         }
     } catch (e: Throwable) {
-        Log.w("EngineService", "the place of page $page could not be read: ${FailureLog.brief(e)}")
+        Log.d("EngineService", "the place of page $page could not be read")
+        Log.w("EngineService", "the place of a page could not be read: ${FailureLog.brief(e)}")
         null
     }
 
@@ -1455,7 +1515,8 @@ class EngineService : Service() {
             (first + inside).coerceIn(0, (doc.pageCount - 1).coerceAtLeast(0))
         }
     } catch (e: Throwable) {
-        Log.w("EngineService", "the place of chapter $chapter could not be found: ${FailureLog.brief(e)}")
+        Log.d("EngineService", "the place of chapter $chapter could not be found")
+        Log.w("EngineService", "the place of a chapter could not be found: ${FailureLog.brief(e)}")
         -1
     }
 
@@ -1498,6 +1559,14 @@ class EngineService : Service() {
             if (index < 0 || index >= doc.pageCount) return null
             doc.page = doc.document.loadPage(index)
             doc.pageIndex = index
+            // before anything is drawn from it: a list whose choices MuPDF does not see gets its rows (K19)
+            (doc.page as? PDFPage)?.let { page ->
+                try {
+                    forms.drawListsLeftEmpty(doc.document.asPDF(), page, index)
+                } catch (e: Throwable) {
+                    FailureLog.warn("EngineService", "a list's rows could not be drawn as its page was loaded", e)
+                }
+            }
         }
         return doc.page
     }
@@ -1509,7 +1578,29 @@ class EngineService : Service() {
         null
     }
 
+    /**
+     * Draws a tile and then **looks at MuPDF's native cache against its budget** (the same check as the timer's, see [onCreate]). **Why here and not only on the timer:** the peak follows the check interval on a fast phone.
+     * MuPDF's own store limit is 256 MB and the timer runs once a second, on this same thread, so between two checks a phone that draws fast fills the store far past the 100 MB budget (a Galaxy Z Fold6 reached 349 MB
+     * of native memory on the 330 MB test file; on the pdf-fold emulator the peak was 177 MB with the check every 1 s, 257 MB every 4 s and 130 MB after every tile). The timer stays as the safety (it also catches
+     * what is not drawn by a tile). Both run on the MuPDF thread, so they never run together. **At most every [NativeCacheBudget.TILE_CHECK_INTERVAL_MILLIS]:** reading the native heap asks the allocator for its
+     * statistics, which is not free on a newer Android (about 3 ms a tile on the pdf-fold emulator), so it is not done after every single tile; 100 ms still bounds the peak by what a phone draws in a tenth of a second.
+     */
     private fun drawTile(handle: Long, index: Int, scale: Float, left: Int, top: Int, width: Int, height: Int, cookie: Cookie): Boolean {
+        try {
+            return drawTileOnly(handle, index, scale, left, top, width, height, cookie)
+        } finally {
+            val now = System.nanoTime()
+            if (now - lastTileCheckNanos >= NativeCacheBudget.TILE_CHECK_INTERVAL_MILLIS * 1_000_000L) {
+                lastTileCheckNanos = now
+                if (budget.shouldShrink(Debug.getNativeHeapAllocatedSize())) com.artifex.mupdf.fitz.Context.shrinkStore(budget.shrinkToPercent)
+            }
+        }
+    }
+
+    /** When the budget was last looked at after a tile ([drawTile]); touched only on the MuPDF thread. */
+    private var lastTileCheckNanos = 0L
+
+    private fun drawTileOnly(handle: Long, index: Int, scale: Float, left: Int, top: Int, width: Int, height: Int, cookie: Cookie): Boolean {
         val out = tileBuffer ?: return false
         if (width <= 0 || height <= 0 || width * height * 4 > out.capacity()) return false
         return try {

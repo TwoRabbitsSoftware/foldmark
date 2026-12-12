@@ -47,7 +47,7 @@ interface FormsPort {
     suspend fun fields(page: Int): List<FormField>
 
     /** Makes the entry: a journal edit like any other. Throws [IOException] when the engine refuses it (nothing is changed then). */
-    suspend fun set(page: Int, id: FormFieldId, value: String)
+    suspend fun set(page: Int, id: FormFieldId, value: String, alsoOn: List<Int> = emptyList())
 }
 
 /** The port of a [DocumentSession]. */
@@ -72,8 +72,8 @@ class SessionFormsPort(
 
     override suspend fun fields(page: Int): List<FormField> = session.formFields(page)
 
-    override suspend fun set(page: Int, id: FormFieldId, value: String) {
-        session.setField(page, id, value)
+    override suspend fun set(page: Int, id: FormFieldId, value: String, alsoOn: List<Int>) {
+        session.setField(page, id, value, alsoOn)
     }
 }
 
@@ -162,17 +162,30 @@ class FormsController(private val port: FormsPort) {
 
     fun fieldsOf(page: Int): List<FormField> = pages[page] ?: emptyList()
 
-    /** Every field a person can fill, in the document's order (page by page); the read-only ones are not in it. */
-    val order: List<FormField> get() = FormNavigation.order(pages.keys.sorted().flatMap { pages.getValue(it) })
+    /** The page of the box the person is at, for a field with boxes on more than one (K23). */
+    private var activePage by mutableStateOf(0)
 
-    val activeField: FormField? get() = active?.let { id -> pages.values.firstNotNullOfOrNull { list -> list.firstOrNull { it.id == id } } }
+    /** What every page lists, page by page. */
+    private val entries: List<FormField> get() = pages.keys.sorted().flatMap { pages.getValue(it) }
+
+    /** Every field a person can fill, in the document's order (page by page), each once; the read-only ones are not in it. */
+    val order: List<FormField> get() = FormNavigation.order(entries)
+
+    /** The active field as the page of the box the person is at lists it (that page's boxes), with the field's value. */
+    val activeField: FormField?
+        get() {
+            val id = active ?: return null
+            val boxes = entries.filter { it.id == id }
+            val here = boxes.firstOrNull { it.page == activePage } ?: boxes.firstOrNull() ?: return null
+            return FormNavigation.withValue(here, boxes)
+        }
 
     /** The document has a form this app can fill. */
     val fillable: Boolean get() = info?.let { it.hasAcroForm && it.xfa != XfaKind.Pure } == true
 
     val total: Int get() = order.size
 
-    val filled: Int get() = FormNavigation.filledCount(pages.keys.sorted().flatMap { pages.getValue(it) })
+    val filled: Int get() = FormNavigation.filledCount(entries)
 
     /** The notice to show now, if any; one at a time, the one about XFA first. [held]: another notice of the viewer is showing, and this one waits. */
     fun noticeNow(held: Boolean): FormNotice? {
@@ -275,16 +288,19 @@ class FormsController(private val port: FormsPort) {
         }
     }
 
+    /** The pages that show one of these fields. */
+    private fun pagesWith(ids: Set<FormFieldId>): List<Int> = pages.keys.filter { page -> fieldsOf(page).any { it.id in ids } }.sorted()
+
     /**
      * Follows the session's page revisions: a page that was drawn again (an entry, **an undo or a redo of one**, a reload after the engine died) has its fields read again, so the frames, the counts and the bar
-     * say what the file holds. Runs until its scope ends.
+     * say what the file holds. A field of it that other pages show too is read again there as well (only the page of the entry is drawn again). Runs until its scope ends.
      */
     suspend fun follow(revisions: kotlinx.coroutines.flow.Flow<Map<Int, Int>>) {
         var seen = emptyMap<Int, Int>()
         revisions.collect { now ->
             val changed = now.filter { (page, revision) -> seen[page] != revision }.keys
             seen = now
-            if (loaded) for (page in changed) if (page in pages.keys) refreshPage(page)
+            if (loaded) for (page in pagesWith(changed.flatMap { fieldsOf(it) }.map { it.id }.toSet())) refreshPage(page)
         }
     }
 
@@ -327,17 +343,19 @@ class FormsController(private val port: FormsPort) {
         }
         message = null
         active = field.id
+        activePage = field.page
         editing = false
         sheetOpen = false
+        val now = activeField ?: field // the field's value, whichever of its pages holds it
         when (field.kind) {
             FormFieldKind.Text -> {
-                draft = field.value
+                draft = now.value
                 editing = true
             }
-            FormFieldKind.CheckBox -> if (byTap) enter(field, if (field.value == FormFields.OFF) field.widgets.first().value else FormFields.OFF)
+            FormFieldKind.CheckBox -> if (byTap) enter(field, if (now.value == FormFields.OFF) field.widgets.first().value else FormFields.OFF)
             FormFieldKind.Radio -> if (byTap) {
                 val chosen = field.widgets.getOrNull(widgetIndex)?.value
-                if (chosen != null && chosen != field.value) enter(field, chosen)
+                if (chosen != null && chosen != now.value) enter(field, chosen)
             } else {
                 sheetOpen = true
             }
@@ -422,8 +440,11 @@ class FormsController(private val port: FormsPort) {
     }
 
     private suspend fun enter(field: FormField, value: String) {
+        // a radio button is set on the page that has it: the engine takes only the buttons of the page it is asked on
+        val page = if (field.kind == FormFieldKind.Radio) entries.firstOrNull { e -> e.id == field.id && e.widgets.any { it.value == value } }?.page ?: field.page else field.page
         try {
-            port.set(field.page, field.id, value)
+            // the field's boxes on other pages are drawn again too: the engine redraws every box of the field (K27)
+            port.set(page, field.id, value, pagesWith(setOf(field.id)).filter { it != page })
             message = null
         } catch (e: CancellationException) {
             throw e
@@ -432,7 +453,7 @@ class FormsController(private val port: FormsPort) {
         } catch (_: IllegalStateException) {
             message = FormMessage.NotSaved
         }
-        refreshPage(field.page)
+        for (shows in pagesWith(setOf(field.id))) refreshPage(shows)
         if (editing) draft = activeField?.value ?: draft
     }
 
@@ -444,7 +465,9 @@ class FormsController(private val port: FormsPort) {
     fun sheetField(): FormField? {
         val field = activeField ?: return null
         if (field.kind != FormFieldKind.Radio) return field
-        return field.copy(kind = FormFieldKind.DropDown, options = field.widgets.map { FieldOption(it.value, it.value) }, editable = false)
+        // its buttons on every page: the bar comes to the group once
+        val buttons = entries.filter { it.id == field.id }.flatMap { it.widgets }.map { it.value }.distinct()
+        return field.copy(kind = FormFieldKind.DropDown, options = buttons.map { FieldOption(it, it) }, editable = false)
     }
 
     companion object {

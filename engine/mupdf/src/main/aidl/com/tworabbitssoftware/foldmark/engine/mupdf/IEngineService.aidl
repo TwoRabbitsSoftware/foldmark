@@ -213,4 +213,10 @@ interface IEngineService {
      * Runs on the MuPDF thread. **It is the last call of this file on purpose** (a call added in the middle would give every call after it another number); it follows [setAuthorName], which was the last one.
      */
     void carryDeletedAuthors(long from, long to);
+
+    /**
+     * Every annotation of the page, in the order the page draws them (the last on top), other apps' too; links, widgets and popups are left out (F-43, "Marks on this page"). The same flat arrays as
+     * annotationsAt, plus "otherKinds" (the ordinal of OtherAnnotationKind, -1 for none) and "noteTexts". Runs on the MuPDF thread. Added after carryDeletedAuthors, the last call before it.
+     */
+    Bundle annotationsOn(long handle, int page);
 }

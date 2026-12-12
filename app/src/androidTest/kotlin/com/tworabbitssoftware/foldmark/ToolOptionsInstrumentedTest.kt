@@ -318,6 +318,41 @@ class ToolOptionsInstrumentedTest {
         for (i in 0 until node.childCount) dumpWindow(node.getChild(i), depth + 1)
     }
 
+    /**
+     * Waits until the sheet (or the side panel) has stopped moving **and the accessibility tree has caught up with it**. A Galaxy Z Flip6 failed the check on "an item 31 dp high": a strip of scrim, left between the sheet's
+     * outer box and its contents while they were still on their way up. The outer box (the test tag's) does not move at all, so the **title** is watched, which does: it must be at the same height in two looks 300 ms apart,
+     * and the title the accessibility service reports must be at that height too.
+     */
+    private fun awaitTheSheetsBoxToSettle() {
+        val words = compose.onNodeWithTag(ToolOptionsTags.TITLE).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }
+        fun onScreen(): Int = compose.onNodeWithTag(ToolOptionsTags.TITLE).fetchSemanticsNode().positionOnScreen.y.toInt()
+        fun inTheTree(): Int? {
+            if (android.os.Build.VERSION.SDK_INT >= 34) instrumentation.uiAutomation.clearCache()
+            fun find(node: android.view.accessibility.AccessibilityNodeInfo?): Int? {
+                if (node == null) return null
+                if (node.text?.toString() == words) return android.graphics.Rect().also { node.getBoundsInScreen(it) }.top
+                for (i in 0 until node.childCount) find(node.getChild(i))?.let { return it }
+                return null
+            }
+            return find(instrumentation.uiAutomation.rootInActiveWindow)
+        }
+        val end = android.os.SystemClock.uptimeMillis() + 15_000
+        var last = onScreen()
+        var tree: Int? = null
+        while (android.os.SystemClock.uptimeMillis() < end) {
+            Thread.sleep(300)
+            compose.waitForIdle()
+            val now = onScreen()
+            tree = inTheTree()
+            if (kotlin.math.abs(now - last) <= 2 && tree != null && kotlin.math.abs(tree - now) <= 2) {
+                android.util.Log.i("SH02-ATF", "settled: \"$words\" at $now px, in the accessibility tree at $tree px")
+                return
+            }
+            last = now
+        }
+        throw AssertionError("SH-02 did not settle in 15 s: \"$words\" is at $last px on the screen and at $tree px in the accessibility tree")
+    }
+
     private fun checkAccessibilityOfOptions() {
         if (android.os.Build.VERSION.SDK_INT < ACCESSIBILITY_CHECKS_FROM_API) return
         compose.enableAccessibilityChecks()
@@ -335,7 +370,7 @@ class ToolOptionsInstrumentedTest {
         withDocument {
             for (tool in optionTools) {
                 openFor(tool)
-                Thread.sleep(500) // a sheet has finished moving in
+                awaitTheSheetsBoxToSettle()
                 checkAccessibilityOfOptions()
                 closeOptions()
             }

@@ -153,6 +153,10 @@ fun HomeScreen(
     var confirmFor by remember { mutableStateOf<DocumentId?>(null) }
     val unfinishedOnly = !state.remember
 
+    // A short window (a phone held sideways: under 480 dp high, 06's "compact height") has room for about one row under the bars, and a floating "Open file" over the bottom corner
+    // covered that row's ⋮ (tk-35fd466e3ad3, found on pdf-phone-360). There "Open file" is a button of the top bar instead, and nothing floats over the list.
+    val shortWindow = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < COMPACT_HEIGHT
+    val openFileInBar = shortWindow && !state.isEmpty
     Box(modifier.fillMaxSize().background(colors.bg).testTag(HomeTags.SCREEN)) {
         Column(Modifier.fillMaxSize()) {
             TopBar(
@@ -160,15 +164,16 @@ fun HomeScreen(
                 onOpenSettings = onOpenSettings,
                 onHelp = onHelp,
                 topInset = topInset,
+                onOpenFile = if (openFileInBar) onOpenFile else null,
             )
             if (state.isEmpty) {
                 EmptyHome(onOpenFile)
             } else {
-                // clear of the side bars and cutouts in landscape, and the end of the list clear of the navigation bar and of the Open file button above it
+                // clear of the side bars and cutouts in landscape, and the end of the list clear of the navigation bar and of the Open file button above it (when it floats there)
                 val bottomInset = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
                 LazyColumn(
                     Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-                    contentPadding = PaddingValues(bottom = 96.dp + bottomInset),
+                    contentPadding = PaddingValues(bottom = (if (openFileInBar) 16.dp else 96.dp) + bottomInset),
                 ) {
                     if (unfinishedOnly) {
                         item {
@@ -195,7 +200,7 @@ fun HomeScreen(
                 }
             }
         }
-        if (!state.isEmpty) {
+        if (!state.isEmpty && !openFileInBar) {
             ExtendedFloatingActionButton(
                 onClick = onOpenFile,
                 shape = RoundedCornerShape(20.dp),
@@ -273,8 +278,11 @@ fun HomeScreen(
     }
 }
 
+/** Under this window height (06's compact height) "Open file" is in the top bar, not floating over the list. */
+private val COMPACT_HEIGHT = 480.dp
+
 @Composable
-private fun TopBar(title: String, onOpenSettings: (() -> Unit)?, onHelp: (() -> Unit)?, topInset: Dp) {
+private fun TopBar(title: String, onOpenSettings: (() -> Unit)?, onHelp: (() -> Unit)?, topInset: Dp, onOpenFile: (() -> Unit)? = null) {
     val colors = FoldmarkTheme.colors
     Row(
         Modifier
@@ -286,7 +294,25 @@ private fun TopBar(title: String, onOpenSettings: (() -> Unit)?, onHelp: (() -> 
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).testTag(HomeTags.TITLE).semantics { heading() })
+        // one line, cut with an ellipsis: in a window that is short AND narrow (a phone's half in split screen, about 360 x 380 dp) the title shares the row with "Open file", Settings and Help,
+        // and wrapped to several lines (review NIT-2 of tk-35fd466e3ad3); the whole title is still what TalkBack reads
+        Text(
+            title, color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).testTag(HomeTags.TITLE).semantics { heading() },
+        )
+        if (onOpenFile != null) {
+            // the short window's "Open file": the same action and name as the floating button, in the bar, first of its buttons
+            Button(
+                onClick = onOpenFile,
+                shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
+                modifier = Modifier.padding(end = 8.dp).heightIn(min = 48.dp).testTag(HomeTags.OPEN_FILE),
+            ) {
+                FolderIcon(colors.onAccent)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.home_open_file), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
         if (onOpenSettings != null) {
             TextButton(onClick = onOpenSettings, modifier = Modifier.heightIn(min = 48.dp).testTag(HomeTags.SETTINGS)) { Text(stringResource(R.string.home_settings), color = colors.text) }
         }

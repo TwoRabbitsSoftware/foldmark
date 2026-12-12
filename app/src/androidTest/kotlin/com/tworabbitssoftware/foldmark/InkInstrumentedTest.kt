@@ -13,7 +13,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,6 +28,7 @@ import com.tworabbitssoftware.foldmark.core.model.AnnotationKind
 import com.tworabbitssoftware.foldmark.core.model.ToolKind
 import com.tworabbitssoftware.foldmark.core.session.DocumentSession
 import com.tworabbitssoftware.foldmark.core.session.SessionState
+import com.tworabbitssoftware.foldmark.feature.recovery.RecoveryTags
 import com.tworabbitssoftware.foldmark.feature.viewer.NavigationTags
 import com.tworabbitssoftware.foldmark.feature.viewer.ViewerTags
 import com.tworabbitssoftware.foldmark.testing.fakeprovider.TestPdf
@@ -343,6 +346,54 @@ class InkInstrumentedTest {
 
     // ---------------------------------------------------------------- F-41: the pen
 
+    /** The lightest pixel in a small box around [at] on [shot]: the middle of a light stroke on a Night page. */
+    private fun lightestNear(shot: Bitmap, at: Offset, radius: Int = 5): Int {
+        var best = 0
+        var bestSum = -1
+        for (y in at.y.toInt() - radius..at.y.toInt() + radius) for (x in at.x.toInt() - radius..at.x.toInt() + radius) {
+            val c = shot.getPixel(x.coerceIn(0, shot.width - 1), y.coerceIn(0, shot.height - 1))
+            val sum = android.graphics.Color.red(c) + android.graphics.Color.green(c) + android.graphics.Color.blue(c)
+            if (sum > bestSum) { bestSum = sum; best = c }
+        }
+        return best
+    }
+
+    /**
+     * F-20: given Night, when a pen stroke is drawn and lifted, its colour on screen is the same before and after the lift. While the stylus is down the stroke is drawn by ink's own layer (with the page colours' filter on
+     * its paint); after the lift it is drawn by MuPDF into the page's tiles (with the same filter). Black ink is a light grey in Night either way.
+     */
+    @Test fun inNightAStrokeHasTheSameColourWhileItIsDrawnAndAfterTheLift() {
+        withDocument { _, session ->
+            app().settings.setPageColors(com.tworabbitssoftware.foldmark.core.model.PageColors.Night)
+            waitFor("the pages in Night") { app().viewerStates.peek(MAIN_WINDOW)!!.pageColors == com.tworabbitssoftware.foldmark.core.model.PageColors.Night }
+            settle()
+            chooseTool(ToolKind.Pen)
+            val from = screenOf(150f, 300f)
+            val to = screenOf(350f, 300f)
+            val middle = screenOf(250f, 300f)
+            downTime = SystemClock.uptimeMillis()
+            inject(MotionEvent.ACTION_DOWN, listOf(Finger(0, from.x, from.y, MotionEvent.TOOL_TYPE_STYLUS)))
+            for (i in 1..16) {
+                inject(MotionEvent.ACTION_MOVE, listOf(Finger(0, from.x + (to.x - from.x) * i / 16f, from.y, MotionEvent.TOOL_TYPE_STYLUS)))
+                Thread.sleep(16)
+            }
+            Thread.sleep(500) // the live stroke is drawn by ink's layer
+            val during = automation.takeScreenshot()
+            inject(MotionEvent.ACTION_UP, listOf(Finger(0, to.x, to.y, MotionEvent.TOOL_TYPE_STYLUS)))
+            waitForInkAt(session, 250f, 300f, "the stroke committed")
+            waitFor("the page drawn again with the stroke") { val r = session.pageRevisions.value[0] ?: 0; r > 0 && session.pageRevisionsDrawn.value[0] == r }
+            Thread.sleep(1_000)
+            compose.waitForIdle()
+            val after = automation.takeScreenshot()
+            saveShot("night-stroke-after-lift")
+            val a = lightestNear(during, middle)
+            val b = lightestNear(after, screenOf(250f, 300f)) // again: the "1 change" line above the pages moved them down after the edit
+            fun channels(c: Int) = listOf(android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c))
+            assertTrue("the stroke is a light grey on the Night page while it is drawn (${channels(a)})", android.graphics.Color.red(a) > 150)
+            assertTrue("the same colour before and after the lift: ${channels(a)} and ${channels(b)}", channels(a).zip(channels(b)).all { (x, y) -> kotlin.math.abs(x - y) <= 20 })
+        }
+    }
+
     @Test fun withThePenOneFingerDrawsALineWhereItWasDrawnAndThePageDoesNotScroll() {
         withDocument { _, session ->
             save(session, "pen-finger-line-base") // the document before any ink, for check-ink.ps1
@@ -365,6 +416,169 @@ class InkInstrumentedTest {
             val saved = inkIn(file).single()
             assertEquals("the saved file holds the stroke on page 1", 0, saved.page)
             writeSidecar("pen-finger-line", listOf(listOf(150f to 250f, 350f to 330f)), saved.widthPt, base = "pen-finger-line-base")
+        }
+    }
+
+    /** F-11 (free panning): on a page wider than the window a finger still draws with the Pen, where it was drawn, and the page does not pan under it (the free pan takes only a touch nobody took). */
+    @Test fun withThePenOneFingerStillDrawsOnAZoomedPageAndThePageDoesNotPan() {
+        withDocument { _, session ->
+            val list = compose.onNodeWithTag(ViewerTags.LIST).fetchSemanticsNode()
+            val middle = Offset(list.positionOnScreen.x + list.size.width / 2f, list.positionOnScreen.y + list.size.height / 2f)
+            compose.onNodeWithTag(ViewerTags.LIST).performTouchInput { doubleClick(Offset(list.size.width / 2f, list.size.height / 2f)) }
+            waitFor("the page to be zoomed in") { session.place.value.zoom > 2.3f }
+            Thread.sleep(1_000)
+            compose.waitForIdle()
+            chooseTool(ToolKind.Pen)
+            val from = pointOf(middle - Offset(100f, 30f))
+            val to = pointOf(middle + Offset(100f, 30f))
+            val pageBefore = pageNode().positionOnScreen
+            val where = "zoom ${session.place.value.zoom}, the window's middle at ${middle.x.toInt()},${middle.y.toInt()}, the page's corner at ${pageBefore.x.toInt()},${pageBefore.y.toInt()} px, the page ${pageNode().size.width} px wide, the stroke aimed at ${from.x.toInt()},${from.y.toInt()} pt"
+            android.util.Log.i("FOLDMARK-INK", where)
+            val swipes = drawSwipe("touchscreen", from.x, from.y, to.x, to.y)
+            val ink = waitForInkAt(session, (from.x + to.x) / 2f, (from.y + to.y) / 2f, "the stroke the finger drew on the zoomed page")
+            settle()
+            val stroke = ink.strokes.single()
+            assertEquals("the stroke starts where the finger went down ($where)", from.x, stroke.first().x, 6f)
+            assertEquals(from.y, stroke.first().y, 6f)
+            assertEquals("and ends where it lifted", to.x, stroke.last().x, 6f)
+            assertEquals(to.y, stroke.last().y, 6f)
+            // The page is compared only when the stroke was the first swipe: an earlier swipe that the viewer had (not offered to ink yet, see drawSwipe) scrolled the page, which is right and not what is tested. Said in the log when it is skipped.
+            if (swipes == 1) assertEquals("the page did not pan under the stroke", pageBefore.x, pageNode().positionOnScreen.x, 2f)
+            else android.util.Log.w("FOLDMARK-INK", "the page-did-not-pan check was SKIPPED: the stroke needed $swipes swipes, the earlier ones were the viewer's and scrolled the page")
+            // (up and down is not compared: the "changes, not saved yet" line comes in after the first stroke and moves the page area by its height, see awaitTheLine)
+        }
+    }
+
+    /**
+     * F-11 line 6: on a page wider than the window, two fingers moved together across and up pan the page in both axes at once (a two-finger drag is always the viewer's), with the Pen chosen (and no ink is made) or with
+     * no tool (reading). The fingers go 280 px sideways (to the side where the page has room) and 420 px up, the second finger landing 0.25 of the window's width from the first (as two real fingers land); the page
+     * follows by that much. Before the fix of tk-f6af30b3d5cc the pinch began with a jump of half that distance (the centroid of the first finger alone): 145 of 280 px on the phone, 20 of 280 on the fold.
+     */
+    private fun twoFingersPanAZoomedPage(tool: ToolKind) {
+        withDocument(pages = 3) { _, session ->
+            val list = compose.onNodeWithTag(ViewerTags.LIST).fetchSemanticsNode()
+            compose.onNodeWithTag(ViewerTags.LIST).performTouchInput { doubleClick(Offset(list.size.width / 2f, list.size.height / 2f)) }
+            waitFor("the page to be zoomed in") { session.place.value.zoom > 2.3f }
+            Thread.sleep(1_000)
+            compose.waitForIdle()
+            chooseTool(tool)
+            val before = pageNode().positionOnScreen
+            val zoomBefore = session.place.value.zoom
+            val pageWidthBefore = pageNode().size.width
+            // the fingers go 280 px sideways to the side where the page has room (a double tap puts the page somewhere in its width: a move against its edge is held back, which is the edge's rule, not what is tested here)
+            val listNode = compose.onNodeWithTag(ViewerTags.LIST).fetchSemanticsNode()
+            val roomLeft = (before.x - listNode.positionOnScreen.x) - (listNode.size.width - pageNode().size.width) // how far the page can still go to the left (its left edge in the list's own frame, the list may stand right of a panel)
+            val dx = if (roomLeft >= 330f) -280f else 280f
+            val a = inList(if (dx < 0) 0.65f else 0.1f, 0.7f)
+            val b = inList(if (dx < 0) 0.9f else 0.35f, 0.7f)
+            downTime = SystemClock.uptimeMillis()
+            inject(MotionEvent.ACTION_DOWN, listOf(Finger(0, a.x, a.y)))
+            Thread.sleep(30)
+            inject(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), listOf(Finger(0, a.x, a.y), Finger(1, b.x, b.y)))
+            for (i in 1..14) {
+                Thread.sleep(16)
+                inject(MotionEvent.ACTION_MOVE, listOf(Finger(0, a.x + dx * i / 14f, a.y - 30f * i), Finger(1, b.x + dx * i / 14f, b.y - 30f * i)))
+            }
+            inject(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), listOf(Finger(0, a.x + dx, a.y - 420f), Finger(1, b.x + dx, b.y - 420f)))
+            inject(MotionEvent.ACTION_UP, listOf(Finger(0, a.x + dx, a.y - 420f)))
+            waitFor("the page to move under two fingers") { pageNode().positionOnScreen != before }
+            settle()
+            val after = pageNode().positionOnScreen
+            android.util.Log.i("FOLDMARK-INK", "two fingers on the zoomed page ($tool): the page moved by ${after.x - before.x}, ${after.y - before.y} px (the fingers moved $dx, -420; room to the left was $roomLeft, the list at ${listNode.positionOnScreen.x} px; zoom $zoomBefore to ${session.place.value.zoom}, page width $pageWidthBefore to ${pageNode().size.width} px)")
+            assertEquals("sideways: the page followed the two fingers", dx, after.x - before.x, 12f)
+            assertEquals("up and down: the page followed the two fingers", -420f, after.y - before.y, 12f)
+            assertEquals("two fingers made no ink", 0, inkCount(session, "two-fingers-zoomed"))
+        }
+    }
+
+    @Test fun withThePenTwoFingersPanAZoomedPageInBothAxesAndMakeNoInk() = twoFingersPanAZoomedPage(ToolKind.Pen)
+
+    @Test fun inReadingTwoFingersPanAZoomedPageInBothAxes() = twoFingersPanAZoomedPage(ToolKind.Select)
+
+    /**
+     * tk-71d8745234d0: a finger that lands or lifts DURING a two-finger pan only takes a new baseline: the page keeps following the fingers without a jump. The two fingers go 280 px sideways and 420 px up (14 steps);
+     * a third finger lands, away from the line between the other two, after step 5, and the FIRST finger lifts after step 10; all the fingers keep moving by the same steps. Without the new baseline the centroid of the
+     * event after a landing, and of the event of a lift (it then includes, or no longer includes, that finger), jumps; the jumps do not cancel when a different finger lifts (the end is half the distance between the
+     * first and the third finger away from where the fingers went).
+     */
+    @Test fun inReadingAThirdFingerLandingAndLiftingMidPanDoesNotJumpThePage() {
+        // OnePlus, OPPO and realme phones (ColorOS) keep three fingers for their own three-finger swipe: when the third finger lands the system takes the touch from the app
+        // ("[Gesture Monitor] OplusExInputReceiver1 ... is stealing touch" after "pilferPointers", OnePlus Nord CE 3 Lite in Test Lab, 2026-12-04: the page then followed only 43 % of the fingers on
+        // both axes). Every app gets the same there, so this test cannot measure our pan on those phones (tk-a1e81814824e)
+        org.junit.Assume.assumeFalse(
+            "a ${android.os.Build.MANUFACTURER} phone: its system takes a three-finger touch for its own three-finger gesture, so the app never sees the third finger's pan",
+            android.os.Build.MANUFACTURER.lowercase() in setOf("oneplus", "oppo", "realme"),
+        )
+        withDocument(pages = 3) { _, session ->
+            val list = compose.onNodeWithTag(ViewerTags.LIST).fetchSemanticsNode()
+            compose.onNodeWithTag(ViewerTags.LIST).performTouchInput { doubleClick(Offset(list.size.width / 2f, list.size.height / 2f)) }
+            waitFor("the page to be zoomed in") { session.place.value.zoom > 2.3f }
+            Thread.sleep(1_000)
+            compose.waitForIdle()
+            chooseTool(ToolKind.Select)
+            val before = pageNode().positionOnScreen
+            val listNode = compose.onNodeWithTag(ViewerTags.LIST).fetchSemanticsNode()
+            val roomLeft = (before.x - listNode.positionOnScreen.x) - (listNode.size.width - pageNode().size.width)
+            val dx = if (roomLeft >= 330f) -280f else 280f
+            val a = inList(if (dx < 0) 0.65f else 0.1f, 0.7f)
+            val b = inList(if (dx < 0) 0.9f else 0.35f, 0.7f)
+            val c = Offset((a.x + b.x) / 2f, a.y - 250f) // well away from the line between the other two: a third finger there moves the centroid by about a third of 250 px
+            fun at(f: Offset, s: Int) = Offset(f.x + dx * s / 14f, f.y - 30f * s)
+            fun two(s: Int) = listOf(Finger(0, at(a, s).x, at(a, s).y), Finger(1, at(b, s).x, at(b, s).y))
+            fun three(s: Int) = two(s) + Finger(2, at(c, s).x, at(c, s).y)
+            fun bc(s: Int) = listOf(Finger(1, at(b, s).x, at(b, s).y), Finger(2, at(c, s).x, at(c, s).y))
+            downTime = SystemClock.uptimeMillis()
+            inject(MotionEvent.ACTION_DOWN, listOf(Finger(0, a.x, a.y)))
+            Thread.sleep(30)
+            inject(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), two(0))
+            for (s in 1..14) {
+                Thread.sleep(16)
+                when (s) {
+                    6 -> inject(MotionEvent.ACTION_POINTER_DOWN or (2 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), three(5)) // the third finger lands after step 5
+                    11 -> inject(MotionEvent.ACTION_POINTER_UP or (0 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), three(10)) // and the first finger lifts after step 10
+                }
+                inject(MotionEvent.ACTION_MOVE, if (s in 6..10) three(s) else if (s >= 11) bc(s) else two(s))
+            }
+            inject(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), bc(14))
+            inject(MotionEvent.ACTION_UP, listOf(Finger(1, at(b, 14).x, at(b, 14).y)))
+            waitFor("the page to move under the fingers") { pageNode().positionOnScreen != before }
+            settle()
+            val after = pageNode().positionOnScreen
+            android.util.Log.i("FOLDMARK-INK", "three fingers mid-pan: the page moved by ${after.x - before.x}, ${after.y - before.y} px (the fingers moved $dx, -420; zoom ${session.place.value.zoom})")
+            assertEquals("sideways: the page followed the fingers with no jump", dx, after.x - before.x, 8f)
+            assertEquals("up and down: the page followed the fingers with no jump", -420f, after.y - before.y, 8f)
+        }
+    }
+
+    /**
+     * F-11's first acceptance line: a pinch that zooms keeps the content under the fingers. The fingers spread evenly round one point (their centroid stays where it is), the second finger landing after the first as
+     * two real fingers do; the point of the page under that place of the screen is the same after the zoom as before it (within 3 points; the jump at the start of a pinch, tk-f6af30b3d5cc, was about 10).
+     */
+    @Test fun aPinchThatZoomsKeepsThePageUnderTheFingersCentre() {
+        withDocument(pages = 3) { _, session ->
+            chooseTool(ToolKind.Select)
+            val c = inList(0.5f, 0.3f)
+            val pointBefore = pointOf(c)
+            val left0 = Offset(c.x - 60f, c.y)
+            val right0 = Offset(c.x + 60f, c.y)
+            downTime = SystemClock.uptimeMillis()
+            inject(MotionEvent.ACTION_DOWN, listOf(Finger(0, left0.x, left0.y)))
+            Thread.sleep(30)
+            inject(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), listOf(Finger(0, left0.x, left0.y), Finger(1, right0.x, right0.y)))
+            for (i in 1..14) {
+                Thread.sleep(16)
+                val half = 60f + 140f * i / 14f
+                inject(MotionEvent.ACTION_MOVE, listOf(Finger(0, c.x - half, c.y), Finger(1, c.x + half, c.y)))
+            }
+            inject(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), listOf(Finger(0, c.x - 200f, c.y), Finger(1, c.x + 200f, c.y)))
+            inject(MotionEvent.ACTION_UP, listOf(Finger(0, c.x - 200f, c.y)))
+            waitFor("the pinch to zoom in") { session.place.value.zoom > 2.5f }
+            Thread.sleep(1_000)
+            settle()
+            val pointAfter = pointOf(c)
+            android.util.Log.i("FOLDMARK-INK", "pinch: the page under the fingers' centre was ${pointBefore.x.toInt()},${pointBefore.y.toInt()} pt and is ${pointAfter.x.toInt()},${pointAfter.y.toInt()} pt, zoom ${session.place.value.zoom}")
+            assertEquals("the page point under the centre, across", pointBefore.x, pointAfter.x, 3f)
+            assertEquals("the page point under the centre, up and down", pointBefore.y, pointAfter.y, 3f)
         }
     }
 
@@ -730,7 +944,10 @@ class InkInstrumentedTest {
             chooseTool(ToolKind.Pen)
             gesture(screenOf(100f, 300f), screenOf(300f, 300f))
             waitFor("the offer") { offerShown() }
-            RealTouch.shell("input tap 30 1000")
+            // well away from the left edge, which Samsung keeps for its back gesture (a tap at x=30 never reached the dialog on the S9, the Flip6 and once a Pixel 9): 10 % of the window's width in, and in the upper part
+            // of the window, above the dialog's card (it is centred and a few hundred dp high, and begins about 26 dp in from each side, so a point at that height and that far in is on the dim layer, not on the card)
+            val screen = context.resources.displayMetrics
+            RealTouch.shell("input tap ${(screen.widthPixels * 0.1f).toInt()} ${(screen.heightPixels * 0.15f).toInt()}")
             waitFor("the offer to go") { !offerShown() }
             assertFalse("a tap outside is Not now", app().stylusPrefs.drawWithStylusOnly)
         }
@@ -819,10 +1036,18 @@ class InkInstrumentedTest {
      * Draws a stroke at each of [ys] one right after the other and returns **how far the page moved while they were drawn, in points**: something that appears above the pages (the "1 change" line, which came in
      * late on a slow phone) moves them by its height (04 "Reading place"), so a stroke aimed after that lands that much higher on the page: it is saved, only not at the y it was aimed at (round 4: the "lost" stroke of
      * the kill scenario, and probably builder-2's one of eight on pdf-fold). A caller that looks for a stroke looks at its y and at its y less this.
+     * (The tests set the tool outside annotate mode; in S-03 the line is part of the top bar from the start and doesn't come in.)
      */
     private fun drawFastStrokes(ys: List<Float>): Float {
+        // The first stroke, then the save-status line that it brings (it comes in a moment after the stroke is kept and moves the page down by its own height, 56 dp, which is about 48 pt on a Pixel Fold's
+        // window: nearly the 50 pt between the strokes, so "the stroke at the row, or at the row less the move" could not tell a neighbour's stroke from the undone one), the page settled, and then the
+        // rest of the strokes fast. No stroke is drawn while the page moves, the ink is where it was aimed, and the move is 0. On `pdf-fold` the line is there within the strokes (39 pt there); on
+        // `pdf-pixelfold` and a real Pixel Fold it came about 4 s after the first stroke (Test Lab, 2026-12-06; tk-f08ad7ba2924). No line within 15 s leaves things as they were (the line is not waited for).
+        gestureOnce(screenOf(120f, ys.first()), screenOf(300f, ys.first()), MotionEvent.TOOL_TYPE_STYLUS, 3, 4, { 1f }, 0, Ending.Lift)
+        runCatching { compose.waitUntil(15_000) { compose.onAllNodesWithTag(RecoveryTags.STATUS_LINE).fetchSemanticsNodes().isNotEmpty() } }
+        settle()
         val firstTop = pageNode(0).positionOnScreen.y
-        for (y in ys) gestureOnce(screenOf(120f, y), screenOf(300f, y), MotionEvent.TOOL_TYPE_STYLUS, 3, 4, { 1f }, 0, Ending.Lift)
+        for (y in ys.drop(1)) gestureOnce(screenOf(120f, y), screenOf(300f, y), MotionEvent.TOOL_TYPE_STYLUS, 3, 4, { 1f }, 0, Ending.Lift)
         settle()
         val node = pageNode(0)
         return (node.positionOnScreen.y - firstTop) / (node.size.width / PAGE_WIDTH_PT)

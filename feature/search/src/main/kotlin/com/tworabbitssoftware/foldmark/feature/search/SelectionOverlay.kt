@@ -3,7 +3,6 @@
 package com.tworabbitssoftware.foldmark.feature.search
 
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -11,6 +10,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.tworabbitssoftware.foldmark.core.model.Quad
+import com.tworabbitssoftware.foldmark.feature.viewer.drawMark
 import com.tworabbitssoftware.foldmark.feature.viewer.OverlayLayer
 import com.tworabbitssoftware.foldmark.feature.viewer.PageGesture
 import com.tworabbitssoftware.foldmark.feature.viewer.PageOverlay
@@ -36,7 +36,7 @@ class SelectionOverlay(private val controller: SelectionController) : PageOverla
     override fun draw(scope: DrawScope, page: Int, space: PageSpace) {
         val selection = controller.selection ?: return
         pointsPerDp[page] = scope.density / space.scaleX
-        for (part in selection.parts) if (part.page == page) for (q in part.quads) scope.drawPath(path(q, space), SHADE, blendMode = BlendMode.Multiply)
+        for (part in selection.parts) if (part.page == page) for (q in part.quads) scope.drawMark(path(q, space), SHADE, space, nightAlpha = 0.45f)
         val ends = handles(page) ?: return
         val radius = with(scope) { HANDLE_RADIUS.toPx() }
         val stem = with(scope) { 2.dp.toPx() }

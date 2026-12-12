@@ -17,7 +17,7 @@ internal enum class Elsewhere { Unchanged, Changed, CantTell }
  * How a write ended: [mode] is the mode that worked ("wt" or "w"), or null with the reasons in [why]. [touched] is false only when **no write
  * session was ever opened**: the user's file was not touched at all (a provider that refuses every mode, or a source that cannot be read).
  */
-internal class WriteResultInfo(val mode: String?, val why: String, val touched: Boolean = true, val sourceGone: Boolean = false)
+internal class WriteResultInfo(val mode: String?, val why: String, val touched: Boolean = true, val sourceGone: Boolean = false, val noSpace: Boolean = false)
 
 /**
  * Everything `data/save` does to the user's file, blocking (call it from an IO dispatcher). Writes use `"wt"`, else `"w"` plus an explicit truncate,
@@ -65,6 +65,7 @@ internal class TargetOps(
         var used: String? = null
         var why = ""
         var touched = false
+        var noSpace = false
         for (mode in listOf("wt", "w")) {
             val input = try {
                 if (!source.isFile) throw IOException("the source file is gone")
@@ -100,9 +101,10 @@ internal class TargetOps(
                 break
             } catch (e: Exception) {
                 why += "$mode write failed (${e.javaClass.simpleName}); "
+                if (e.toFailReason() == FailReason.NoSpace) noSpace = true // the phone was full while writing (cycle keep-a-copy: Save a copy says so)
             }
         }
-        if (used == null) return WriteResultInfo(null, why, touched)
+        if (used == null) return WriteResultInfo(null, why, touched, noSpace = noSpace)
         onChecking()
         val (ok, note) = awaitTarget(address, expected)
         return if (ok) WriteResultInfo(used, why) else WriteResultInfo(null, why + note)

@@ -35,7 +35,11 @@ possible, editing waits until space is freed).
    (F-72).
 4. The first page appears. The file is listed in recent files as a copy, with its original name
    and source app.
-5. Back returns to the other app (through D-02 if there are unsaved changes).
+5. **The keep line shows** "From *source* · **Save a copy**" (F-71, cycle keep-a-copy), until a copy
+   is saved. Save a copy puts the file, with
+   any changes, in Downloads (or a place picked with Change), says "Saved to Downloads as *name*",
+   and the copy becomes the open document and its Recent entry.
+6. Back returns to the other app (through D-02 if there are unsaved changes).
 
 What can go wrong: the sender gave read-only access, which is the usual case, so Save becomes
 **Save a copy** (D-05). The copy keeps working after the sender app closes.

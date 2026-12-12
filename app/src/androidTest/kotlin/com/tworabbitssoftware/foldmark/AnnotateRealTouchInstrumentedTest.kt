@@ -48,11 +48,8 @@ class AnnotateRealTouchInstrumentedTest {
 
     private fun tap(tag: String) = RealTouch.tap(compose.onNodeWithTag(tag).fetchSemanticsNode())
 
-    /** Annotate, once the button is usable (it is unavailable until the engine has said what the author allows). */
-    private fun tapEnter() {
-        compose.waitFor("the Annotate button to be usable") { compose.present(AnnotateTags.ENTER) && !compose.onNodeWithTag(AnnotateTags.ENTER).fetchSemanticsNode().config.contains(androidx.compose.ui.semantics.SemanticsProperties.StateDescription) }
-        tap(AnnotateTags.ENTER)
-    }
+    /** Annotate, through the Document menu, once the row is usable (it is unavailable until the engine has said what the author allows). */
+    private fun tapEnter() = compose.enterAnnotateModeThroughTheMenu(real = true)
 
     private fun tapPoint(p: Offset) {
         RealTouch.shell("input tap ${p.x.toInt()} ${p.y.toInt()}")

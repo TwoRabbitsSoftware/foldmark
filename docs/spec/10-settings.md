@@ -14,15 +14,19 @@ defaults for new documents.
 | Ask before opening web links | On / Off | On | MVP | F-15 |
 | Full screen while reading | On / Off | On | v1 | F-17 |
 | Page layout | Continuous / Page by page | Continuous | v1 | F-18 |
-| Two-page spread | Off / Automatic / Always | Automatic (Expanded width and book posture) | v1 | F-19 |
-| Cover page alone in spreads | On / Off | On (OD-23) | v1 | F-19 |
-| Page theme | Normal / Night / Sepia | Normal | v1 | F-20 |
+| Two-page spread | Off / Automatic / Always | Automatic (a page area of 840 x 480 dp and more; off below 816 dp), set after the real-Fold session; Off and the row hidden until F-19's three slices are in | v1, after production | F-19 |
+| Cover page alone in spreads | On / Off | On (OD-23) | v1, after production | F-19 |
+| Page colours | Normal / Dim / Night (Sepia from v1) | Normal | Dim and Night: vc1 (the operator, 2026-12-06); Sepia: v1 | F-20 |
 | Keep pictures natural in Night | On / Off | On | v1 | F-20 |
-| Keep screen on while reading | On / Off | Off | v1 | F-24 |
+| Keep screen on while reading | On / Off | Off | MVP | F-99 |
 | Volume keys turn pages | On / Off | Off | v1 | F-24 |
 | Tap screen edges to turn pages | On / Off | Off | v1 | F-24 |
 | Crop margins | On / Off | Off | v2 | F-26 |
 | Read-aloud speed | Slower / Normal / Faster | Normal | v2 | F-34 |
+
+**Keep screen on while reading** (F-99, MVP; cycle keep-screen-on): its description in S-06 reads
+"The screen stays on while a document is open. Uses more battery." It acts only while the viewer is
+on screen, through the window's keep-screen-on flag, with no permission.
 
 **Ask before opening web links is stored, and the S-06 row and D-06 read the same stored value**
 (cycle 49, F-15): switching it in S-06 changes what the next web-link tap does, and it is kept after a
@@ -67,7 +71,7 @@ Tool colours, thicknesses and opacities are remembered per tool (F-44) and chang
 a dark version and changes only the app around the page (background, accent and its soft tint),
 never the page itself. In dark mode the app tints **only the empty paper** (placeholders and
 transparent areas); the page image itself is never altered in the first release (Q-11). Night
-and sepia page themes are separate (F-20, v1). **Match wallpaper**
+and sepia page themes are separate (F-20; Night in vc1, Sepia in v1). **Match wallpaper**
 takes the accent from the phone's wallpaper colours, which needs **Android 12 or later**. On
 Android 10 and 11 it is shown as unavailable with the reason "Wallpaper colours need Android 12
 or later". The app checks these wallpaper-derived colour pairs at runtime, each for 4.5:1

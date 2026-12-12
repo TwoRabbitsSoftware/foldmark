@@ -54,7 +54,7 @@ class ScrubberDragTest {
     private val scrubbed = ArrayList<Int>()
 
     /** [beneath]: when given, a whole-window button lies under the scrubber and calls it when tapped (to see where a tap goes). */
-    private fun show(fontScale: Float = 1f, direction: LayoutDirection = LayoutDirection.Ltr, beneath: (() -> Unit)? = null) {
+    private fun show(fontScale: Float = 1f, direction: LayoutDirection = LayoutDirection.Ltr, beneath: (() -> Unit)? = null, fixedPage: Int? = null) {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale), LocalLayoutDirection provides direction) {
@@ -62,7 +62,7 @@ class ScrubberDragTest {
                     // the host is shorter than every window the tests run in (Android 10's is about 765 dp), and its own bounds are the window of the "inside the window" checks
                     Box(Modifier.size(300.dp, 600.dp).testTag(HOST)) {
                         if (beneath != null) Box(Modifier.fillMaxSize().clickable { beneath() })
-                        Scrubber(page = (progress * 59).roundToInt(), pageCount = 60, progress = progress, onScrub = { scrubbed += it }, modifier = Modifier.align(Alignment.TopEnd))
+                        Scrubber(page = fixedPage ?: (progress * 59).roundToInt(), pageCount = 60, progress = { progress }, onScrub = { scrubbed += it }, modifier = Modifier.align(Alignment.TopEnd))
                     }
                 }
             }
@@ -141,6 +141,16 @@ class ScrubberDragTest {
         }
         compose.waitForIdle()
         assertTrue("a press that hardly moves reports no page far from the reader's: $scrubbed", scrubbed.all { it in 25..40 })
+    }
+
+    /** A scroll inside one page changes only the progress, which is read where the handle is placed and not while composing: the handle must still follow. */
+    @Test fun theHandleFollowsAScrollThatChangesNoPageNumber() {
+        show(fixedPage = 20)
+        compose.waitForIdle()
+        val before = boundsOf(NavigationTags.SCRUBBER)
+        scrollTo(0.5f)
+        val after = boundsOf(NavigationTags.SCRUBBER)
+        assertTrue("the handle moved down: $before, then $after", after.center.y > before.center.y + 100f)
     }
 
     // ---------------------------------------------------------------- the bubble beside the handle (operator request, 2026-11-19)

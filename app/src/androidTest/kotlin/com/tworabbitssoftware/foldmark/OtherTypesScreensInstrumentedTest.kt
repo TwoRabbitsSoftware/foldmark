@@ -35,7 +35,7 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * WO-28 phase B (F-98), the screens, with the real engine, the app's own open path and **real touch** for what a finger does: a file that is not a PDF is read only for good (the sign at once, no Save, no Save a copy),
+ * WO-28 phase B (F-98), the screens, with the real engine, the app's own open path and **real touch** for what a finger does: a file that is not a PDF is read only for good (the sign at once, no Save; Save a copy keeps the file's bytes, cycle keep-a-copy),
  * the Document menu shows only the rows that apply and a flowing file's Text size row, the text size lays the document out again and is kept, the Office notice comes once for each file, and a window that changes size lays a
  * flowing document out again with the reader's place and each jump-back step kept. What the provider tells the app about the file is replaced (`FoldmarkApp.typeLookup` and `nameLookup`). Sample text is place names.
  */
@@ -129,7 +129,7 @@ class OtherTypesScreensInstrumentedTest {
 
     // ---------------------------------------------------------------- the read-only screens (steps 3 and 8)
 
-    /** An EPUB: the lasting Read-only sign from the start (there is no note to close), no note about unsaved changes, no Save and no Save a copy. */
+    /** An EPUB: the lasting Read-only sign from the start (there is no note to close), no note about unsaved changes, no Save (Save a copy is in the Document menu: it keeps the file itself). */
     @Test fun anEpubShowsTheReadOnlySignAtOnceAndNoSaveControls() {
         withFile(sample("sample.epub"), "application/epub+zip", "Cacak.epub") { _, session ->
             assertEquals(DocumentFormat.Epub, session.format.value)
@@ -142,7 +142,7 @@ class OtherTypesScreensInstrumentedTest {
         }
     }
 
-    /** The Document menu of a flowing file: Zoom and Text size, Share, Settings, Help; no Save a copy. A picture (fixed): Zoom but no Text size. */
+    /** The Document menu of a flowing file: Zoom and Text size, Save a copy (it keeps the file's bytes: F-71, F-98, cycle keep-a-copy), Share, Settings, Help. A picture (fixed): Zoom but no Text size. */
     @Test fun theDocumentMenuShowsOnlyTheRowsThatApplyAndTextSizeOnlyForAFlowingFile() {
         withFile(sample("sample.epub"), "application/epub+zip", "Cacak.epub") { _, _ ->
             openMenu()
@@ -153,7 +153,7 @@ class OtherTypesScreensInstrumentedTest {
             assertTrue("Share", present(MenuTags.row(DocumentMenuRowId.Share)))
             assertTrue("Settings", present(MenuTags.row(DocumentMenuRowId.Settings)))
             assertTrue("Help", present(MenuTags.row(DocumentMenuRowId.Help)))
-            assertFalse("no Save a copy", present(MenuTags.row(DocumentMenuRowId.SaveACopy)))
+            assertTrue("Save a copy keeps the file itself (cycle keep-a-copy)", present(MenuTags.row(DocumentMenuRowId.SaveACopy)))
             assertFalse("no Discard changes", present(MenuTags.row(DocumentMenuRowId.DiscardChanges)))
         }
         withFile(sample("sample.png"), "image/png", "Cuprija.png") { _, session ->
@@ -162,7 +162,7 @@ class OtherTypesScreensInstrumentedTest {
             openMenu()
             assertTrue("a picture has Zoom", present(MenuTags.ZOOM_OUT))
             assertFalse("and no Text size", present(MenuTags.TEXT_SMALLER))
-            assertFalse("no Save a copy", present(MenuTags.row(DocumentMenuRowId.SaveACopy)))
+            assertTrue("Save a copy keeps the picture itself (cycle keep-a-copy)", present(MenuTags.row(DocumentMenuRowId.SaveACopy)))
         }
     }
 
@@ -242,7 +242,8 @@ class OtherTypesScreensInstrumentedTest {
      */
     @Test fun anotherFileTypeShowsNoAnnotateControl() {
         withFile(sample("sample.epub"), "application/epub+zip", "Cacak.epub") { _, _ ->
-            assertFalse("no Annotate button", present(AnnotateTags.ENTER))
+            compose.openTheDocumentMenu()
+            assertFalse("no Annotate row in the Document menu", present(ANNOTATE_ROW))
         }
     }
 

@@ -4,6 +4,9 @@ package com.tworabbitssoftware.foldmark
 
 import android.content.Intent
 import android.graphics.Rect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -11,14 +14,21 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.printToString
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.artifex.mupdf.fitz.Document
+import com.tworabbitssoftware.foldmark.feature.forms.FormTags
+import com.tworabbitssoftware.foldmark.feature.forms.FormsController
 import com.tworabbitssoftware.foldmark.feature.recovery.RecoveryTags
+import com.tworabbitssoftware.foldmark.feature.viewer.AnnotateTags
 import com.tworabbitssoftware.foldmark.feature.viewer.OpeningTags
 import com.tworabbitssoftware.foldmark.feature.viewer.MenuTags
 import com.tworabbitssoftware.foldmark.feature.viewer.NavigationTags
@@ -270,6 +280,8 @@ class ControlsClearOfSystemBarsTest {
             val where = "${nav.name}, ${if (landscape) "landscape" else "portrait"}: "
             // the read-only note is up first (and the sign is not: the note says it); a real touch on its OK closes it, and then the lasting sign stays
             waitFor { present(ViewerTags.READ_ONLY) }
+            // the note itself, not only its OK, is clear of the status bar (narrow-360, finding G: in landscape its text ran across the clock)
+            assertClear("$where the read-only note", boundsOf(compose.onNodeWithTag(ViewerTags.READ_ONLY)), b, top = true)
             assertTrue("the sign waits for the note to be closed", !present(NavigationTags.READ_ONLY_SIGN))
             val ok = boundsOf(compose.onNodeWithTag(OpeningTags.READ_ONLY_OK))
             assertClear("$where the read-only note's OK", ok, b, top = true)
@@ -365,15 +377,26 @@ class ControlsClearOfSystemBarsTest {
             var rounds = 0
             while (stable < 2) {
                 if (++rounds > 80) throw AssertionError("${where}the list never stopped at the end: $last")
-                shell("input swipe $x ${safe.bottom - 60} $x ${b.window.top + b.top + 200} 150")
+                // it starts 200 px above the safe bottom: from 60 px, on the 360 dp phone with gesture navigation, the swipe was the system's own Home gesture (recents took the focus, narrow-360)
+                shell("input swipe $x ${safe.bottom - 200} $x ${b.window.top + b.top + 200} 150")
                 Thread.sleep(900) // the fling settles
                 val now = (0..3).joinToString { i -> if (present(ViewerTags.page(i))) boundsOf(compose.onNodeWithTag(ViewerTags.page(i))).toString() else "-" }
                 if (now == last) stable++ else stable = 0
                 last = now
             }
             val page = boundsOf(compose.onNodeWithTag(ViewerTags.page(3)))
-            assertTrue("${where}the last page ends at ${page.bottom}, under the bottom bar: the safe area ends at ${safe.bottom} ($b; $last)", page.bottom <= safe.bottom + 2)
-            assertTrue("${where}the last page's end is ${page.bottom}, far above the safe bottom ${safe.bottom}: the list stopped too early ($last)", page.bottom >= safe.bottom - 40)
+            // the list ends the page pill's room above the safe bottom, so the last page scrolls clear of the pill (ee0d0682, the reviewer's NIT-1 of rq-decb7d907422; the viewer's pagePillRoom): its
+            // 12 dp margin, its height (48 dp, or the 24 sp of its text at a large font size when that is more) and 8 dp. This test had kept the end at the safe bottom (narrow-360, the last-page tests).
+            val metrics = context.resources.displayMetrics
+            val pillRoom = ((12f + 8f) * metrics.density + maxOf(48f * metrics.density, android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 24f, metrics))).roundToInt()
+            // the bars as they are NOW, with the list at rest: the app laid its end out from the bars of this moment, not of the one before the swipes (on `pdf-pixelfold` the launcher, which draws the
+            // taskbar, crashes and comes back, so the bar comes and goes: the page ended where it does with no bar, 158 px under the end worked out from the bar read at the start; tk-df2c6995ee0e)
+            val atRest = bars(scenario)
+            val safeAtRest = atRest.safe()
+            val reads = if (atRest.toString() == b.toString()) "$atRest" else "with the list at rest: $atRest; before the swipes: $b"
+            val end = safeAtRest.bottom - pillRoom
+            assertTrue("${where}the last page ends at ${page.bottom}, under the page pill's room: the safe area ends at ${safeAtRest.bottom}, the pill's room ($pillRoom px) at $end ($reads; $last)", page.bottom <= end + 2)
+            assertTrue("${where}the last page's end is ${page.bottom}, far above the page pill's room at $end (the safe bottom ${safeAtRest.bottom} less $pillRoom px): the list stopped too early ($reads; $last)", page.bottom >= end - 40)
         }
     }
 
@@ -481,7 +504,87 @@ class ControlsClearOfSystemBarsTest {
         }
     }
 
+    /**
+     * Android 10 held sideways opened a Document menu that is taller than the window from the very top of the screen, with its first row under the status bar (tk-0572897195e6; builder-1's
+     * lesson). The menu of a changed document (the tallest there is on a PDF) stays inside the area clear of the bars, and so does each of its rows once scrolled into view; the same for
+     * "More tools" of annotate mode's slim strip.
+     */
+    private fun theTallMenusStayClearOfTheBars(nav: Nav) {
+        setNav(nav)
+        setLandscape(true)
+        val plain = context.assets.open("fixtures/${Fixtures.PLAIN_TEXT}").use { it.readBytes() }
+        val provider = DeviceProvider(context, "normal", plain)
+        val intent = Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_DEBUG_OPEN_URI, provider.address)
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+            env.awaitOrientation(scenario)
+            waitFor { present(ViewerTags.page(0)) }
+            val session = app().sessions.peek(MAIN_WINDOW)!!
+            val (xPt, yPt) = pointOnPlain("Plain")
+            val range = compose.blockingWithClock { session.wordAt(0, xPt, yPt) }!!
+            compose.blockingWithClock { com.tworabbitssoftware.foldmark.feature.annotate.HighlightTool(app().engine).highlight(session, range) }
+            waitFor { session.edits.unsavedCount.value == 1 }
+            val b = bars(scenario)
+            val where = "${nav.name}, landscape: "
+            RealTouch.showBarsWhenTheWindowIsShort(compose)
+            tap(boundsOf(compose.onNodeWithTag(MenuTags.BUTTON)))
+            waitFor { present(MenuTags.MENU) }
+            Thread.sleep(500) // the menu has finished growing
+            saveScreenshot("tall-document-menu-sideways")
+            assertClear("$where the Document menu", boundsOf(compose.onNodeWithTag(MenuTags.MENU)), b, top = true)
+            val rows = listOf(MenuTags.ZOOM_IN) + com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId.entries.map { MenuTags.row(it) }.filter { present(it) }
+            assertTrue("$where the menu of a changed document has rows beside Zoom: $rows", rows.size >= 4)
+            for (tag in rows) {
+                compose.onNodeWithTag(tag).performScrollTo()
+                compose.waitForIdle()
+                assertClear("$where the menu's $tag", boundsOf(compose.onNodeWithTag(tag)), b, top = true)
+            }
+            instrumentation.uiAutomation.executeShellCommand("input keyevent KEYCODE_BACK").close()
+            waitFor { !present(MenuTags.MENU) }
+            // annotate mode in a short window: the slim strip's "More tools" is a menu of its own
+            RealTouch.showBarsWhenTheWindowIsShort(compose)
+            compose.enterAnnotateModeThroughTheMenu(real = true)
+            // which annotate mode comes is the window's size: under 480 dp tall the slim strip, whose "More tools" is a menu of its own; a taller window (the unfolded fold, held sideways too) gets the rail beside
+            // the page, which holds every tool itself and has no such menu (tk-dbb78c7a2a9d: this test waited for "More tools" there and failed)
+            waitFor { present(AnnotateTags.MORE_TOOLS) || present(AnnotateTags.RAIL) }
+            if (present(AnnotateTags.RAIL)) {
+                assertEveryToolOfTheRailIsClear(where, b)
+                return@use
+            }
+            tap(boundsOf(compose.onNodeWithTag(AnnotateTags.MORE_TOOLS)))
+            waitFor { present(AnnotateTags.MORE_PANEL) }
+            Thread.sleep(500)
+            saveScreenshot("more-tools-sideways")
+            assertClear("$where More tools", boundsOf(compose.onNodeWithTag(AnnotateTags.MORE_PANEL)), b, top = true)
+            // and it is a panel one can use, not a sliver clear of the bars: every tool in it, brought into view, is whole
+            val tools = compose.onAllNodes(hasAnyAncestor(hasTestTag(AnnotateTags.MORE_PANEL)) and hasClickAction())
+            val count = tools.fetchSemanticsNodes().size
+            assertTrue("$where More tools lists the tools in two columns: $count", count > 4)
+            for (i in 0 until count) {
+                tools[i].performScrollTo()
+                compose.waitForIdle()
+                val tool = tools[i].fetchSemanticsNode()
+                assertTrue("$where tool ${i + 1} of More tools is whole: ${tool.size.height} px of it, ${tool.boundsInRoot.height} px in view", tool.boundsInRoot.height >= tool.size.height - 1)
+            }
+        }
+    }
+
+    /** Annotate mode's rail of tools (a window 480 dp tall or more): each tool in it is whole and clear of the bars. */
+    private fun assertEveryToolOfTheRailIsClear(where: String, b: Bars) {
+        Thread.sleep(500)
+        saveScreenshot("annotate-rail-sideways")
+        val tools = compose.onAllNodes(hasAnyAncestor(hasTestTag(AnnotateTags.RAIL)) and hasClickAction())
+        val count = tools.fetchSemanticsNodes().size
+        assertTrue("$where the rail holds the tools: $count", count > 4)
+        for (i in 0 until count) {
+            val tool = tools[i].fetchSemanticsNode()
+            assertTrue("$where tool ${i + 1} of the rail is whole: ${tool.size.height} px of it, ${tool.boundsInRoot.height} px in view", tool.boundsInRoot.height >= tool.size.height - 1)
+            assertClear("$where tool ${i + 1} of the rail", boundsOf(tools[i]), b, top = true)
+        }
+    }
+
     // ---------------------------------------------------------------- the combinations
+
+    @Test fun withGestureNavigationInLandscapeTheTallMenusStayClearOfTheBars() = theTallMenusStayClearOfTheBars(Nav.GESTURE)
 
     @Test fun withThreeButtonNavigationInPortraitEveryControlIsClearAndATouchReachesIt() = everyControlOfTheDocumentScreen(Nav.THREE_BUTTON, landscape = false)
 
@@ -503,5 +606,217 @@ class ControlsClearOfSystemBarsTest {
 
     @Test fun withThreeButtonNavigationInPortraitResolveIsClearAndATouchReachesItsDialog() = resolveReachesItsDialog(Nav.THREE_BUTTON, landscape = false)
 
+    /**
+     * tk-120f394a87b6 (found on the realme in Test Lab, day 8): the form bar (F-50: Previous, Next, Done) with no keyboard (a check box, a choice) stood at the very bottom of the window, under 3-button
+     * navigation's bar: Next lay under Back (a tap on Next pressed Back and closed the bar) and Done took nothing. Every emulator run was in gesture navigation, where that strip takes touches. Here the bar, the
+     * check box's button and the choice list are clear of the bars, and **a real touch on Next and on Done does what they do**.
+     */
+    @Test fun withThreeButtonNavigationInPortraitTheFormBarIsClearAndARealTouchReachesNextAndDone() {
+        setNav(Nav.THREE_BUTTON)
+        setLandscape(false)
+        ActivityScenario.launch<MainActivity>(openIntent(Fixtures.FORM_FIELDS)).use { scenario ->
+            env.awaitOrientation(scenario)
+            waitFor { present(ViewerTags.page(0)) }
+            val session = app().sessions.peek(MAIN_WINDOW)!!
+            fun forms(): FormsController {
+                var found: FormsController? = null
+                instrumentation.runOnMainSync { found = app().formsOf(MAIN_WINDOW, session).controller }
+                return found!!
+            }
+            waitFor { forms().loaded }
+            Thread.sleep(1_000)
+            compose.waitForIdle()
+            val b = bars(scenario)
+            val where = "THREE_BUTTON, portrait: "
+
+            /** Waits until [what] has stopped moving (the keyboard of a text field slides in, the page area gives way to it: a tap at the old place would miss), then returns where it is. */
+            fun settled(what: () -> Rect): Rect {
+                var last: Rect? = null
+                var since = android.os.SystemClock.uptimeMillis()
+                var now = Rect()
+                waitFor {
+                    now = what()
+                    val at = android.os.SystemClock.uptimeMillis()
+                    if (now != last) { last = Rect(now); since = at }
+                    at - since >= 500
+                }
+                return now
+            }
+            fun boundsOfTag(tag: String) = settled { boundsOf(compose.onNodeWithTag(tag)) }
+            fun tapTheCheckBox() {
+                val f = forms().fieldsOf(0).first { it.id.value == "agree" }
+                var point = Offset.Zero
+                settled {
+                    point = compose.screenPointOf(session, 0, (f.rect.left + f.rect.right) / 2f, (f.rect.top + f.rect.bottom) / 2f)
+                    Rect(point.x.roundToInt(), point.y.roundToInt(), point.x.roundToInt(), point.y.roundToInt())
+                }
+                shell("input tap ${point.x.roundToInt()} ${point.y.roundToInt()}")
+            }
+
+            // the check box: no keyboard, so the bar stands at the bottom of the window; the bar's buttons and the check box's own button are clear of the navigation bar
+            tapTheCheckBox()
+            waitFor { present(FormTags.BAR) }
+            for ((tag, name) in listOf(FormTags.PREVIOUS to "Previous", FormTags.NEXT to "Next", FormTags.DONE to "Done", FormTags.CHECK to "the check box's button")) {
+                assertClear("$where the form bar's $name", boundsOfTag(tag), b)
+            }
+            // the page pill's stack stands above the bar (the bar's top edge is what the viewer lifts it over), not under it
+            if (present(NavigationTags.PILL)) {
+                val pill = boundsOfTag(NavigationTags.PILL)
+                val bar = boundsOfTag(FormTags.BAR)
+                assertTrue("$where the page pill $pill stands above the form bar $bar", pill.bottom <= bar.top)
+            }
+            // a real touch on Done: the bar goes and the form hint takes its place
+            tap(boundsOfTag(FormTags.DONE))
+            try {
+                waitFor(15_000) { !present(FormTags.BAR) && present(FormTags.HINT) }
+            } catch (e: AssertionError) {
+                throw AssertionError("a real touch on Done (${boundsOfTag(FormTags.DONE)}) did not close the form bar; $b", e)
+            }
+
+            // again: a real touch on Next, from the check box to the colour (a choice): its list opens, and its own buttons are clear too
+            tapTheCheckBox()
+            waitFor { present(FormTags.BAR) }
+            tap(boundsOfTag(FormTags.NEXT))
+            try {
+                waitFor(15_000) { present(FormTags.SHEET) }
+            } catch (e: AssertionError) {
+                throw AssertionError("a real touch on Next did not open the choice list (pressed Back instead?); the bar is still there: ${present(FormTags.BAR)}; $b", e)
+            }
+            assertClear("$where the choice list", boundsOfTag(FormTags.SHEET), b)
+            assertClear("$where the choice list's Done", boundsOfTag(FormTags.SHEET_DONE), b)
+            tap(boundsOfTag(FormTags.SHEET_DONE))
+            waitFor(15_000) { !present(FormTags.SHEET) }
+        }
+    }
+
+    /**
+     * Narrow-360, finding G: a file whose save did not finish opens read-only with the pending-save dialog over it and the read-only note ("Earlier unsaved changes can't be shown on this file.") behind
+     * it. The note is clear of the status bar **from its first frame**: when the file opens in landscape (the next test), and when the phone turns while the note is up (the Activity is rebuilt; in
+     * landscape the bars are off while reading, a window under 480 dp tall). The viewer read the status bar's height as 0 in a new window's first frame (Compose's own insets come after it), and that
+     * frame drew the note under the clock.
+     *
+     * **The screen's clock is driven by hand** (round 2, MIN-1; the pattern of F-43's 6 s test): from before the turn (or the launch) the rule does not advance it by itself; the test reads the note's
+     * place on the main thread from the Activity's own Compose root, then advances ONE frame, with a little real time for the engine, and again, until the note has been seen for [NOTE_FRAMES]
+     * frames. So the note's very first frame is read, whatever the phone's speed (a test that froze the clock instead saw only the frame before the document on the slower fold).
+     */
+    @Test fun withThreeButtonNavigationTheReadOnlyNoteIsClearOfTheStatusBarAfterATurnToLandscape() {
+        setNav(Nav.THREE_BUTTON)
+        setLandscape(false)
+        val address = pendingSaveAddress()
+        val intent = Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_DEBUG_OPEN_URI, address)
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+            env.awaitOrientation(scenario)
+            // the status bar is as tall in both orientations on these phones; read now, as the turned Activity is not asked anything while it is being set up
+            val statusBarEnd = bars(scenario).top
+            // in portrait the top bar is up and the note is below it (the open itself is checked in landscape, the next test); the note is waited for as the other tests do
+            waitFor { present(ViewerTags.READ_ONLY) }
+            assertClear("THREE_BUTTON, portrait: the read-only note", boundsOf(compose.onNodeWithTag(ViewerTags.READ_ONLY)), bars(scenario), top = true)
+            compose.mainClock.autoAdvance = false
+            try {
+                // the phone turns while the note and the dialog are up (the Activity is rebuilt)
+                instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)
+                val turnEnd = System.currentTimeMillis() + 20_000
+                while (!isLandscape()) {
+                    if (System.currentTimeMillis() > turnEnd) throw AssertionError("the phone did not turn to landscape")
+                    Thread.sleep(10)
+                }
+                assertTheNoteStaysClear("turned to landscape", statusBarEnd, landscapeOnly = true)
+            } finally {
+                compose.mainClock.autoAdvance = true
+            }
+        }
+    }
+
+    /** Narrow-360, finding G (see above): opened in landscape, the note is clear of the status bar from its first frame; the clock is driven by hand from before the launch. */
+    @Test fun withThreeButtonNavigationTheReadOnlyNoteIsClearOfTheStatusBarFromTheOpenInLandscape() {
+        setNav(Nav.THREE_BUTTON)
+        setLandscape(true)
+        val address = pendingSaveAddress()
+        val intent = Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_DEBUG_OPEN_URI, address)
+        compose.mainClock.autoAdvance = false
+        try {
+            ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+                try {
+                    env.awaitOrientation(scenario)
+                    assertTheNoteStaysClear("landscape, from the open", bars(scenario).top, landscapeOnly = true)
+                } finally {
+                    compose.mainClock.autoAdvance = true
+                }
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    private fun isLandscape(): Boolean {
+        val display = instrumentation.targetContext.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)
+        return display.rotation == android.view.Surface.ROTATION_90 || display.rotation == android.view.Surface.ROTATION_270
+    }
+
+    /**
+     * With the screen's clock driven by hand (the caller has set `autoAdvance = false`): reads the top of the read-only note on the screen, on the main thread, from the Activity's own Compose root (no
+     * call of the rule, which would move the clock), then advances one frame (and gives the engine 16 ms of real time), and again: from the note's first frame on for [NOTE_FRAMES] frames (3 s of the
+     * screen's clock). Until the note is first seen it is also read for 50 ms of real time between two frames, and no frame is advanced before the screen exists (a rebuilt Activity draws its
+     * first frame by itself). None of the note's tops may be above the
+     * status bar's end. A note never seen within 90 s of real time fails with what was on the screen; it does not hang. With [landscapeOnly]
+     * only an Activity in landscape counts (the portrait one being rebuilt after a turn is not this screen).
+     */
+    private fun assertTheNoteStaysClear(where: String, statusBarEnd: Int, landscapeOnly: Boolean) {
+        var lastLook = ""
+        var screenThere = false
+        fun noteTop(): Int? {
+            var top: Int? = null
+            instrumentation.runOnMainSync {
+                lastLook = runCatching {
+                    val all = androidx.test.runner.lifecycle.Stage.entries.associateWith { androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(it).map { a -> a.javaClass.simpleName } }.filterValues { it.isNotEmpty() }
+                    "activities $all"
+                }.getOrElse { "the look failed: $it" }
+                val stages = listOf(androidx.test.runner.lifecycle.Stage.RESUMED, androidx.test.runner.lifecycle.Stage.STARTED, androidx.test.runner.lifecycle.Stage.PAUSED, androidx.test.runner.lifecycle.Stage.CREATED)
+                val activities = stages.flatMap { androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(it) }.filterIsInstance<MainActivity>()
+                    .filter { !landscapeOnly || it.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE }
+                fun roots(v: android.view.View): List<androidx.compose.ui.platform.ViewRootForTest> =
+                    (if (v is androidx.compose.ui.platform.ViewRootForTest) listOf(v) else emptyList()) +
+                        (if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { roots(v.getChildAt(it)) } else emptyList())
+                for (activity in activities) for (root in roots(activity.window.decorView)) {
+                    screenThere = true
+                    val nodes = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
+                    lastLook += "; a root with ${nodes.size} nodes"
+                    val node = nodes.firstOrNull {
+                        it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag) == ViewerTags.READ_ONLY
+                    } ?: continue
+                    top = node.positionOnScreen.y.roundToInt()
+                }
+            }
+            return top
+        }
+        val tops = ArrayList<Int>()
+        var frames = 0
+        var firstAt = -1
+        val giveUp = System.currentTimeMillis() + 90_000
+        while (tops.size < NOTE_FRAMES) {
+            // until the note is first seen, it is read for 50 ms of real time between two frames, and no frame is advanced at all before the screen (a landscape MainActivity with its Compose root)
+            // exists: a rebuilt Activity draws its first frame on its own (the window's first pass, not the rule's clock), and that frame must be read before a frame of the clock replaces it
+            val readUntil = System.currentTimeMillis() + (if (tops.isEmpty()) 50 else 0)
+            do {
+                runCatching { noteTop() }.onFailure { lastLook += "; the read failed: $it" }.getOrNull()?.let { tops += it }
+                if (tops.isEmpty()) Thread.sleep(5)
+            } while (tops.isEmpty() && (System.currentTimeMillis() < readUntil || !screenThere) && System.currentTimeMillis() < giveUp)
+            if (tops.isNotEmpty() && firstAt < 0) firstAt = frames
+            if (tops.isEmpty() && System.currentTimeMillis() > giveUp) {
+                throw AssertionError("$where: the read-only note was not seen in 90 s ($frames frames of the screen's clock; the last look: $lastLook)")
+            }
+            runCatching { compose.mainClock.advanceTimeByFrame() }.onFailure { lastLook += "; a frame failed: $it" }
+            frames++
+            Thread.sleep(16) // real time for the engine (another process) and the window
+        }
+        android.util.Log.i("BARS", "G, $where: the note in ${tops.size} frames, first seen after $firstAt frames of the clock, tops ${tops.distinct()}; the status bar ends at $statusBarEnd")
+        assertTrue("$where: the read-only note starts at ${tops.min()}, under the status bar, which ends at $statusBarEnd (the tops in frame order: ${tops.distinct()}; its first frame ${tops.first()})", tops.min() >= statusBarEnd)
+    }
+
     @Test fun withThreeButtonNavigationInLandscapeResolveIsClearAndATouchReachesItsDialog() = resolveReachesItsDialog(Nav.THREE_BUTTON, landscape = true)
+
+    private companion object {
+        /** How many frames of the screen's clock the read-only note is read for, from its first one (3 s). */
+        const val NOTE_FRAMES = 180
+    }
 }

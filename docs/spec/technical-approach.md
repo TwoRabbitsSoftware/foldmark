@@ -23,6 +23,7 @@ folder `C:\Projects\pdfreader\orders\`, which is not part of the repository.
 |---|---|---|
 | Minimum Android | **API 29 (Android 10)**, DECIDED by the operator on 2026-11-12 (OD-06) | Reaches 96.6% of Android devices by Statcounter's measure (web traffic, phones and tablets) (Statcounter, October 2026 data, page updated 2026-11-03, read 2026-12-01 via apilevels.com; re-checked for M8, rq-b123a705d105). Low-latency ink needs API 29 [P §5.1][P §5.2]. B1 ran on `pdf-phone-api29` [SP Test 3] |
 | Target and compile SDK | **targetSdk 36**, **compileSdk 37**; target API 37 before August 2027 | Play requires target 36 now and 37 from August 2027 [P §5.3]. compileSdk 37 needs only the `android-37.0` platform in the team SDK [SP meaning] |
+| Native code of our own | One small library, `libfoldmark_purge.so` (`engine/mupdf/src/main/jni`): it asks the allocator to give freed memory back after MuPDF's store is emptied (tk-ae236818f2aa). Built with **ndk-build** and the **NDK 29.0.14206865** (pinned as `ndkVersion` in `engine/mupdf` and `app`), arm64-v8a and x86_64 only, 16 KB pages | A low-memory phone's allocator (jemalloc, the Galaxy A04) kept about 100 MB of freed memory while the engine was idle (tk-25b25158485c), and no Java API calls `mallopt`. Merged in main `49b54a2e` |
 | Toolchain that B1 actually built with | **Android Gradle Plugin 9.5.1**, Gradle 9.9.1 wrapper, JDK 21; **Compose BOM 2026.09.00**, `activity-compose` 1.13.0, **Material 3 adaptive 1.3.0**, **`androidx.window` 1.5.1**; **MuPDF `com.artifex.mupdf:fitz` 1.28.5** from Artifex's Maven repository | Built first time [SP meaning][SP app]. Pin these, with the AAR's SHA-256 (A1 checked it against the repository's `.sha256` [SE §2]). No alpha libraries in the product |
 | Shipped ABIs | **arm64-v8a and x86_64 only** (lead decision, 2026-11-12) | Their MuPDF libraries are 16 KB aligned; the 32-bit ones are not (CUT) [SE §7]. 16 KB support is needed from our first upload: required for new apps and updates that target API 35+ from 2025-11-01 ([Google's blog, 2025-05-08](https://android-developers.googleblog.com/2025/05/prepare-play-apps-for-devices-with-16kb-page-size.html)), and updates without it are blocked from 2027-02-01 [P §5.3]. **M1 KEPT** |
 | Size | MuPDF adds about **10.9 MB** per ABI to the installed app (arm64-v8a; x86_64 about 11.3 MB), about **5.5 MB compressed** for download. The lead accepts it [SE §7] | The native library cannot be shrunk by a release build [SE §7] |
@@ -214,7 +215,14 @@ folder `C:\Projects\pdfreader\orders\`, which is not part of the repository.
   after a swap replays only later entries and shows each edit once. **While the mark says "saved but not swapped"** (between Match and the swap,
   and for good after a failed swap), a reload still replays the entries onto the old base, so
   the saved edits stay visible, but **D-03 never offers them back as unsaved** and the change
-  count doesn't count them. The next successful swap marks them saved. If these drifted apart,
+  count doesn't count them. The next successful swap marks them saved. **Any open treats them so,
+  a fresh one too: D-03 holds and asks only the entries after the latest of the base mark, the saved
+  mark and the "saved but not swapped" mark** (the same set Discard drops, below). The entries
+  between the base mark and that mark are already in the user's file: the open adopts the confirmed
+  new version, as a restart does (`prepareOpen`), when its pending file is still there, its checksum
+  matches the mark's record and no save journal is left, and otherwise replays them
+  silently onto the old base. Either way they show at once, are not counted, and leave no
+  "Unsaved changes" mark on Home. If these drifted apart,
   a reload would add each highlight twice (the address moved, the journal not marked) or lose
   the saved edits (the journal marked, the swap failed). **The mark is kept by `core/session`'s
   edit journal, which WO-3 builds** (the record and the session call that writes it; WO-2's

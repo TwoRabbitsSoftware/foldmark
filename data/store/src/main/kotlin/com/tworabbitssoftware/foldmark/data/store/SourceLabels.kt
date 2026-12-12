@@ -9,6 +9,8 @@ import java.net.URI
  * "Opened from another app"). Android gives no folder path for most files (Q-05), so the provider is all there is.
  */
 object SourceLabels {
+    private const val MEDIA_AUTHORITY = "media"
+
     private val known = mapOf(
         "com.android.providers.downloads.documents" to "Downloads",
         "com.android.providers.media.documents" to "Media",
@@ -31,6 +33,8 @@ object SourceLabels {
     fun of(address: String, arrival: Boolean, providerName: (String) -> String? = { null }): String? {
         if (arrival) return null
         val authority = authorityOf(address) ?: return null
+        // a file Foldmark itself saved to Downloads (F-71, cycle keep-a-copy): the media store's address of a file in Downloads
+        if (authority == MEDIA_AUTHORITY && address.contains("/downloads/")) return "Downloads"
         return known[authority] ?: providerName(authority)?.takeIf { it.isNotBlank() }
     }
 }

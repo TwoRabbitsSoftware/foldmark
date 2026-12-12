@@ -41,12 +41,12 @@ enum class AnnotateNotice {
 }
 
 /**
- * What S-02's "Annotate" button is (04 S-03 "States", cycle 64): [Available] (also for a file that is read-only: the tools work, Save becomes Save a copy); [HeldBack] (earlier unsaved changes are held back: unavailable, with its reason);
+ * What S-02's "Annotate" row is (04 S-03 "States", cycle 64): [Available] (also for a file that is read-only: the tools work, Save becomes Save a copy); [HeldBack] (earlier unsaved changes are held back: unavailable, with its reason);
  * [Restricted] (the author does not allow annotating, F-04: unavailable, with the author's restriction as the reason); [Hidden] (another file type, F-98: not shown); **[Checking]**: the engine has not yet said what\n * the author allows, so the button is unavailable **with no reason** (it fails closed; the reason appears only once the engine has said no, cycle 64 round 2, the lead's decision).
  */
 enum class AnnotateAvailability { Available, HeldBack, Restricted, Hidden, Checking }
 
-/** The state of the Annotate button for a document: the order is the file's type first, then the held-back changes, then the author's restriction. */
+/** The state of S-02's Annotate (a row of the Document menu) for a document: the order is the file's type first, then the held-back changes, then the author's restriction. */
 fun annotateAvailability(readOnlyReason: ReadOnlyReason, annotateAllowed: Boolean?): AnnotateAvailability = when {
     readOnlyReason == ReadOnlyReason.Format -> AnnotateAvailability.Hidden
     readOnlyReason == ReadOnlyReason.HeldBack -> AnnotateAvailability.HeldBack
@@ -106,7 +106,7 @@ class AnnotateController(
         }
     }
 
-    /** What S-02's Annotate button is for this document now ([annotateAvailability]). */
+    /** What S-02's Annotate row is for this document now ([annotateAvailability]). */
     fun availability(): AnnotateAvailability = annotateAvailability(session.readOnlyReason.value, _annotateAllowed.value)
 
     /** Annotate mode is entered from S-02's "Annotate": the page and the zoom stay; the tool is Select until another is chosen. **Not when the button is unavailable or hidden** ([availability]). */
@@ -218,6 +218,73 @@ class AnnotateController(
         return next
     }
 
+    /**
+     * **A tap in reading mode (S-02) that no control, overlay or link took** (F-43, cycle marks-in-reading, rules 7 and 8): it selects the mark under it (a second tap on the same spot the next one
+     * underneath, as in S-03), or lets go of a selected mark. It is the viewer's own tap chain that asks, once the double-tap time has passed, so a double-tap on a mark still zooms.
+     *
+     * @return true when the tap was the marks' (one selected, or one let go): the bars then stay as they are. False in annotate mode (its overlay decides there), for a file type with no marks (F-98),
+     * and when there is no mark under the finger and none was selected: the tap then shows or hides the bars.
+     */
+    suspend fun readingTap(page: Int, x: Float, y: Float): Boolean {
+        if (_active.value || availability() == AnnotateAvailability.Hidden) return false
+        val had = _selected.value != null
+        return tapAt(page, x, y) != null || had
+    }
+
+    /**
+     * Selects [info] (F-43): a mark chosen from "Marks on this page", or SH-07's "Change mark". It is read again first, so its colour and place are the document's now; one that is gone selects nothing.
+     * **In annotate mode with a drawing tool chosen the tool becomes Select**, so the mark's handles can be used.
+     *
+     * @return the mark now selected, or null.
+     */
+    suspend fun select(info: AnnotationInfo): AnnotationInfo? {
+        val now = readAgain(info.id)
+        if (now != null && _active.value && tools.tool != ToolKind.Select) tools.tool = ToolKind.Select
+        _selected.value = now
+        return now
+    }
+
+    /**
+     * SH-06's **"Edit in annotate mode"** in reading mode (F-43, cycle marks-in-reading): S-03 opens with the selected mark selected and its handles shown, the tool Select. The mark is read again: one that is
+     * gone by then (undone, or deleted elsewhere) opens S-03 with nothing selected. **Only when annotate mode is available** ([availability]); otherwise nothing happens.
+     */
+    suspend fun editInAnnotateMode() {
+        if (availability() != AnnotateAvailability.Available) return
+        val now = _selected.value?.let { readAgain(it.id) }
+        _selected.value = now
+        enter()
+    }
+
+    /**
+     * **The marks of [page] for "Marks on this page"** (F-43): every mark a tap could select, **in reading order**: by the mark's top, then its left; marks with the same top and left in the engine's order.
+     * Empty when there is none, and when the engine cannot say (the list then says "No marks on this page").
+     */
+    suspend fun marksOn(page: Int): List<AnnotationInfo> = try {
+        readingOrder(session.annotationsOn(page).filter { it.kind != AnnotationKind.Other || isSelectable(it) })
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    /** The text a text markup [info] covers (its first words name it in the list, and SH-06's Copy copies it), or null for any other mark or when it cannot be read. */
+    suspend fun textOf(info: AnnotationInfo): String? {
+        if (info.kind.markup == null || info.quads.isEmpty()) return null
+        val first = info.quads.first()
+        val last = info.quads.last()
+        return try {
+            val text = session.textBetween(
+                TextPoint(info.page, first.ulX + 0.5f, (first.ulY + first.llY) / 2f),
+                TextPoint(info.page, last.lrX - 0.5f, (last.urY + last.lrY) / 2f),
+            ).text
+            text.ifBlank { null }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     /** Whether a tap may select [info]: every annotation the engine reports is selectable (links, pop-ups and widgets are not reported). Kept as one place to change. */
     private fun isSelectable(info: AnnotationInfo): Boolean = info.bounds.width > 0f && info.bounds.height > 0f
 
@@ -286,23 +353,7 @@ class AnnotateController(
      * SH-06 Copy: the text a selected **text markup** covers, read between the first and the last of its shapes, or null for any other annotation (ink and other apps' marks cover no text we know) or when
      * the text cannot be read. The caller puts it on the clipboard.
      */
-    suspend fun textOfSelected(): String? {
-        val info = _selected.value ?: return null
-        if (info.kind.markup == null || info.quads.isEmpty()) return null
-        val first = info.quads.first()
-        val last = info.quads.last()
-        return try {
-            val text = session.textBetween(
-                TextPoint(info.page, first.ulX + 0.5f, (first.ulY + first.llY) / 2f),
-                TextPoint(info.page, last.lrX - 0.5f, (last.urY + last.lrY) / 2f),
-            ).text
-            text.ifBlank { null }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-    }
+    suspend fun textOfSelected(): String? = _selected.value?.let { textOf(it) }
 
     /** Undo (F-45) and redo: the session does them (the opposite operation, journaled). The selected annotation is read again (it may be gone or changed). */
     suspend fun undo(): Boolean = history { session.undo() != null }
@@ -355,6 +406,9 @@ class AnnotateController(
     companion object {
         /** The smallest an annotation can be resized to, in points, so a handle dragged across the other side cannot flip it or make it vanish. */
         const val MIN_SIZE_PT = 8f
+
+        /** [marks] in reading order (F-43, "Marks on this page"): by the top, then the left; the same top and left keep the engine's order (the sort is stable). */
+        fun readingOrder(marks: List<AnnotationInfo>): List<AnnotationInfo> = marks.sortedWith(compareBy<AnnotationInfo>({ it.bounds.top }, { it.bounds.left }))
 
         /** The rectangle the finger drew from [from] to [to] on one page, as a quad, or null when it has no area. */
         fun rectangleOf(from: TextPoint, to: TextPoint): Quad? {

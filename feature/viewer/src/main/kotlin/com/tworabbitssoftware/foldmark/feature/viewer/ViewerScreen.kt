@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -85,7 +86,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -110,9 +115,11 @@ import com.tworabbitssoftware.foldmark.engine.api.TileRequest
 import com.tworabbitssoftware.foldmark.engine.api.LinkTarget
 import com.tworabbitssoftware.foldmark.feature.annotate.AnnotateController
 import com.tworabbitssoftware.foldmark.feature.annotate.HighlightTool
+import com.tworabbitssoftware.foldmark.ui.design.LocalRefreshInput
 import com.tworabbitssoftware.foldmark.ui.design.FoldmarkTheme
 import com.tworabbitssoftware.foldmark.ui.design.clearOfSystemBars
 import com.tworabbitssoftware.foldmark.ui.design.pageAreaInsets
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.layout.size
@@ -126,6 +133,7 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.IOException
 import androidx.compose.foundation.gestures.scrollBy
@@ -236,17 +244,25 @@ fun ViewerScreen(
     annotate: AnnotateController? = null,
     /** The text size of a flowing file (F-98): the Text size row of the Document menu, and the `em` the document is laid out at. Null: the default size and no row. */
     textSize: TextSizeSetting? = null,
+    /** "Page colours" (F-20): the Document menu's row. Null: no row (the pages are drawn in [ViewerState.pageColors] either way). */
+    pageColors: PageColorsSetting? = null,
     /** Which Office files showed their notice already (F-98); null: no notice. */
     officeNotices: OfficeNoticeMemory? = null,
+    /** The keep line (F-71, cycle keep-a-copy): for a file without lasting access, "From *source* · Save a copy" under the top bar while the bars show. Null: none. */
+    keepLine: KeepLine? = null,
 ) {
     val navigator = state.navigator
-    val place by session.place.collectAsStateWithLifecycle()
+    state.recompositions.hit("ViewerScreen")
+    val placeState = session.place.collectAsStateWithLifecycle()
+    val contentsPage by remember(placeState, state) { androidx.compose.runtime.derivedStateOf { state.placeShown(placeState.value).page } }
     // SH-01 Contents: a side panel beside the page on a Medium or Expanded window that is also tall enough, a sheet over the page otherwise (06, the compact-height
     // rule). The panel narrows the page area, so the reading-place rules keep the reader where they were; a jump from the panel leaves it open.
     val sidePanel = rememberSidePanel()
     // **A jump made while a re-layout runs waits for it** (F-98, cycle 65): it is then made in the new layout, and its jump-back step is the new layout's place
     val jumpScope = rememberCoroutineScope()
+    val refreshInput = LocalRefreshInput.current
     val jump: (JumpTarget) -> Unit = { target ->
+        refreshInput() // a jump asked in a window of its own (the Go to page or Contents sheet, the keyboard) is an input the app's window never sees (NFR-14)
         state.relayout.whenLaidOut(
             jumpScope, target, pagesNow = { session.pageCountNow() },
             exactPage = { t ->
@@ -281,11 +297,11 @@ fun ViewerScreen(
         if (split == null) {
             Row(Modifier.fillMaxSize()) {
                 if (state.contentsOpen && sidePanel) {
-                    ContentsSidePanel(session, state, place.page, onJump = jump, onClose = { state.contentsOpen = false })
+                    ContentsSidePanel(session, state, contentsPage, onJump = jump, onClose = { state.contentsOpen = false })
                 }
                 ViewerBody(
                     session, state, Modifier.weight(1f).fillMaxHeight(), highlightTool, menuRows, onCancelLoading, aboveSettled, zoom, showMenuButton,
-                    navigator = navigator, contentsAsSheet = !sidePanel, onJump = jump, onScrub = scrub, overlays = overlays, annotate = annotate, textSize = textSize, officeNotices = officeNotices,
+                    navigator = navigator, contentsAsSheet = !sidePanel, onJump = jump, onScrub = scrub, overlays = overlays, annotate = annotate, textSize = textSize, pageColors = pageColors, officeNotices = officeNotices, keepLine = keepLine,
                 )
             }
         } else {
@@ -294,13 +310,13 @@ fun ViewerScreen(
                 page = {
                     ViewerBody(
                         session, state, Modifier.fillMaxSize(), highlightTool, menuRows, onCancelLoading, aboveSettled, zoom, showMenuButton,
-                        navigator = navigator, contentsAsSheet = false, onJump = jump, onScrub = scrub, overlays = overlays, annotate = annotate, textSize = textSize, officeNotices = officeNotices,
+                        navigator = navigator, contentsAsSheet = false, onJump = jump, onScrub = scrub, overlays = overlays, annotate = annotate, textSize = textSize, pageColors = pageColors, officeNotices = officeNotices, keepLine = keepLine,
                     )
                 },
                 other = {
                     if (state.contentsOpen) {
                         ContentsSidePanel(
-                            session, state, place.page, onJump = jump, onClose = { state.contentsOpen = false },
+                            session, state, contentsPage, onJump = jump, onClose = { state.contentsOpen = false },
                             modifier = if (split.vertical) Modifier.width(with(LocalDensity.current) { split.otherLength.toDp() }) else Modifier,
                         )
                     }
@@ -345,7 +361,9 @@ private fun ViewerBody(
     overlays: List<PageOverlay>,
     annotate: AnnotateController?,
     textSize: TextSizeSetting?,
+    pageColors: PageColorsSetting?,
     officeNotices: OfficeNoticeMemory?,
+    keepLine: KeepLine?,
 ) {
     val sessionState by session.state.collectAsStateWithLifecycle()
     val wasRepaired by session.wasRepaired.collectAsStateWithLifecycle()
@@ -356,8 +374,14 @@ private fun ViewerBody(
     // The selected word and the open Document menu are the window's (kept through a fold or a rotation, 06), not this composition's
     var selection by state::selection
     var highlightFailed by remember(session) { mutableStateOf(false) }
-    var goToOpen by remember(session) { mutableStateOf(false) }
-    val place by session.place.collectAsStateWithLifecycle()
+    var goToOpen by rememberSaveable(session) { mutableStateOf(false) } // SH-09 stays open through a turn or a fold (06)
+    state.recompositions.hit("ViewerBody")
+    val refreshInput = LocalRefreshInput.current
+    val placeState = session.place.collectAsStateWithLifecycle()
+    // the place changes at every scroll frame (the point on the page): only its page number may be read while composing
+    val currentPage by remember(placeState, state) { androidx.compose.runtime.derivedStateOf { state.placeShown(placeState.value).page } }
+    // The jump-back control asks the stored place whether the reader has scrolled on: what the screen shows while its shape is changing must not throw the step away
+    val storedPage by remember(placeState) { androidx.compose.runtime.derivedStateOf { placeState.value.page } }
     var menuOpen by state::menuOpen
     val windowClass = rememberWindowClass()
     val barsVisible = state.barsVisible(windowClass)
@@ -392,7 +416,14 @@ private fun ViewerBody(
         if (!opened) state.linkNotice = LinkNotice.NoApp
     }
     val viewerDescription = stringResource(R.string.viewer_root_description)
-    val barsBottom = if (titleBarBottomPx > 0) titleBarBottomPx else WindowInsets.statusBars.getTop(density)
+    // The status bar's height as the window itself reports it, read here and at every layout (narrow-360, finding G): Compose's own insets reach a window that is new (a file opened, a turn of the phone)
+    // only after its first frame, and say 0 until then, so that first frame drew the notices under the status bar, their words across the clock (a test that holds the screen's clock kept that frame on the
+    // screen, which is how it was seen). The window's own insets are there from the first frame: they count while Compose's say 0, read fresh each time (round 2, NIT-1: a remembered value would keep a
+    // notice one bar too low once the status bar went). [windowStatusBarTop] is set at every layout only so that a change of it composes this again.
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    var windowStatusBarTop by remember { mutableIntStateOf(0) }
+    val statusBarTop = WindowInsets.statusBars.getTop(density).takeIf { it > 0 } ?: windowStatusBarTop.let { _ -> statusBarTopOf(hostView) } // the state is read for the recomposition, the value fresh
+    val barsBottom = if (titleBarBottomPx > 0) titleBarBottomPx else statusBarTop
     val barsPadPx = max(0, barsBottom - rootTopOnScreen)
     val barsPadDp = with(density) { barsPadPx.toDp() }
     // A notice never covers page text (spec 04, "Notices"): while one shows, the pages start below it, and every notice can be closed. One notice at a time,
@@ -438,9 +469,10 @@ private fun ViewerBody(
     Box(
         modifier
             .fillMaxSize()
-            .background(colors.bg)
+            .background(state.pageColors.surround ?: colors.bg) // F-20: dark around the pages in Dim and Night
             .onGloballyPositioned {
                 measureBars()
+                windowStatusBarTop = statusBarTopOf(hostView)
                 rootTopOnScreen = it.positionOnScreen().y.roundToInt()
                 state.overlayTouch.rootOrigin = it.positionInRoot()
             }
@@ -495,6 +527,9 @@ private fun ViewerBody(
                     }
                 },
                 // a tap on a page clears a selection; with none, it turns the bars off and on (the page pill stays either way)
+                markTap = annotate?.let { controller -> { page, x, y -> controller.readingTap(page, x, y) } },
+                letGoOfMark = annotate?.let { controller -> { if (!controller.active.value) controller.deselect() } },
+                onMarksAction = annotate?.takeIf { it.availability() != com.tworabbitssoftware.foldmark.feature.annotate.AnnotateAvailability.Hidden }?.let { { page -> state.marksListPage = page } },
                 onPageTap = {
                     if (selection != null) {
                         highlightFailed = false
@@ -504,6 +539,9 @@ private fun ViewerBody(
                     }
                 },
             )
+            // F-43: "Marks on this page", opened by a page's accessibility action or by Menu / Shift+F10
+            val marksPage = state.marksListPage
+            if (annotate != null && marksPage != null) MarksOnPageDialog(annotate, marksPage, onDismiss = { state.marksListPage = null })
             if (showMenuButton) {
                 DocumentMenuButton(
                     expanded = menuOpen,
@@ -511,6 +549,7 @@ private fun ViewerBody(
                     rows = menuRows,
                     zoom = zoom,
                     textSize = textSize.takeIf { kind == DocumentKind.Flowing },
+                    pageColors = pageColors,
                     // a side bar in landscape or a cutout must not cover it: the end side is kept clear
                     modifier = Modifier.align(Alignment.TopEnd).clearOfSystemBars(WindowInsetsSides.Horizontal).padding(top = topPadDp + 4.dp, end = 8.dp),
                 )
@@ -521,6 +560,11 @@ private fun ViewerBody(
             if (showReadOnlyNote) ReadOnlyNote(onOk = { state.readOnlyNoteClosed = true })
             if (showRepairedNotice) RepairedNotice(onOk = { state.repairedNoticeClosed = true })
             if (showOfficeNotice) OfficeNotice(onOk = { state.officeNoticeClosed = true })
+            // the keep line (F-71): one of the notices, below the others; it shows and hides with the bars (06's compact-height rule), and can be closed for this document
+            // in annotate mode the top bar shows except under 480 dp tall (06 rule 6: there is no top bar there, so no line)
+            val annotating by (annotate?.active ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsStateWithLifecycle()
+            val topBarShown = if (annotating) !windowClass.compactHeight else barsVisible
+            if (keepLine != null && !state.keepLineClosed && topBarShown) KeepLineBar(keepLine, onClose = { state.keepLineClosed = true })
         }
         Box(Modifier.fillMaxSize().padding(top = topPadDp)) {
             when (sessionState) {
@@ -534,8 +578,10 @@ private fun ViewerBody(
         // A large file: its card shows until the first picture is drawn (the pages that are ready can be read meanwhile). The engine gives no percent.
         // It goes away once, when the first picture is drawn (or the first page failed), and stays away: a cache that is dropped later brings no card back.
         val openPages = (sessionState as? SessionState.Open)?.pageCount ?: 0
-        val tilesDrawn = state.cache.let { it.version; it.tileCount }
-        LaunchedEffect(tilesDrawn) { if (tilesDrawn > 0) state.firstPictureDone = true }
+        LaunchedEffect(state) {
+            androidx.compose.runtime.snapshotFlow { state.cache.let { it.version; it.tileCount } }.first { it > 0 }
+            state.firstPictureDone = true
+        }
         if (openPages >= LARGE_FILE_PAGES && !state.firstPictureDone) {
             LoadingCard(
                 title = stringResource(R.string.large_title, java.text.NumberFormat.getIntegerInstance().format(openPages)), progress = null, detail = stringResource(R.string.large_detail), percentLabel = null, progressName = stringResource(R.string.loading_bar_name),
@@ -547,24 +593,34 @@ private fun ViewerBody(
         if (pages > 0) {
             val loadingCardUp = openPages >= LARGE_FILE_PAGES && !state.firstPictureDone
             // in a window of compact height the scrubber is one of the bars: off while reading, back with the bars (06); the page pill stays either way
-            if (pages > 1 && (!windowClass.compactHeight || barsVisible)) {
+            if (pages > 1 && (!windowClass.compactHeight || barsVisible) && !state.underSearchPanel) {
+                DisposableEffect(state) { onDispose { state.scrubberColumnPx = 0 } }
                 Scrubber(
-                    page = place.page.coerceIn(0, pages - 1), pageCount = pages,
-                    progress = ScrubberMath.progress(place.page, place.centerY, pages),
+                    page = currentPage.coerceIn(0, pages - 1), pageCount = pages,
+                    progress = {
+                        val at = state.placeShown(placeState.value) // K17: where the pages are, also just after the page area changed height
+                        ScrubberMath.progress(at.page, at.centerY, pages)
+                    },
                     onScrub = onScrub,
                     // the track starts below the Document menu button when the viewer draws it (with the bars hidden), so the two never lie on each other
                     modifier = Modifier.align(Alignment.TopEnd).clearOfSystemBars(WindowInsetsSides.Horizontal)
-                        .padding(top = topPadDp + (if (showMenuButton) 56.dp else 0.dp), bottom = 120.dp),
+                        .padding(top = topPadDp + (if (showMenuButton) 56.dp else 0.dp), bottom = 120.dp)
+                        .onSizeChanged { state.scrubberColumnPx = it.width },
                 )
             }
-            if (selection == null && !loadingCardUp && !state.formsEditing) {
+            if (selection == null && !loadingCardUp && !state.formsEditing && !state.underSearchPanel) {
                 // what stands above this stack is told its height ([ViewerState.bottomStackPx]), and 0 when it goes
                 DisposableEffect(state) { onDispose { state.bottomStackPx = 0 } }
                 // the form bar (F-50) is at the bottom too: the stack stands above its top edge, 8 dp clear of it (the stack's own place is read before the shift, so there is no loop)
                 var stackBottomPx by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-                val stackLiftPx = with(density) { (stackBottomPx - state.bottomBarTopPx + 8.dp.toPx()).coerceAtLeast(0f).roundToInt() }
+                // S-04's bottom bar is at the bottom too, over the pill's place: then there is no pill, and the chip or a notice stands 8 dp above that bar (the chip lay on its top edge)
+                val underResultsBar = state.resultsBarTopPx != Float.POSITIVE_INFINITY
+                val stackLiftPx = with(density) {
+                    val over = if (underResultsBar) stackBottomPx - state.resultsBarTopPx - (PAGE_PILL_BOTTOM_MARGIN - 8.dp).toPx() else stackBottomPx - state.bottomBarTopPx + 8.dp.toPx()
+                    over.coerceAtLeast(0f).roundToInt()
+                }
                 // with the chip or the link notice on the screen the stack stands above what has the bottom centre (annotate mode's card): a touch target half under it is not one
-                val stackAboveTheCard = if ((state.jumps.visible && state.jumps.top != null) || state.linkNotice != null) with(density) { state.bottomReservePx.toDp() } else 0.dp
+                val stackAboveTheCard = if ((state.jumps.visible && state.jumps.top != null) || state.linkNotice != null || state.savedMessage != null) with(density) { state.bottomReservePx.toDp() } else 0.dp
                 // at the bottom centre; in a window of compact height, at the bottom end as the design has it (S-02 compact height, bars hidden)
                 Column(
                     Modifier.align(if (windowClass.compactHeight) Alignment.BottomEnd else Alignment.BottomCenter).onSizeChanged { state.bottomStackPx = it.height }.clearOfSystemBars()
@@ -575,6 +631,7 @@ private fun ViewerBody(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     state.linkNotice?.let { notice -> LinkNoticeBar(notice, onGone = { state.linkNotice = null }) }
+                    state.savedMessage?.let { text -> SavedCopyMessage(text, onGone = { state.savedMessage = null }) }
                     val back = state.jumps.top
                     if (state.jumps.visible && back != null) {
                         JumpBackChip(
@@ -583,7 +640,7 @@ private fun ViewerBody(
                             onDismiss = { state.jumps.clear() },
                         )
                     }
-                    PagePill(page = place.page.coerceIn(0, pages - 1) + 1, pageCount = pages, onClick = { goToOpen = true })
+                    if (!underResultsBar) PagePill(page = currentPage.coerceIn(0, pages - 1) + 1, pageCount = pages, onClick = { goToOpen = true })
                 }
             }
             state.pendingLink?.let { link ->
@@ -597,12 +654,12 @@ private fun ViewerBody(
                 )
             }
             if (state.contentsOpen && contentsAsSheet) {
-                ContentsSheet(session, state, place.page, onJump = onJump, onDismiss = { state.contentsOpen = false })
+                ContentsSheet(session, state, currentPage, onJump = onJump, onDismiss = { state.contentsOpen = false })
             }
-            if (goToOpen) {
+            if (goToOpen && pages > 0) {
                 val jump = onJump
                 GoToPageSheet(
-                    currentPage = place.page.coerceIn(0, pages - 1),
+                    currentPage = currentPage.coerceIn(0, pages - 1),
                     pageCount = pages,
                     backPage = state.jumps.top?.page,
                     onGo = {
@@ -618,6 +675,7 @@ private fun ViewerBody(
                         goToOpen = false
                     },
                     onBack = {
+                        refreshInput() // as in jump(): a step back is not a jump, so it says so here
                         state.jumpBack.step(scope, requireVisible = false) { navigator.toPlace(it) }
                         goToOpen = false
                     },
@@ -625,7 +683,7 @@ private fun ViewerBody(
                 )
             }
             // the reader has scrolled on: far from the target of the jump, the control goes away
-            LaunchedEffect(place.page) { state.jumps.scrolledTo(place.page) }
+            LaunchedEffect(storedPage) { state.jumps.scrolledTo(storedPage) }
         }
         val chosen = selection
         if (chosen != null && highlightTool != null && !readOnly) {
@@ -656,6 +714,13 @@ private fun ViewerBody(
             }
         }
     }
+}
+
+/** The status bar's height as the window reports it, 0 before the window has insets (narrow-360, finding G). */
+@Suppress("DEPRECATION") // before Android 11 a window has only its system window insets; their top is the status bar
+private fun statusBarTopOf(view: android.view.View): Int {
+    val insets = view.rootWindowInsets ?: return 0
+    return if (android.os.Build.VERSION.SDK_INT >= 30) insets.getInsets(android.view.WindowInsets.Type.statusBars()).top else insets.systemWindowInsetTop
 }
 
 /**
@@ -749,6 +814,12 @@ private fun PageList(
     compactHeight: Boolean,
     onLink: (LinkTarget) -> Unit,
     onPageTap: () -> Unit,
+    /** F-43 (cycle marks-in-reading): a tap that no link took, offered to the marks before the bars; true when it was theirs ([AnnotateController.readingTap]). Null: no marks (no annotate mode). */
+    markTap: (suspend (Int, Float, Float) -> Boolean)? = null,
+    /** F-43: each page's "Marks on this page" action; null for a file with no marks. */
+    onMarksAction: ((Int) -> Unit)? = null,
+    /** F-43: lets go of a mark selected in reading mode (a link's tap does it before the link is followed). */
+    letGoOfMark: (() -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     // The page area ends inside the bars: a side bar (3-button navigation in landscape) or a cutout cuts the sides off, so a page at "Fit width" is as wide
@@ -756,7 +827,9 @@ private fun PageList(
     // bottom is a key of the restore below, so it is known before a place is put back (a restore with a padding that settled later would be off by it).
     val areaInsets = pageAreaInsets
     val bottomPadPx = areaInsets.getBottom(density)
+    state.recompositions.hit("PageList")
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(areaInsets.only(WindowInsetsSides.Horizontal))) {
+        state.recompositions.hit("PageListContent")
         val widthPx = with(density) { maxWidth.roundToPx() }
         val heightPx = with(density) { maxHeight.roundToPx() }
         SideEffect { state.cache.setBudget(PictureCache.budgetBytes(widthPx, heightPx)) }
@@ -794,7 +867,16 @@ private fun PageList(
                 } catch (_: IllegalStateException) {
                     null
                 }
-                if (hit != null) onLink(hit.target) else onPageTap()
+                // F-43 (cycle marks-in-reading): a link first, then a mark (it is selected, or a selected one is let go: the bars stay), else the bars. This tap comes after the double-tap time has passed, so a
+                // double-tap on a mark still zooms; text selected, a search hit, a form field and the controls over the page took their touches before this (the overlays, the root).
+                when {
+                    hit != null -> {
+                        letGoOfMark?.invoke() // marks-in-reading round 2, NIT-3: a link tap lets go of a selected mark first
+                        onLink(hit.target)
+                    }
+                    selection == null && markTap != null && markTap(page, px, py) -> Unit
+                    else -> onPageTap()
+                }
             }
         }
         val onTapAt: (Int, Offset) -> Unit = { page, offset ->
@@ -976,6 +1058,10 @@ private fun PageList(
                     // called during measure layout", found by the fold test). Waiting for the next frame puts the scroll after the layout pass.
                     withFrameNanos { }
                     listState.scrollToItem(place.page, PageMath.scrollOffsetPx(place, pagePx, heightNow, topPadPx))
+                } catch (e: CancellationException) {
+                    // first, because it is an IllegalStateException too: a restore that is cut off (the window changed again) must not go on to say the place is back, while the restore that took its place
+                    // is still at work (a waiting jump would run and be scrolled away)
+                    throw e
                 } catch (_: IllegalArgumentException) {
                     // still inside a layout pass: the place is kept and is tried again when the window changes
                 } catch (_: IOException) {
@@ -1007,32 +1093,45 @@ private fun PageList(
             state.note { "scrollBy ${asked.px.toInt()} (id ${asked.id}): the list consumed ${consumed.toInt()}" }
         }
         val navRequest = navigator.request
+        val widthNow by rememberUpdatedState(widthPx)
+        val topPadNow by rememberUpdatedState(topPadPx)
+        val countNow by rememberUpdatedState(pageCount)
+        // **A move that is asked while the place is being put back waits for it, then runs** (tk-700f94efd195): on a wide window the list of results comes beside the page at the moment of the first match, the page
+        // area changes width, and the jump was thrown away. A newer request takes the waiting one's place (this effect starts again), and a request is handled only once the list has moved. The new place is noted at
+        // once: a restore that comes next (the window changes right after the move) puts the reader there, not where they were before.
         LaunchedEffect(navRequest) {
             val asked = navRequest ?: return@LaunchedEffect
             // (the request is not cleared here: that would change this effect's key and cancel it half-way)
             if (asked.id <= navigator.handled) return@LaunchedEffect
-            navigator.handled = asked.id
-            if (!restored) return@LaunchedEffect
             try {
-                withFrameNanos { }
                 val target = asked.place
-                if (target == null) {
-                    listState.scrollToItem(asked.page.coerceIn(0, pageCount - 1), 0)
+                // asked of the engine before the waiting: nothing may come between "the place is back" and the move
+                val size = target?.let { sizes[it.page] ?: session.pageSize(it.page).also { size -> sizes[it.page] = size } }
+                do {
+                    snapshotFlow { restored }.first { it }
+                    withFrameNanos { }
+                } while (!restored) // the window changed again while this waited for the frame
+                if (target == null || size == null) {
+                    listState.scrollToItem(asked.page.coerceIn(0, countNow - 1), 0)
                 } else {
-                    val size = sizes[target.page] ?: session.pageSize(target.page).also { sizes[target.page] = it }
-                    val pagePx = PageMath.heightPx(pageWidthPx(widthPx, zoom.zoom), size)
-                    if (asked.pan) {
-                        val w = pageWidthPx(widthPx, zoom.zoom)
-                        zoom.panX = ZoomMath.panThatKeeps(widthPx / 2f, target.centerX, w.toFloat(), widthPx.toFloat())
-                    }
-                    listState.scrollToItem(target.page, PageMath.scrollOffsetPx(target, pagePx, heightNow, topPadPx))
+                    val w = pageWidthPx(widthNow, zoom.zoom)
+                    if (asked.pan) zoom.panX = ZoomMath.panThatKeeps(widthNow / 2f, target.centerX, w.toFloat(), widthNow.toFloat())
+                    listState.scrollToItem(target.page, PageMath.scrollOffsetPx(target, PageMath.heightPx(w, size), heightNow, topPadNow))
                 }
+                navigator.handled = asked.id
+                currentPlace(listState, sizes, widthNow, estimateNow, zoom)?.let(session::updatePlace)
                 withFrameNanos { }
                 state.jumps.landed()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // first, because it is an IllegalStateException too: a move cut off while it waits (the page list leaves) is not done with and runs when the list is back
+                throw e
             } catch (_: IllegalArgumentException) {
-                // still inside a layout pass: the request is dropped, the reader is where they were
+                // still inside a layout pass. A move that failed is done with, the reader is where they were: kept, it would run at the next entry of the page list, long after it was asked (tk-f740e152811b)
+                navigator.handled = asked.id
             } catch (_: IOException) {
+                navigator.handled = asked.id // the engine could not say how big the page is
             } catch (_: IllegalStateException) {
+                navigator.handled = asked.id // the document closed
             }
         }
 
@@ -1150,12 +1249,19 @@ private fun PageList(
         // changes width (the rail of annotate mode comes and goes, a side panel opens, the window is resized or folded) made every tap that the root did not claim land at the wrong point of the page (on the open fold, after Done, a tap aimed at
         // y = 33 pt was read as 37 pt, and 12% of the way across; found by the reading-mode tap test, tk-436aa8663cef). The handler asks the latest one.
         val pageUnderNow by rememberUpdatedState(pageUnder)
+        val placeOnScreen = { if (restored) currentPlace(listState, sizes, widthPx, estimateNow, zoom) else null }
         SideEffect {
+            state.placeOnScreen = placeOnScreen
             state.pointInViewer = pointInViewer
             state.overlayTouch.pageUnder = pageUnder
             state.overlayTouch.overlays = overlays
         }
-        DisposableEffect(state) { onDispose { state.pointInViewer = null } }
+        DisposableEffect(state) {
+            onDispose {
+                state.pointInViewer = null
+                state.placeOnScreen = null
+            }
+        }
         // A raw `Modifier.scrollable` (no reverseDirection) hands over the finger's own movement: a drag to the right is a positive delta. The page is held by its left edge [ZoomState.panX]
         // (the pages are placed at panX), so it moves by +delta: it follows the finger, like paper under it (the operator's report, 2026-11-20; the old `before - delta` moved it against the finger).
         // The two-finger path (pinchEnd) already adds its movement. A fling feeds the same state and goes on the same way.
@@ -1165,6 +1271,9 @@ private fun PageList(
             // the part of the movement that was used
             zoom.panX - before
         }
+        // Free panning (F-11): while the page is wider than the window one finger moves it in both directions at once (FreePan.kt); every flinging stops at its own end.
+        val zoomedNow by rememberUpdatedState(pageW > widthPx)
+        val panFling = androidx.compose.foundation.gestures.ScrollableDefaults.flingBehavior()
 
         Box(
             Modifier
@@ -1220,7 +1329,18 @@ private fun PageList(
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             // only pointers of the kind that touched first make a pinch: a finger or a palm resting on the screen while the stylus draws is not a second finger of a pinch (WO-20, F-84)
                             val down = event.changes.count { it.pressed && it.type == first.type }
-                            if (down >= 2) {
+                            // An event in which a finger lands or lifts is not part of the pinch: its centroid (and its zoom) count only the fingers that were down before it (at the first landing, the first finger alone), so
+                            // taking a step from it would jump by about half the distance between the fingers (a two-finger pan of a zoomed page lost that much of its sideways movement: 145 of 280 px on the phone, 20 of 280 on
+                            // the fold; and a pinch did not keep the content under the fingers' centre; tk-f6af30b3d5cc). The pinch begins at the next event, when every finger was down before it; and a finger that lands or lifts
+                            // DURING a pinch (a third finger, a finger put back) only takes a new baseline: where the fingers stand now, without moving the pinch (tk-71d8745234d0).
+                            val changed = event.changes.any { it.type == first.type && it.pressed != it.previousPressed }
+                            if (down >= 2 && changed) {
+                                if (pinching) {
+                                    val now = event.changes.filter { it.pressed && it.type == first.type }
+                                    last = Offset(now.map { it.position.x }.average().toFloat(), now.map { it.position.y }.average().toFloat())
+                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                }
+                            } else if (down >= 2) {
                                 val centroid = event.calculateCentroid(useCurrent = true)
                                 if (!pinching) {
                                     pinching = true
@@ -1241,6 +1361,7 @@ private fun PageList(
                         if (pinching) pinchEnd(last)
                     }
                 }
+                .freePan(listState, scrollSideways, panFling) { zoomedNow }
                 .scrollable(scrollSideways, Orientation.Horizontal, enabled = pageW > widthPx),
         ) {
             LazyColumn(
@@ -1257,6 +1378,8 @@ private fun PageList(
                         translationX = p.translationX
                         translationY = p.translationY
                     }
+                    // under a panel of S-04 nobody sees the pages: a screen reader must not walk into their text (the list and everything in it leave the accessibility tree)
+                    .then(if (state.underSearchPanel) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier)
                     .testTag(ViewerTags.LIST)
                     .semantics { contentDescription = pagesDescription },
                 verticalArrangement = Arrangement.spacedBy(PAGE_GAP_DP.dp),
@@ -1269,6 +1392,7 @@ private fun PageList(
                         onLongPress = if (selectable || overlays.isNotEmpty()) onLongPress else null,
                         onTap = onTapAt,
                         onDoubleTap = onDoubleTap,
+                        onMarksAction = onMarksAction,
                     )
                 }
             }
@@ -1325,6 +1449,8 @@ private fun PageItem(
     onLongPress: ((Int, Offset) -> Unit)?,
     onTap: (Int, Offset) -> Unit,
     onDoubleTap: (Int, Offset) -> Unit,
+    /** F-43: the page's accessibility action "Marks on this page" (every page of a file that can have marks; the list says when there are none). Null: no such action. */
+    onMarksAction: ((Int) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val colors = FoldmarkTheme.colors
@@ -1334,6 +1460,7 @@ private fun PageItem(
     val size = sizes[index]
     val heightPx = PageMath.heightPx(pageW, size ?: PageSize(1f, estimateAspect))
     val description = stringResource(R.string.viewer_page_description, index + 1, pageCount)
+    val marksLabel = stringResource(R.string.marks_on_this_page)
     // The selected word is part of what a screen reader says for the page.
     val selectedDescription = selection?.let { stringResource(R.string.viewer_selected_word, it.text) }
     val cache = state.cache
@@ -1420,7 +1547,7 @@ private fun PageItem(
                 val placeable = measurable.measure(Constraints.fixed(pageW, heightPx))
                 layout(constraints.maxWidth, heightPx) { placeable.place(IntOffset(panX().roundToInt(), 0)) }
             }
-            .background(colors.page)
+            .background(state.pageColors.paper(colors.page)) // F-20: a page whose pictures have not arrived is the colour of a drawn blank page, never white in Night
             .testTag(ViewerTags.page(index))
             .semantics {
                 // the page is a node "Page N of M" whose children are its paragraphs, read in the order they are numbered (a page with no text says so)
@@ -1434,6 +1561,8 @@ private fun PageItem(
                     else -> description
                 }
                 if (selectedDescription != null) stateDescription = selectedDescription
+                // F-43 (cycle marks-in-reading): every page offers its marks as a list, without asking the engine ahead (TalkBack, Switch Access); a page with none says so
+                if (onMarksAction != null) customActions = listOf(CustomAccessibilityAction(marksLabel) { onMarksAction(index); true })
             }
             // This block starts at the FIRST touch on the page and then lives on (its keys are only the page and whether it can be selected): what it reads of THIS composition must be read when a
             // gesture ends, not when the block started. The three handlers close over the page width and the pan of their own composition, so a plain capture kept the handlers of the first touch
@@ -1475,10 +1604,12 @@ private fun PageItem(
         }
         Canvas(Modifier.fillMaxSize()) {
             cache.version // read, so a new tile redraws this page
+            // F-20: the page colours, given to each draw of the page's own pixels (no layer, no second render)
+            val pageFilter = state.pageColors.colorFilter
             val fit = sizes[index]?.let { PageMath.fit(pageW, it) }
             val previewImage = if (fit == null) cache.getOrStale(TileKey(revision, index, TileKey.PREVIEW, 0, 0, pageRevision)) else null
             if (previewImage != null) {
-                drawImage(previewImage, dstSize = IntSize(pageW, heightPx), dstOffset = IntOffset.Zero)
+                drawImage(previewImage, dstSize = IntSize(pageW, heightPx), dstOffset = IntOffset.Zero, colorFilter = pageFilter)
             }
             val info = listState.layoutInfo
             val item = info.visibleItemsInfo.firstOrNull { it.index == index }
@@ -1486,7 +1617,7 @@ private fun PageItem(
                 for (cell in visibleCells(info, item, panX(), widthPx, pageW, heightPx)) {
                     val image = cache.getOrStale(TileKey(revision, index, pageW, cell.column, cell.row, pageRevision)) ?: continue
                     val at = if (fit == null) cell else (cellInsidePage(cell, fit) ?: continue)
-                    drawImage(image, topLeft = Offset(at.left.toFloat(), at.top.toFloat()))
+                    drawImage(image, topLeft = Offset(at.left.toFloat(), at.top.toFloat()), colorFilter = pageFilter)
                 }
             }
             // The selected word: a blue wash over its shape, from PDF points to the pixels of this page as drawn.
@@ -1509,7 +1640,7 @@ private fun PageItem(
             }
             // The contributions of other modules, in the drawing order: search marks, then the selection, then ink. In page points, so they stay on their words at every zoom.
             if (overlays.isNotEmpty() && knownSize != null) {
-                val space = PageSpace(fit?.scale ?: (pageW / knownSize.widthPt), fit?.scale ?: (heightPx / knownSize.heightPt), fit?.offsetX?.toFloat() ?: 0f, fit?.offsetY?.toFloat() ?: 0f)
+                val space = PageSpace(fit?.scale ?: (pageW / knownSize.widthPt), fit?.scale ?: (heightPx / knownSize.heightPt), fit?.offsetX?.toFloat() ?: 0f, fit?.offsetY?.toFloat() ?: 0f, pageFilter, state.pageColors)
                 for (overlay in overlays.sortedBy { it.layer.ordinal }) overlay.draw(this, index, space)
             }
         }

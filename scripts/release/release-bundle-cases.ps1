@@ -10,7 +10,10 @@
 #   3. with a THROWAWAY key (made here with keytool, in build\release-check, with a password made up for this run and deleted with the key), the release bundle is built and passes the script's checks:
 #      bundletool validates it, the manifest has the application id, the versionCode asked for, targetSdk 36 or more, no permission (so no INTERNET), the native libraries are 64-bit and 16 KB aligned,
 #      no FOLDMARK-HANDLE/-LAYOUT/-ANNOTATE/-FORMS tag is left in the classes, and it is signed with a key that is not the debug key;
-#   4. the checks can fail: the same bundle checked for another versionCode is refused.
+#   4. the checks can fail: the same bundle checked for another versionCode is refused;
+#   5. the same bundle with the words of the test APK's refresh line ("Refresh request", NFR-14) added to one of its dex files is refused;
+#   6. and with the words added to its resource table (as one more, well-formed field, so that bundletool still reads the bundle);
+#   7. the same bundle with the viewer's recomposition-counter tag (FOLDMARK-RECOMPOSE) added to one of its dex files is refused.
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -75,6 +78,54 @@ try {
     if ($aab) {
         $wrong = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'build-release-bundle.ps1') -Out $outDir -VerifyOnly $aab.FullName -VersionCode 43 2>&1 | Out-String
         Case 'the same bundle checked for another versionCode is refused' (($LASTEXITCODE -ne 0) -and ($wrong -match 'versionCode in the bundle is 42, not 43'))
+
+        # 5. the guard against the test APK's on-screen line bites
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $withLine = Join-Path $work 'with-the-line.aab'
+        Copy-Item $aab.FullName $withLine
+        $zip = [System.IO.Compression.ZipFile]::Open($withLine, 'Update')
+        try {
+            $stream = ($zip.Entries | Where-Object { $_.FullName -match '/dex/[^/]+\.dex$' } | Select-Object -First 1).Open()
+            try {
+                [void]$stream.Seek(0, [System.IO.SeekOrigin]::End)
+                $words = [System.Text.Encoding]::ASCII.GetBytes('Refresh request: off')
+                $stream.Write($words, 0, $words.Length)
+            } finally { $stream.Dispose() }
+        } finally { $zip.Dispose() }
+        $refused = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'build-release-bundle.ps1') -Out $outDir -VerifyOnly $withLine -VersionCode 42 2>&1 | Out-String
+        Case 'a bundle whose code holds "Refresh request" is refused' (($LASTEXITCODE -ne 0) -and ($refused -match "holds the words 'Refresh request'"))
+
+        # 6. and the words in the resource table: field 1000 of the protobuf message, a string (a reader ignores a field it does not know)
+        $inResources = Join-Path $work 'in-resources.aab'
+        Copy-Item $aab.FullName $inResources
+        $zip = [System.IO.Compression.ZipFile]::Open($inResources, 'Update')
+        try {
+            $table = $zip.Entries | Where-Object { $_.FullName -eq 'base/resources.pb' }
+            $stream = $table.Open()
+            try {
+                [void]$stream.Seek(0, [System.IO.SeekOrigin]::End)
+                $words = [System.Text.Encoding]::ASCII.GetBytes('Refresh request: off')
+                [byte[]]$field = @(0xC2, 0x3E, $words.Length) + $words
+                $stream.Write($field, 0, $field.Length)
+            } finally { $stream.Dispose() }
+        } finally { $zip.Dispose() }
+        $refused = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'build-release-bundle.ps1') -Out $outDir -VerifyOnly $inResources -VersionCode 42 2>&1 | Out-String
+        Case 'a bundle whose resources hold "Refresh request" is refused' (($LASTEXITCODE -ne 0) -and ($refused -match "base/resources.pb holds the words 'Refresh request'"))
+
+        # 7. the recomposition counter's tag in a dex: refused
+        $withTag = Join-Path $work 'with-the-tag.aab'
+        Copy-Item $aab.FullName $withTag
+        $zip = [System.IO.Compression.ZipFile]::Open($withTag, 'Update')
+        try {
+            $stream = ($zip.Entries | Where-Object { $_.FullName -match '/dex/[^/]+\.dex$' } | Select-Object -First 1).Open()
+            try {
+                [void]$stream.Seek(0, [System.IO.SeekOrigin]::End)
+                $words = [System.Text.Encoding]::ASCII.GetBytes('FOLDMARK-RECOMPOSE ViewerBody')
+                $stream.Write($words, 0, $words.Length)
+            } finally { $stream.Dispose() }
+        } finally { $zip.Dispose() }
+        $refused = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'build-release-bundle.ps1') -Out $outDir -VerifyOnly $withTag -VersionCode 42 2>&1 | Out-String
+        Case 'a bundle whose code holds the recomposition counter''s tag is refused' (($LASTEXITCODE -ne 0) -and ($refused -match 'holds the diagnostic tag FOLDMARK-RECOMPOSE'))
     }
 } finally {
     $env:FOLDMARK_RELEASE_SIGNING = $savedSigning

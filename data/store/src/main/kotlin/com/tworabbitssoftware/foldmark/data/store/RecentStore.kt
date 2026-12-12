@@ -6,6 +6,7 @@ import com.tworabbitssoftware.foldmark.core.model.AuthorName
 import com.tworabbitssoftware.foldmark.core.model.ColourMode
 import com.tworabbitssoftware.foldmark.core.model.ColourTheme
 import com.tworabbitssoftware.foldmark.core.model.DefaultZoom
+import com.tworabbitssoftware.foldmark.core.model.PageColors
 import com.tworabbitssoftware.foldmark.core.model.DocumentFormat
 import com.tworabbitssoftware.foldmark.core.model.DocumentId
 import com.tworabbitssoftware.foldmark.core.model.SigningPrefs
@@ -324,10 +325,20 @@ class RecentPrefs(private val file: File) : StylusPrefs, SigningPrefs {
         get() = values()["remember_position"] != "false"
         set(value) = put("remember_position", value.toString())
 
+    /** "Keep screen on while reading" (F-99; **off by default**): only an explicitly written "true" turns it on; a missing or damaged file reads as off. */
+    var keepScreenOn: Boolean
+        get() = values()["keep_screen_on"] == "true"
+        set(value) = put("keep_screen_on", value.toString())
+
     /** "Default zoom for new documents" (F-11; fit width by default). */
     var defaultZoom: DefaultZoom
         get() = DefaultZoom.of(values()["default_zoom"])
         set(value) = put("default_zoom", value.key)
+
+    /** "Page colours" (F-20; Normal by default): how the pages are shown, on screen only. "Reset all settings" makes it Normal (the file is emptied). */
+    var pageColors: PageColors
+        get() = PageColors.of(values()["page_colors"])
+        set(value) = put("page_colors", value.key)
 
     /** "Ask before opening web links" (F-15; on by default): the link feature reads it; only an explicit "false" turns it off. */
     var askBeforeLinks: Boolean

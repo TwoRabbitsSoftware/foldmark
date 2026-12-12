@@ -59,6 +59,8 @@ class DocumentOpener(
          * "Copying to this phone" card. It may throw a cancellation: the copy then stops at once and the partial copy is removed.
          */
         onCopyProgress: ((done: Long, total: Long) -> Unit)? = null,
+        /** The person picked this file now, with Foldmark's own picker (or Find file): it is no longer "from another app", whatever it arrived as. */
+        picked: Boolean = false,
         hasUnsavedWork: (DocumentId) -> Boolean = { true },
     ): OpenOutcome {
         // a document that Find file moved to this address keeps its id (and so its ledger and journal); the address alone would give another one
@@ -73,10 +75,13 @@ class DocumentOpener(
         if (existing?.workingCopy != null && File(existing.workingCopy).isFile) {
             val differs = differs(ledgerRecord ?: existing.openRecord, meta)
             val unsaved = hasUnsavedWork(id)
-            if (differs && !unsaved) return makeCopy(address, identity, id, dirs, arrival || existing.arrival, isNew = false, reloaded = true, onCopyProgress = onCopyProgress)
+            if (differs && !unsaved) return makeCopy(address, identity, id, dirs, arrival || (existing.arrival && !picked), isNew = false, reloaded = true, onCopyProgress = onCopyProgress)
             // keep the working copy; remember the newest address the file was reached through
-            val entry = if (existing.address != address || (existing.arrival && !arrival)) {
-                existing.copy(address = address, arrival = existing.arrival && arrival).also { registry.put(it) }
+            // A file that arrived from another app stays one when Recent files reopens it at the same address (the reopen is no arrival, but nothing gave the app lasting access: the keep line shows again, F-71, cycle keep-a-copy);
+            // it stops being one when the person picks it, or it is reached through another address (a grant that can be kept)
+            val keepsArrival = existing.arrival && !picked && (arrival || existing.address == address)
+            val entry = if (existing.address != address || existing.arrival != keepsArrival) {
+                existing.copy(address = address, arrival = keepsArrival).also { registry.put(it) }
             } else {
                 existing
             }

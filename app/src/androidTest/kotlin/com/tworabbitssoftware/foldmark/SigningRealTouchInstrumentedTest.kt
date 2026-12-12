@@ -112,14 +112,14 @@ class SigningRealTouchInstrumentedTest {
             tapForReal(SignTags.TAB_TYPE)
             waitFor("the Type pane") { present(SignTags.NAME) }
             tapForReal(SignTags.NAME)
-            RealTouch.shell("input text Marko")
-            waitFor("the name") { compose.onNodeWithTag(SignTags.NAME).fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text == "Marko" }
+            RealTouch.shell("input text Valjevo")
+            waitFor("the name") { compose.onNodeWithTag(SignTags.NAME).fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text == "Valjevo" }
             waitFor("the styles") { present(SignTags.style(TypeStyle.Caveat)) }
             tapForReal(SignTags.style(TypeStyle.Caveat))
             waitFor("Caveat selected") { compose.onNodeWithTag(SignTags.style(TypeStyle.Caveat)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected) == true }
             tapForReal(SignTags.DONE)
             waitFor("the signature to be placed") { placer.placed.size == 1 }
-            assertEquals(SignatureArt.Typed("Marko", TypeStyle.Caveat), placer.placed.single())
+            assertEquals(SignatureArt.Typed("Valjevo", TypeStyle.Caveat), placer.placed.single())
         }
     }
 

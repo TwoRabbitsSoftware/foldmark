@@ -2,6 +2,7 @@
 
 package com.tworabbitssoftware.foldmark.data.save
 
+import com.tworabbitssoftware.foldmark.core.model.DocumentFormat
 import com.tworabbitssoftware.foldmark.core.model.DocumentId
 import com.tworabbitssoftware.foldmark.core.model.OpenRecord
 import com.tworabbitssoftware.foldmark.core.model.PendingState
@@ -539,6 +540,7 @@ class DocumentSaver(
         core.step("after-mark")
         core.deleteAll(j, Proof.OriginalIntact("new", expected.sha256), keep = setOf(pending) + keepWorkingCopy())
         changed()
+        core.step("before-swap") // a test seam: the file is saved, marked and the journal gone; the document is not read from the new version yet
 
         val swapped = swap(pending, meta.upToSeq)
         return if (swapped) {
@@ -571,7 +573,7 @@ class DocumentSaver(
         try {
             workingCopies.set(file, seq)
         } catch (e: IOException) {
-            env.observer.note("The registry could not follow the swap to ${file.name}; the next start corrects it from the ledger", e)
+            env.observer.note("The registry could not follow the swap to the new working copy; the next start corrects it from the ledger", e)
         }
         return true
     }
@@ -639,17 +641,34 @@ class DocumentSaver(
      * Save a copy (D-05, D-17): writes the new version to [copyAddress] only. **It deletes nothing**: in a pending state the backup, the kept new
      * version and the journal all stay (NEW-1). The copy is read back before it counts.
      */
-    suspend fun saveACopy(copyAddress: String): SaveOutcome = lock.withLock {
+    suspend fun saveACopy(copyAddress: String, mayBecomeTheFile: Boolean = false): SaveOutcome = lock.withLock {
+        copyMade?.version?.delete() // an earlier copy that was never taken
+        copyMade = null
         try {
             guarded(onFailure = { SaveOutcome.Failed(it.toFailReason()) }) { withContext(Dispatchers.IO) {
                 val j = store.readJournal()
                 val open = session.state.value is SessionState.Open
+                // only with no save pending (INV-1) can the copy take the file's place
+                val keep = mayBecomeTheFile && open && !store.mayBePending()
+                // A file that is not a PDF (F-98), and a PDF whose working copy already is the whole document (nothing was edited after it), is the file itself: its bytes, unchanged (cycle keep-a-copy).
+                // A damaged PDF that was repaired for viewing is not: its copy is the repaired version, written by the engine (F-05, F-71).
+                if (open && (session.format.value != DocumentFormat.Pdf || (j == null && !session.readOnly.value && !session.wasRepaired.value && workingCopyIsTheDocument()))) {
+                    val working = session.workingCopy.value
+                    if (working != null && working.isFile) return@withContext copyBytes(working, copyAddress, keep)
+                    if (session.format.value != DocumentFormat.Pdf) return@withContext SaveOutcome.CopyFailed
+                }
                 if (open && session.readOnly.value) return@withContext SaveOutcome.SaveIsOff // the session would refuse to write a version of a read-only document
                 var temp: File? = null
+                var coveredSeq = 0L
                 val source: File
                 if (open) {
+                    // room for the new version in its own file and for the copy beside it (cycle keep-a-copy)
+                    val workSize = session.workingCopy.value?.length() ?: 0L
+                    val free = env.freeSpace.usableBytes(dirs.root)
+                    if (free < 2 * workSize) return@withContext SaveOutcome.LowStorage(2 * workSize, free)
                     val file = File(dirs.save, "copy-${env.clock()}.pdf")
-                    session.runSave { writeCopySource(file) } ?: return@withContext lastFailure
+                    val version = session.runSave { writeCopySource(file) } ?: return@withContext lastFailure
+                    coveredSeq = version.coveredSeq
                     temp = file
                     source = file
                 } else if (j != null) {
@@ -663,7 +682,13 @@ class DocumentSaver(
                     if (written.mode != null) {
                         newVersionCopyConfirmed = true
                         lastConfirmedCopy = copyAddress to digest
+                        if (keep) {
+                            copyMade = CopyMade(copyAddress, digest, temp, coveredSeq)
+                            temp = null // adoptCopy takes it
+                        }
                         SaveOutcome.CopySaved
+                    } else if (written.noSpace) {
+                        SaveOutcome.Failed(FailReason.NoSpace)
                     } else {
                         SaveOutcome.CopyFailed
                     }
@@ -677,9 +702,80 @@ class DocumentSaver(
         }
     }
 
-    private suspend fun writeCopySource(file: File): Digest? {
+    /** The copy that may become the file: [version] is the file written for it, null when the copy is the working copy's own bytes. */
+    private class CopyMade(val address: String, val digest: Digest, val version: File?, val coveredSeq: Long)
+
+    private var copyMade: CopyMade? = null
+
+    /**
+     * **The copy is the document's file now** (F-71, cycle keep-a-copy): call it once the document's address is the copy's, for the copy that [saveACopy] just made with `mayBecomeTheFile`.
+     * The ledger's open-time record becomes the copy's, so a later Save writes into the copy and sees no change elsewhere, and what the copy holds counts as saved: as at the end of a Save,
+     * the mark and the record first, then the document is read from that version. Returns the copy's record (the registry keeps it too), or null when there was nothing to take.
+     */
+    suspend fun adoptCopy(copyAddress: String): OpenRecord? = lock.withLock {
+        guarded(onFailure = { null }) {
+            withContext(Dispatchers.IO) {
+                val made = copyMade?.takeIf { it.address == copyAddress } ?: return@withContext null
+                copyMade = null
+                core.step("copy-address-moved") // a test seam: the document's address is the copy's already, and nothing of the take-over is written yet
+                val record = OpenRecord(made.digest.sizeBytes, env.io.meta(copyAddress)?.modifiedMillis, made.digest.sha256)
+                try {
+                    if (made.version == null) {
+                        // the same bytes as the working copy: only the record (and the marks, which already cover everything) change
+                        val base = session.edits.baseUpToSeq.value
+                        session.edits.markSavedNotSwapped(base, record)
+                        session.workingCopy.value?.let { session.edits.commitSwap(it, base, promoteSaved = true) }
+                        lastResult.value = LastResult.None
+                    } else {
+                        dirs.ensure()
+                        val named = dirs.newWorkFile(made.coveredSeq)
+                        if (!made.version.renameTo(named)) return@withContext null
+                        session.edits.markSavedNotSwapped(made.coveredSeq, record)
+                        core.step("copy-marked") // a test seam: what the copy holds is marked saved, and the document is not read from it yet
+                        // a swap that fails leaves the old document drawing, with its edits replayed; the copy holds them, and they are not counted as unsaved
+                        if (swap(named, made.coveredSeq)) sweepWork() else core.deleter.del(named, Proof.OriginalIntact("new", record.sha256.orEmpty()))
+                        lastResult.value = LastResult.Saved(env.clock())
+                    }
+                } catch (_: NotImplementedYet) {
+                    return@withContext null
+                }
+                changed()
+                record
+            }
+        }
+    }
+
+    /** True when no edit was made after the working copy: its bytes are the document (also where the ledger cannot say, as there are no edits then). */
+    private suspend fun workingCopyIsTheDocument(): Boolean = try {
+        session.edits.entriesAfterBase().isEmpty()
+    } catch (_: NotImplementedYet) {
+        true
+    }
+
+    /**
+     * The file itself as a copy (F-98, F-71; cycle keep-a-copy): the working copy's bytes, unchanged, written to [copyAddress] and read back. The working copy is what Foldmark received (or what the last Save left), a file nothing
+     * writes into, so the copy can be made while the document is open. Room is checked first ([SaveOutcome.LowStorage]).
+     */
+    private fun copyBytes(source: File, copyAddress: String, keep: Boolean): SaveOutcome {
+        val needed = source.length()
+        val free = env.freeSpace.usableBytes(dirs.root)
+        if (free < needed) return SaveOutcome.LowStorage(needed, free)
+        val digest = Hashing.of(source)
+        val written = ops.writeVerified(copyAddress, source, digest, "copy-out") { phaseFlow.value = SavePhase.Checking }
+        return when {
+            written.mode != null -> {
+                lastConfirmedCopy = copyAddress to digest
+                if (keep) copyMade = CopyMade(copyAddress, digest, null, 0L)
+                SaveOutcome.CopySaved
+            }
+            written.noSpace -> SaveOutcome.Failed(FailReason.NoSpace)
+            else -> SaveOutcome.CopyFailed
+        }
+    }
+
+    private suspend fun writeCopySource(file: File): Written? {
         dirs.ensure()
-        return writePending(file)?.digest
+        return writePending(file)
     }
 
     /** "Save the new version as a copy" (the "Not available" form, no document needed): the kept new version, copied out and read back. */
@@ -956,6 +1052,31 @@ class DocumentSaver(
      * ledger cannot write: the document must not open then.
      */
     suspend fun prepareOpen(): OpenPlan? = lock.withLock { withContext(Dispatchers.IO) { core.prepareOpen() } }
+
+    /**
+     * **A fresh open finishes the swap that was cut off** (F-72; technical-approach section 4: what the "saved but not swapped" mark covers is never offered back). The confirmed new version that is still waiting
+     * ([OpenPlan.adopt]: found by the mark's seq and the record's checksum) becomes the working copy and the mark becomes "saved", **before** the document is opened from it. So what the save put into the user's file is
+     * simply there, and D-03 asks only about what came after. With nothing waiting (or a file that does not match), or a ledger that cannot be written, the plan stays as it was: the document opens from the old copy,
+     * and those changes are put back into it without a question.
+     */
+    suspend fun adoptBeforeOpen(plan: OpenPlan): OpenPlan = lock.withLock {
+        withContext(Dispatchers.IO) {
+            val adopt = plan.adopt ?: return@withContext plan
+            try {
+                session.edits.commitSwap(adopt, plan.adoptSeq, promoteSaved = true) // one step: all or nothing
+            } catch (_: IOException) {
+                return@withContext plan
+            } catch (_: NotImplementedYet) {
+                return@withContext plan
+            }
+            try {
+                workingCopies.set(adopt, plan.adoptSeq)
+            } catch (e: IOException) {
+                env.observer.note("The registry could not follow the swap to the new working copy; the next start corrects it from the ledger", e)
+            }
+            OpenPlan(adopt, plan.adoptSeq, null, 0L)
+        }
+    }
 
     /**
      * Call once the session opened [plan]'s file. Switches to a confirmed new version left by an interrupted swap, then sweeps leftovers (only when no

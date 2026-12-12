@@ -50,6 +50,19 @@
     <string name="cant_tell_body">The note about the last save is damaged, so the app can\'t tell whether a save was left unfinished. Nothing was deleted and nothing was changed in your file. Save a copy keeps your work as a new file.</string>
     <string name="cant_tell_body_read_only">The note about the last save is damaged, so the app can\'t tell whether a save was left unfinished. Nothing was deleted and nothing was changed in your file. You can save a copy once this document can be edited again.</string>
     <string name="copy_file_name">%1$s (copy).pdf</string>
+    <!-- Save a copy sheet (F-71, cycle keep-a-copy) -->
+    <string name="save_copy_title">Save a copy</string>
+    <string name="save_copy_name_label">File name</string>
+    <string name="save_copy_saves_to">Saves to Downloads</string>
+    <string name="save_copy_change">Change</string>
+    <string name="save_copy_save">Save</string>
+    <string name="save_copy_cancel">Cancel</string>
+    <string name="save_copy_saving">Saving…</string>
+    <string name="save_copy_changes_safe">Your changes are safe on this phone.</string>
+    <string name="save_copy_in_use">This file is in use by another document with unsaved changes. Pick another name.</string>
+    <string name="save_copy_own_file">This is the file you\'re working on, or an exact copy of it. Use Save, or pick another name.</string>
+    <string name="menu_save_a_copy">Save a copy</string>
+    <string name="menu_save_a_copy_spoken">Save a copy</string>
     <string name="copy_default_name">the copy</string>
     <string name="save_failed_title">Couldn\'t save</string>
     <string name="save_failed_try_again">Try again</string>

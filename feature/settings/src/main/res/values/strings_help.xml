@@ -43,7 +43,7 @@
     <string name="help_open_3_h">Passwords and damaged files</string>
     <string name="help_open_3">A protected file asks for its password before it opens. A damaged file opens in a repaired form when that is possible, and saving then makes a copy, so the original stays as it was.</string>
     <string name="help_open_4_h">Other kinds of files</string>
-    <string name="help_open_4">E-books, text files, web pages, Office files and pictures open to read only: you can read them, and search and copy their text, but not mark up or save. Office files are shown with an approximate layout, so fonts and page breaks may differ from the original. For books and text, Text size in the Document menu makes the letters larger or smaller.</string>
+    <string name="help_open_4">E-books, text files, web pages, Office files and pictures open to read only: you can read them, and search and copy their text, but not mark up or change them. Office files are shown with an approximate layout, so fonts and page breaks may differ from the original. For books and text, Text size in the Document menu makes the letters larger or smaller. Save a copy keeps the file itself on your phone.</string>
 
     <!-- Read and find your way -->
     <string name="help_read_intro">Scroll to read. Pinch to zoom, or use Zoom in the Document menu to switch between Fit width and Fit page.</string>
@@ -55,6 +55,8 @@
     <string name="help_read_3">After a link or a jump, Back to page takes you back to where you were.</string>
     <string name="help_read_4_h">Links</string>
     <string name="help_read_4">A web link asks before it opens in your browser. You can turn that off in Settings. Mail and phone links always ask.</string>
+    <string name="help_read_5_h">Smooth scrolling</string>
+    <string name="help_read_5">If scrolling looks less smooth than in other apps, your phone may be choosing each app\'s refresh rate itself. In your phone\'s display settings, choose the highest refresh rate (often called High), or raise Foldmark in the phone\'s list of apps if it has one. Foldmark only asks for a high rate while something moves, but on some phones the highest setting keeps the whole screen fast and uses more battery.</string>
 
     <!-- Search -->
     <string name="help_search_intro">Search finds words and phrases in the file.</string>

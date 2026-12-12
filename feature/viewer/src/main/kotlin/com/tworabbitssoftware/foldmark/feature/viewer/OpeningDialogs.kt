@@ -18,8 +18,14 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -51,6 +57,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -64,6 +71,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -73,7 +81,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tworabbitssoftware.foldmark.engine.api.CannotOpenReason
 import com.tworabbitssoftware.foldmark.ui.design.FoldmarkTheme
+import com.tworabbitssoftware.foldmark.ui.design.HeldKeyboard
 import com.tworabbitssoftware.foldmark.ui.design.clearOfSystemBars
+import com.tworabbitssoftware.foldmark.ui.design.rememberKeyboardAcrossTurns
 import kotlinx.coroutines.flow.collectLatest
 
 /** Test tags of the opening dialogs (D-01, D-04). */
@@ -87,7 +97,7 @@ object OpeningTags {
     /** The short "Wrong password" in the field of a short layout (hidden from accessibility: the field's error and the live note say it); a tag so a test can still find where it is. */
     const val PASSWORD_WRONG_SHORT = "password-wrong-short"
     const val PASSWORD_RESTORE_NOTE = "password-restore-note"
-    const val CANNOT_OPEN = "cannot-open-dialog"
+    const val CANNOT_OPEN ="cannot-open-dialog"
     const val CANNOT_OPEN_CLOSE = "cannot-open-close"
     const val CANNOT_OPEN_PICK = "cannot-open-pick-another"
     const val REPAIRED_NOTICE = "repaired-notice"
@@ -101,6 +111,10 @@ object OpeningTags {
     const val OPENING_CARD = "opening-card"
     const val OPENING_CANCEL = "opening-cancel"
     const val OPENING_COPYING = "opening-copying"
+    /** The file's name at the top of the "Opening…" screen. */
+    const val OPENING_NAME = "opening-name"
+    /** The first page's placeholder on the "Opening…" screen (while a copy is made: the empty room where it will be). */
+    const val OPENING_PAGE = "opening-page"
     /** The progress bar of a loading card. */
     const val PROGRESS = "loading-progress"
 }
@@ -125,17 +139,54 @@ internal val LocalDialogKeyPart = compositionLocalOf<DialogKeyPart?> { null }
 /** Under this much room above the keyboard (and below the bars) the card is "short" ([LocalShortDialog]): the stacked field, hint and buttons need about 160 dp. */
 private val ShortDialogRoom = 220.dp
 
+/**
+ * A window under this height (06's "compact height": a phone held sideways) gives the field the room first: the title bar gives way, the field is scrolled to the top of the room before the keyboard
+ * comes, and D-01's explanation goes under its field (still read right after the title). All of this applies on every Android version, Android 10 included; only the wait for a settled keyboard
+ * (see [KEYBOARD_SETTLED_MILLIS]) is Android 11 and later.
+ */
+private val SHORT_WINDOW = 480.dp
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 /** The keyboard has not changed for this long: it has settled (its slide takes about 300 ms on Android 11 and later). Only then is the card moved, so a touch never meets a button that is still moving. */
 private const val KEYBOARD_SETTLED_MILLIS = 250L
 
-/** The dim layer and the white card of a dialog over an empty viewer (the file's name sits behind it, as in the design). */
+/** The empty space around a dialog's card, on every side. */
+private val CARD_PADDING = 24.dp
+
+/**
+ * How much of the window's height the soft keyboard takes when it is up and upright, for the life of the process: before the card knows it, a typical keyboard (the one of pdf-phone-360, 41 %, with a little
+ * over); after the first time a keyboard has stood settled under a dialog, what it measured ([DialogScaffold]).
+ */
+private object KeyboardShare {
+    @Volatile var share = 0.42f
+}
+
+/**
+ * The dim layer and the white card of a dialog over an empty viewer (the file's name sits behind it, as in the design). [hasField] is true for a dialog with a text field (the password form): the keyboard comes
+ * under it, and the card then keeps its field clear of the keyboard and of the status bar (below).
+ */
 @Composable
-private fun DialogScaffold(fileName: String, tag: String, title: String, content: @Composable () -> Unit) {
+private fun DialogScaffold(fileName: String, tag: String, title: String, hasField: Boolean = false, content: @Composable () -> Unit) {
     val colors = FoldmarkTheme.colors
-    Box(Modifier.fillMaxSize().background(colors.bg)) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val shortWindow = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < SHORT_WINDOW
+    // In a taller window the framework's title bar stays and lies over the top of the window (as over the "Opening…" screen): the file's name and the card keep below it
+    val barsBottom = rememberBarsBottomPx()
+    var screenTop by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val barsPx = if (shortWindow) 0 else (barsBottom - screenTop).coerceAtLeast(0)
+    Box(Modifier.fillMaxSize().background(colors.bg).onGloballyPositioned { screenTop = it.positionOnScreen().y.toInt() }) {
+        // In a short window the title bar gives way (below), so the top of this Box is the top of the screen: the name then keeps below the status bar and clear of a side bar or a cutout (it lay over the
+        // status bar's clock on a 360 dp phone held sideways, tk-f0b950741934).
         Text(
             fileName, color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 20.dp, top = 16.dp),
+            modifier = Modifier
+                .then(if (shortWindow) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)) else Modifier.padding(top = with(density) { barsPx.toDp() }))
+                .padding(start = 20.dp, top = 16.dp),
         )
         // The keyboard must not cover the buttons and the wrong-password message: the card moves up with it and scrolls when the window is too small. The
         // navigation bar (at the bottom, or at a side in landscape) and a cutout are kept clear too: the dim layer is under them, the card is not.
@@ -143,10 +194,42 @@ private fun DialogScaffold(fileName: String, tag: String, title: String, content
         // ([rememberLegacyKeyboardPadding]), for this dialog only; no window-wide soft-input change (it once made the password never arrive, D-01 on Android 10)
         val legacyKeyboard = rememberLegacyKeyboardPadding()
         val scroll = rememberScrollState()
-        val density = androidx.compose.ui.platform.LocalDensity.current
+        // A phone held sideways (tk-35fd466e3ad3, a 360 dp phone: about 97 dp between the status bar and the keyboard) had no room left for the field:
+        // (1) the framework's title bar ("Foldmark") stays over the top of the window: in a short window it gives way while this dialog shows, as it does while a document shows;
+        // (2) when the keyboard comes, Android lifts the whole window until the focused field clears it (whatever the window's soft-input mode: measured on pdf-phone-360), and the lift
+        //     stays while the keyboard is up. This card brings the field into view only once the keyboard has settled, so the lift came on top of it and the field ended above the top of the
+        //     screen. In a short window the field is therefore put at the top of the room BEFORE the keyboard comes, which keeps any lift small; a lift that still comes is undone once the keyboard has settled (below).
+        // This short-window part (the title bar giving way, the scroll before the keyboard, the explanation under the field) applies on Android 10 as well; only the change to the keyboard-settled
+        // wait below (a height already seen counts as settled) is Android 11 and later, since Android 10's keyboard does not slide and is never waited for.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val view = androidx.compose.ui.platform.LocalView.current
+        val activity = remember(context) { context.findActivity() }
+        if (activity != null) {
+            DisposableEffect(activity, shortWindow) {
+                val bar = activity.actionBar
+                val hidden = shortWindow && bar != null && bar.isShowing
+                if (hidden) bar?.hide()
+                onDispose { if (hidden) bar?.show() }
+            }
+        }
+        val topInset = androidx.compose.runtime.rememberUpdatedState(WindowInsets.safeDrawing.getTop(density))
         // how much room the scrolling area has (what is left above the keyboard, below the bars): a short one makes the card "short" (see [LocalShortDialog])
         var roomPx by remember { androidx.compose.runtime.mutableIntStateOf(Int.MAX_VALUE) }
         val short = roomPx < with(density) { ShortDialogRoom.roundToPx() }
+        // Is the card taller than the room the keyboard will leave? Then the field is put at the top of the room BEFORE the keyboard comes, as in a short window (3): at a large text size the explanation is long,
+        // the field sits low in the card, the keyboard would cover it, and Android lifted the whole window until the field cleared the keyboard, which left the field half under the status bar and the explanation
+        // cut by it (200 % text on a 360 dp phone, tk-e45fe52fbcbd; lesson kn-199802e50f2b). The room the keyboard leaves is the window's height less the keyboard's share of it ([KeyboardShare]) less where the scrolling
+        // area starts. A card that fits (normal text size) is not moved at all.
+        var cardPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        var rootHeightPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        var viewportTopPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        val keyboardGuessPx = (rootHeightPx * KeyboardShare.share).toInt()
+        // the card with the 24 dp of padding above and below it, which must fit too: a card that misses fitting by less than those 48 dp is scrolled before the keyboard as well
+        val cardAndPaddingPx = cardPx + with(density) { (CARD_PADDING * 2).roundToPx() }
+        val tallerThanRoom = hasField && rootHeightPx > 0 && cardAndPaddingPx > rootHeightPx - keyboardGuessPx - viewportTopPx
+        val preScroll = shortWindow || tallerThanRoom
+        // Scrolling needs room to scroll: the card still fits the area while the keyboard is down, so it gets the keyboard's height as empty space under it, and the field can go to the top
+        val spaceUnder = if (tallerThanRoom && !shortWindow) with(density) { keyboardGuessPx.toDp() } else 0.dp
         // The card is taller than what is left above the keyboard, so it scrolls. Once the keyboard has SETTLED (not on every frame of its slide: a touch during the slide met a moving button), the
         // field and the buttons are scrolled into the scrolling area (a touch outside it does not reach the button), at once and in the card's own coordinates: the window's pan on Android 10 moves what is
         // on the screen without a layout, so the screen's coordinates are not used. A dialog with no field has no key part.
@@ -154,30 +237,57 @@ private fun DialogScaffold(fileName: String, tag: String, title: String, content
         var viewport by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
         val keyboardNow = androidx.compose.runtime.rememberUpdatedState(with(density) { legacyKeyboard.roundToPx() } + WindowInsets.ime.getBottom(density))
         val broughtFor = remember { IntArray(1) } // the keyboard's height when the key part was last brought into view
+        val seenFor = remember { IntArray(1) } // the keyboard's height the last time it was looked at (a height seen twice has settled)
         val slides = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R // the keyboard slides in (and its height is animated) from Android 11
-        LaunchedEffect(short, scroll.maxValue) {
+        LaunchedEffect(short, preScroll, scroll.maxValue) {
             androidx.compose.runtime.snapshotFlow { keyboardNow.value }.collectLatest { keyboard ->
                 if (keyboard > 0) {
                     // A keyboard that slides in (Android 11 and later: its height changes on every frame) is waited for; one that stands still (the card only changed: a wrong-password message made it taller)
                     // is not, and neither is the keyboard of Android 10, which has no slide: its height is known at once, and the card is put right at once (a tap soon after the keyboard came, as a
                     // retry after a wrong password does, met a button that was still out of the scrolling area).
-                    if (slides && keyboard != broughtFor[0]) kotlinx.coroutines.delay(KEYBOARD_SETTLED_MILLIS)
+                    // a height already seen is a keyboard that has settled: the card only changed (the wrong-password message), and it is put right AT ONCE (tk-35fd466e3ad3: the
+                    // wait for a settled keyboard was taken again after the message, and in a test, whose clock moves only when the test looks, Open stayed behind the keyboard)
+                    val settled = keyboard == seenFor[0]
+                    seenFor[0] = keyboard
+                    if (slides && !settled && keyboard != broughtFor[0]) kotlinx.coroutines.delay(KEYBOARD_SETTLED_MILLIS)
                     broughtFor[0] = keyboard
+                    // what the keyboard really took of the window (upright, settled): the next dialog guesses with it
+                    val rootHeight = viewport?.findRootCoordinates()?.size?.height ?: 0
+                    if (hasField && !shortWindow && rootHeight > 0) KeyboardShare.share = (keyboard.toFloat() / rootHeight).coerceIn(0.2f, 0.6f)
                     // with room under it (the card's own padding; none when short, where every pixel counts and the field row must clear the bar above it): a note that grows (the wrong-password message) pushes the buttons down, and a tap at once after it must still meet them
                     scroll.scrollIntoView(viewport, if (short) keyPart.field else keyPart.whole, with(density) { (if (short) 0.dp else 24.dp).toPx() })
+                    // Android lifts the whole window to show a focused field the keyboard would cover as it comes (edge to edge, whatever the soft-input mode) and keeps the lift, with the file's name under the status
+                    // bar. The field is clear of the keyboard now, so the window is asked to look again, and comes back down (tk-881d76297bdb)
+                    if (hasField) {
+                        androidx.compose.runtime.withFrameNanos { } // the scroll is laid out
+                        keyPart.field?.takeIf { it.isAttached }?.let { field ->
+                            val at = field.positionInRoot()
+                            view.requestRectangleOnScreen(android.graphics.Rect(at.x.toInt(), at.y.toInt(), at.x.toInt() + field.size.width, at.y.toInt() + field.size.height), true)
+                        }
+                    }
                 } else {
                     broughtFor[0] = 0
+                    seenFor[0] = 0
+                    // a short window, or a card taller than the room the keyboard will leave: the field to the top of the room, below the status bar, before the keyboard comes (see above). The status bar is
+                    // only as far into the area as it reaches: with the title bar showing, the area starts below it already
+                    if (preScroll) scroll.scrollToTopOfView(viewport, keyPart.field, (topInset.value - (viewport?.positionInRoot()?.y ?: 0f)).coerceAtLeast(0f))
                 }
             }
         }
         Box(
-            Modifier.fillMaxSize().background(Color(0x66000000)).imePadding().clearOfSystemBars().padding(bottom = legacyKeyboard)
-                .onGloballyPositioned { viewport = it; roomPx = it.size.height }.verticalScroll(scroll),
+            Modifier.fillMaxSize().background(Color(0x66000000)).imePadding().clearOfSystemBars().padding(top = with(density) { (barsPx - topInset.value).coerceAtLeast(0).toDp() }, bottom = legacyKeyboard)
+                .onGloballyPositioned {
+                    viewport = it
+                    roomPx = it.size.height
+                    rootHeightPx = it.findRootCoordinates().size.height
+                    viewportTopPx = it.positionInRoot().y.toInt()
+                }.verticalScroll(scroll),
             contentAlignment = Alignment.Center,
         ) {
             Column(
                 Modifier
-                    .padding(24.dp)
+                    .padding(start = CARD_PADDING, top = CARD_PADDING, end = CARD_PADDING, bottom = CARD_PADDING + spaceUnder)
+                    .onSizeChanged { cardPx = it.height }
                     .widthIn(max = if (short) 640.dp else 360.dp)
                     .fillMaxWidth()
                     .background(colors.bar, RoundedCornerShape(28.dp))
@@ -210,6 +320,15 @@ private suspend fun androidx.compose.foundation.ScrollState.scrollIntoView(
         top < viewTop -> top - viewTop // up
         else -> 0f
     }
+    if (by != 0f) scrollBy(by)
+}
+
+/** Scrolls the card at once so that [part]'s top is [inset] pixels below the [viewport]'s top (no further than the card can go). Root coordinates, as in [scrollIntoView]. */
+private suspend fun androidx.compose.foundation.ScrollState.scrollToTopOfView(
+    viewport: androidx.compose.ui.layout.LayoutCoordinates?, part: androidx.compose.ui.layout.LayoutCoordinates?, inset: Float,
+) {
+    if (viewport == null || part == null || !viewport.isAttached || !part.isAttached) return
+    val by = part.positionInRoot().y - (viewport.positionInRoot().y + inset)
     if (by != 0f) scrollBy(by)
 }
 
@@ -386,6 +505,7 @@ fun PasswordDialog(
 ) {
     val colors = FoldmarkTheme.colors
     val focus = remember { FocusRequester() }
+    val across = rememberKeyboardAcrossTurns() // K10: a turn or a fold gives the keyboard back
     // The field's value WITH its selection (D-01 round 3, found by a test that turns the phone while the password is typed): a plain String value starts a restored draft with the cursor at its START, and what
     // was typed after the turn went in front of it (a wrong password). The draft stays the memory that outlives the Activity; the cursor starts at its end.
     var field by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(draft.text, androidx.compose.ui.text.TextRange(draft.text.length))) }
@@ -414,13 +534,21 @@ fun PasswordDialog(
         PausedForSize()
         return
     }
-    DialogScaffold(fileName, OpeningTags.PASSWORD_DIALOG, title) {
+    DialogScaffold(fileName, OpeningTags.PASSWORD_DIALOG, title, hasField = true) {
         RoundIcon(if (restoring) colors.accent else colors.accent, colors.soft) { lock(it) }
-        Text(title, color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-        Text(
-            if (restoring) stringResource(R.string.restore_body) else stringResource(R.string.password_body, fileName),
-            color = colors.muted, fontSize = 16.sp,
-        )
+        // The reading order is the title, the explanation, then the field and its buttons, wherever the explanation is drawn: in a short window it is drawn last (below), and without these
+        // indexes TalkBack read it after Open and Cancel (review NIT-3 of tk-35fd466e3ad3). The card is a traversal group, so the indexes order only its own parts; the rest keep 0, in drawing order.
+        Text(title, color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { traversalIndex = -2f })
+        val explanation: @Composable () -> Unit = {
+            Text(
+                if (restoring) stringResource(R.string.restore_body) else stringResource(R.string.password_body, fileName),
+                color = colors.muted, fontSize = 16.sp,
+                modifier = Modifier.semantics { traversalIndex = -1f },
+            )
+        }
+        // in a short window (a phone held sideways) the long explanation goes UNDER the field and its buttons, so the field comes first in the little room there is (tk-35fd466e3ad3)
+        val explanationUnder = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < SHORT_WINDOW
+        if (!explanationUnder) explanation()
         val fieldName = stringResource(R.string.password_label)
         // the visible label is read as the name of the field below (its own spoken name), not on its own as well
         Text(fieldName, color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clearAndSetSemantics { })
@@ -434,38 +562,40 @@ fun PasswordDialog(
             { Text(stringResource(R.string.password_wrong_short), color = colors.danger, fontSize = 16.sp, modifier = Modifier.testTag(OpeningTags.PASSWORD_WRONG_SHORT).clearAndSetSemantics { }) } // NIT-1: heard once (the field's error, the live note), not a third time
         } else null
         FieldNoteAndButtons(short, if (keyPart != null) Modifier.onGloballyPositioned { keyPart.whole = it } else Modifier) {
-        OutlinedTextField(
-            value = field,
-            onValueChange = { field = it; draft.text = it.text },
-            singleLine = true,
-            isError = showError,
-            placeholder = shortError,
-            visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
-            trailingIcon = {
-                Box(
-                    Modifier
-                        .size(48.dp)
-                        .testTag(OpeningTags.PASSWORD_SHOW)
-                        .clickable(role = Role.Button) { visible = !visible }
-                        .semantics { contentDescription = showHideLabel },
-                    contentAlignment = Alignment.Center,
-                ) { Canvas(Modifier.size(24.dp)) { eye(colors.muted, slashed = visible) } }
-            },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = colors.field, unfocusedContainerColor = colors.field, errorContainerColor = colors.field,
-                focusedBorderColor = colors.accent, unfocusedBorderColor = colors.outline, errorBorderColor = colors.danger,
-                focusedTextColor = colors.text, unfocusedTextColor = colors.text, errorTextColor = colors.text,
-            ),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().then(if (keyPart != null) Modifier.onGloballyPositioned { keyPart.field = it } else Modifier)
-                .focusRequester(focus).testTag(OpeningTags.PASSWORD_FIELD).semantics {
-                    contentDescription = fieldName
-                    // the field's own error is the full reason (the text field's default is the generic "Invalid input"); the note below is the live announcement, so it carries no error of its own
-                    if (showError) error(wrongText)
+        HeldKeyboard(across) {
+            OutlinedTextField(
+                value = field,
+                onValueChange = { field = it; draft.text = it.text },
+                singleLine = true,
+                isError = showError,
+                placeholder = shortError,
+                visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                trailingIcon = {
+                    Box(
+                        Modifier
+                            .size(48.dp)
+                            .testTag(OpeningTags.PASSWORD_SHOW)
+                            .clickable(role = Role.Button) { visible = !visible }
+                            .semantics { contentDescription = showHideLabel },
+                        contentAlignment = Alignment.Center,
+                    ) { Canvas(Modifier.size(24.dp)) { eye(colors.muted, slashed = visible) } }
                 },
-        )
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = colors.field, unfocusedContainerColor = colors.field, errorContainerColor = colors.field,
+                    focusedBorderColor = colors.accent, unfocusedBorderColor = colors.outline, errorBorderColor = colors.danger,
+                    focusedTextColor = colors.text, unfocusedTextColor = colors.text, errorTextColor = colors.text,
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().then(if (keyPart != null) Modifier.onGloballyPositioned { keyPart.field = it } else Modifier)
+                    .focusRequester(focus).then(across.modifier).testTag(OpeningTags.PASSWORD_FIELD).semantics {
+                        contentDescription = fieldName
+                        // the field's own error is the full reason (the text field's default is the generic "Invalid input"); the note below is the live announcement, so it carries no error of its own
+                        if (showError) error(wrongText)
+                    },
+            )
+        }
         if (showError) {
             Row(
                 Modifier.testTag(OpeningTags.PASSWORD_WRONG).semantics {
@@ -487,6 +617,7 @@ fun PasswordDialog(
             FilledAction(stringResource(R.string.password_open), OpeningTags.PASSWORD_OPEN, submit)
         }
         }
+        if (explanationUnder) explanation()
     }
 }
 

@@ -324,6 +324,20 @@ class RecentStoreTest {
         assertEquals(com.tworabbitssoftware.foldmark.core.model.ColourTheme.Plum, restarted.colourTheme)
     }
 
+    /** F-99: "Keep screen on while reading" is off by default (also for a damaged value), kept after a restart, and off again after "Reset all settings". */
+    @Test fun keepScreenOnIsOffByDefaultKeptAfterARestartAndOffAfterAReset() {
+        val file = File(tmp.root, "prefs.kv")
+        val prefs = RecentPrefs(file)
+        assertFalse("off by default", prefs.keepScreenOn)
+        prefs.keepScreenOn = true
+        assertTrue("a restart reads it back", RecentPrefs(file).keepScreenOn)
+        prefs.resetAll()
+        assertFalse("Reset all settings turns it off", prefs.keepScreenOn)
+        assertFalse(RecentPrefs(file).keepScreenOn)
+        file.writeText("keep_screen_on=yes please\n")
+        assertFalse("anything but an explicit true reads as off", RecentPrefs(file).keepScreenOn)
+    }
+
     /** F-43, 10 Settings, 09 Privacy: the author name is blank by default, kept after a restart with our letters, one line, and made blank again by "Reset all settings". */
     @Test fun theAuthorNameIsBlankByDefaultKeptAfterARestartAndBlankAfterAReset() {
         val file = File(tmp.root, "prefs.kv")

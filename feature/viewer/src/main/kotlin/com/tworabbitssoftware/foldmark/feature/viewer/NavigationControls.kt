@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -42,6 +46,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -62,7 +68,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Constraints
+import com.tworabbitssoftware.foldmark.ui.design.rememberKeyboardAcrossTurns
 import kotlinx.coroutines.delay
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -92,6 +100,7 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -104,9 +113,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tworabbitssoftware.foldmark.ui.design.FoldmarkTheme
+import com.tworabbitssoftware.foldmark.ui.design.HeldKeyboard
 import com.tworabbitssoftware.foldmark.ui.design.clearOfSystemBars
 import kotlin.math.roundToInt
 
@@ -125,6 +136,9 @@ object NavigationTags {
     const val GO_LAST = "go-to-last"
     const val GO_BACK = "go-to-back"
     const val GO_CLOSE = "go-to-close"
+
+    /** The jump buttons one under the other (a narrow window at a large font size, narrow-360 finding A). */
+    const val GO_JUMPS_STACKED = "go-to-jumps-stacked"
     const val TOP_BAR = "top-bar"
     const val TOP_BAR_BACK = "top-bar-back"
     const val TOP_BAR_NAME = "top-bar-name"
@@ -317,7 +331,7 @@ internal fun JumpBackChip(page: Int, onBack: () -> Unit, onDismiss: () -> Unit, 
  */
 @RestrictTo(RestrictTo.Scope.LIBRARY)
 @Composable
-fun Scrubber(page: Int, pageCount: Int, progress: Float, onScrub: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun Scrubber(page: Int, pageCount: Int, progress: () -> Float, onScrub: (Int) -> Unit, modifier: Modifier = Modifier) {
     val colors = FoldmarkTheme.colors
     val density = LocalDensity.current
     val handleHeight = SCRUBBER_AREA_HEIGHT
@@ -332,7 +346,7 @@ fun Scrubber(page: Int, pageCount: Int, progress: Float, onScrub: (Int) -> Unit,
         // the touch slop (the operator's report on APK 11). `onScrub` is the same: a lambda of an older composition.
         val currentProgress by rememberUpdatedState(progress)
         val currentOnScrub by rememberUpdatedState(onScrub)
-        val shown = if (dragging) dragProgress else progress
+        val shown = { if (dragging) dragProgress else currentProgress() }
         // the bubble: up while dragging and for a moment after, then it fades; its page is the one the drag would land on (what the drag leaves, until it is gone)
         var bubbleUp by remember { mutableStateOf(false) }
         LaunchedEffect(dragging) {
@@ -347,7 +361,7 @@ fun Scrubber(page: Int, pageCount: Int, progress: Float, onScrub: (Int) -> Unit,
         val bubbleAlpha by animateFloatAsState(if (bubbleUp) 1f else 0f, tween(fadeMillis), label = "scrubber bubble")
         Box(
             Modifier
-                .offset(y = with(density) { (shown * travelPx).toDp() })
+                .offset { IntOffset(0, (shown() * travelPx).roundToInt()) }
                 .size(SCRUBBER_AREA_WIDTH, handleHeight)
                 // the area Android must not take for the Back gesture: the handle's own 48 x 64 dp, wherever it is
                 .systemGestureExclusion()
@@ -356,7 +370,7 @@ fun Scrubber(page: Int, pageCount: Int, progress: Float, onScrub: (Int) -> Unit,
                     detectVerticalDragGestures(
                         onDragStart = {
                             dragging = true
-                            dragProgress = currentProgress
+                            dragProgress = currentProgress()
                         },
                         onDragEnd = { dragging = false },
                         onDragCancel = { dragging = false },
@@ -388,7 +402,6 @@ fun Scrubber(page: Int, pageCount: Int, progress: Float, onScrub: (Int) -> Unit,
             }
         }
         if (bubbleUp || bubbleAlpha > 0f) {
-            val handleCentrePx = shown * travelPx + with(density) { handleHeight.toPx() } / 2f
             val gapPx = with(density) { BUBBLE_GAP.roundToPx() }
             ScrubberBubble(
                 page = ScrubberMath.pageAt(dragProgress, pageCount) + 1, pageCount = pageCount,
@@ -396,6 +409,7 @@ fun Scrubber(page: Int, pageCount: Int, progress: Float, onScrub: (Int) -> Unit,
                 modifier = Modifier.graphicsLayer { alpha = bubbleAlpha }.layout { measurable, constraints ->
                     val placeable = measurable.measure(Constraints())
                     layout(constraints.maxWidth, constraints.maxHeight) {
+                        val handleCentrePx = shown() * travelPx + handleHeight.toPx() / 2f
                         val y = (handleCentrePx - placeable.height / 2f).roundToInt().coerceIn(0, (constraints.maxHeight - placeable.height).coerceAtLeast(0))
                         placeable.placeRelative(-gapPx - placeable.width, y)
                     }
@@ -425,12 +439,13 @@ internal fun GoToPageSheet(
 ) {
     val colors = FoldmarkTheme.colors
     val title = stringResource(R.string.go_title)
-    var text by remember { mutableStateOf("") }
+    // SH-09: the typed number is kept through a turn or a fold (06), with the cursor
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
     var outOfRange by remember { mutableStateOf<GoToPageInput.OutOfRange?>(null) }
     val focus = remember { FocusRequester() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     fun go() {
-        when (val input = GoToPage.parse(text, pageCount)) {
+        when (val input = GoToPage.parse(field.text, pageCount)) {
             is GoToPageInput.Valid -> onGo(input.page)
             is GoToPageInput.OutOfRange -> outOfRange = input
             GoToPageInput.Empty -> Unit
@@ -455,6 +470,7 @@ internal fun GoToPageSheet(
         BoxWithConstraints(Modifier.fillMaxWidth()) {
         // At a large font size (the lead's 200 % check) the labels no longer fit in one row beside the field and Go: they get a row of their own.
         val wide = maxWidth >= WIDE_SHEET && androidx.compose.ui.platform.LocalDensity.current.fontScale < LARGE_TEXT_SCALE
+        val sheetWidth = maxWidth
         Column(
             // the keyboard first (imePadding takes the navigation bar's share when it is up), then the scroll, then the navigation bar: the sheet's own insets no longer hold the keyboard (WO-24 fix round 3)
             Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp),
@@ -478,25 +494,29 @@ internal fun GoToPageSheet(
             val fieldName = stringResource(R.string.go_field_label)
             Text(fieldName, color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clearAndSetSemantics { })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = {
-                        // digits only; a new entry takes the old message away
-                        text = it.filter { c -> c in '0'..'9' }.take(9)
-                        outOfRange = null
-                    },
-                    singleLine = true,
-                    isError = outOfRange != null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { go() }),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = colors.field, unfocusedContainerColor = colors.field, errorContainerColor = colors.field,
-                        focusedBorderColor = colors.accent, unfocusedBorderColor = colors.outline, errorBorderColor = colors.danger,
-                        focusedTextColor = colors.text, unfocusedTextColor = colors.text, errorTextColor = colors.text,
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(if (wide) 1.3f else 1f).focusRequester(focus).testTag(NavigationTags.GO_FIELD).semantics { contentDescription = fieldName },
-                )
+                val across = rememberKeyboardAcrossTurns() // here, in the sheet's own window (K10)
+                HeldKeyboard(across) {
+                    OutlinedTextField(
+                        value = field,
+                        onValueChange = {
+                            // digits only; a new entry takes the old message away
+                            val digits = it.text.filter { c -> c in '0'..'9' }.take(9)
+                            if (digits != field.text) outOfRange = null
+                            field = if (digits == it.text) it else it.copy(text = digits)
+                        },
+                        singleLine = true,
+                        isError = outOfRange != null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(onGo = { go() }),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = colors.field, unfocusedContainerColor = colors.field, errorContainerColor = colors.field,
+                            focusedBorderColor = colors.accent, unfocusedBorderColor = colors.outline, errorBorderColor = colors.danger,
+                            focusedTextColor = colors.text, unfocusedTextColor = colors.text, errorTextColor = colors.text,
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(if (wide) 1.3f else 1f).focusRequester(focus).then(across.modifier).testTag(NavigationTags.GO_FIELD).semantics { contentDescription = fieldName },
+                    )
+                }
                 Button(onClick = { go() }, modifier = Modifier.heightIn(min = 56.dp).testTag(NavigationTags.GO_BUTTON)) { Text(stringResource(R.string.go_go)) }
                 if (wide) JumpButtons(backPage, onFirst, onBack, onLast)
             }
@@ -514,8 +534,16 @@ internal fun GoToPageSheet(
                     Text(message, color = colors.danger, fontSize = 14.sp)
                 }
             }
-            // the labels wrap and the three buttons stand as tall as the tallest: "Back to page 21" needs three lines at 200% text on a phone, and a label that is cut loses the page (spec 08: layouts reflow, nothing is cut off)
-            if (!wide) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) { JumpButtons(backPage, onFirst, onBack, onLast, stretch = true) }
+            // the labels wrap and the three buttons stand as tall as the tallest (spec 08: layouts reflow, nothing is cut off); when side by side a label would break inside a word or need more than two
+            // lines (a 360 dp phone at 200% text: "Firs|t", "Bac|k to|pag|e 21"), the buttons stand one under the other, full width (narrow-360, finding A)
+            if (!wide) {
+                val labels = listOfNotNull(stringResource(R.string.go_first_page), backPage?.let { stringResource(R.string.jump_back, formatted(it + 1)) }, stringResource(R.string.go_last_page))
+                if (jumpButtonsFitInARow(sheetWidth - 40.dp, labels)) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) { JumpButtons(backPage, onFirst, onBack, onLast, stretch = true) }
+                } else {
+                    Column(Modifier.fillMaxWidth().testTag(NavigationTags.GO_JUMPS_STACKED), verticalArrangement = Arrangement.spacedBy(8.dp)) { StackedJumpButtons(backPage, onFirst, onBack, onLast) }
+                }
+            }
             if (backPage != null) Text(stringResource(R.string.go_footer, formatted(backPage + 1)), color = colors.muted, fontSize = 14.sp)
         }
         }
@@ -527,6 +555,40 @@ private val WIDE_SHEET = 520.dp
 
 /** From this font scale on, the jump buttons leave the field's row. */
 private const val LARGE_TEXT_SCALE = 1.3f
+
+/** The gap between two jump buttons side by side. */
+private val JUMP_GAP = 8.dp
+
+/**
+ * Whether the jump buttons can share a row [rowWidth] wide: each label, in its equal share less the button's own side padding, keeps every word whole and needs at most two lines. Measured with the
+ * buttons' own text style, so it follows the font size.
+ */
+@Composable
+private fun jumpButtonsFitInARow(rowWidth: Dp, labels: List<String>): Boolean {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    val density = LocalDensity.current
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val sides = ButtonDefaults.ContentPadding.calculateLeftPadding(direction) + ButtonDefaults.ContentPadding.calculateRightPadding(direction)
+    val textPx = with(density) { ((rowWidth - JUMP_GAP * (labels.size - 1)) / labels.size - sides).toPx() }.toInt()
+    return remember(labels, textPx, style, density) {
+        textPx > 0 && labels.all { label ->
+            label.split(' ').filter { it.isNotEmpty() }.all { word -> measurer.measure(word, style, softWrap = false, maxLines = 1).size.width <= textPx } &&
+                measurer.measure(label, style, constraints = Constraints(maxWidth = textPx)).lineCount <= 2
+        }
+    }
+}
+
+/** The jump buttons one under the other, full width, at least 48 dp high (a narrow window at a large font size). */
+@Composable
+private fun StackedJumpButtons(backPage: Int?, onFirst: () -> Unit, onBack: () -> Unit, onLast: () -> Unit) {
+    val each = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+    OutlinedButton(onClick = onFirst, modifier = each.testTag(NavigationTags.GO_FIRST)) { Text(stringResource(R.string.go_first_page)) }
+    if (backPage != null) {
+        OutlinedButton(onClick = onBack, modifier = each.testTag(NavigationTags.GO_BACK)) { Text(stringResource(R.string.jump_back, formatted(backPage + 1))) }
+    }
+    OutlinedButton(onClick = onLast, modifier = each.testTag(NavigationTags.GO_LAST)) { Text(stringResource(R.string.go_last_page)) }
+}
 
 /** First page, "Back to page N" (while there is a step) and Last page: equal shares of the row they are in. */
 @Composable
@@ -552,6 +614,9 @@ private fun RowScope.JumpButtons(backPage: Int?, onFirst: () -> Unit, onBack: ()
  * "Notices": it stays after the read-only note is closed; spoken as "Read-only document. Changes can't be saved into this file."). The Document menu button goes in
  * [trailing]. The bar lies under the status bar's inset and keeps clear of a side bar or a cutout; above the pages, it follows the reading-place rule: the pages move by
  * exactly its height when it appears or goes.
+ *
+ * **From 130 % text the name gets its own row** under Back and the actions (08, "Text size": "the file name gets its own row", Q-15): at 200 % on a 360 dp phone the actions take the whole row and the name
+ * was left with ".." (tk-e45fe52fbcbd). The name keeps one line there, cut with an ellipsis only when it is longer than the whole bar; TalkBack still reads Back, then the name, then the actions.
  */
 @Composable
 fun DocumentTopBar(
@@ -565,25 +630,10 @@ fun DocumentTopBar(
     val backLabel = stringResource(R.string.topbar_back)
     val signText = stringResource(R.string.topbar_read_only)
     val signSpoken = stringResource(R.string.topbar_read_only_spoken)
-    Row(
-        modifier
-            .fillMaxWidth()
-            .background(colors.bar)
-            .statusBarsPadding()
-            .clearOfSystemBars(WindowInsetsSides.Horizontal)
-            .height(56.dp)
-            .testTag(NavigationTags.TOP_BAR),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(56.dp)
-                .clickable(role = Role.Button, onClick = onBack)
-                .semantics { contentDescription = backLabel }
-                .testTag(NavigationTags.TOP_BAR_BACK),
-            contentAlignment = Alignment.Center,
-        ) { Canvas(Modifier.size(24.dp)) { backChevron(colors.text) } }
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val largeText = androidx.compose.ui.platform.LocalDensity.current.fontScale >= LARGE_TEXT_SCALE
+    // the name and the "Read-only" sign: beside Back and the actions, or (large text) on a row of their own
+    val nameAndSign: @Composable (Modifier) -> Unit = { rowModifier ->
+        Row(rowModifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 name, color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false).testTag(NavigationTags.TOP_BAR_NAME).semantics { heading() },
@@ -600,7 +650,31 @@ fun DocumentTopBar(
                 )
             }
         }
-        Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) { trailing() }
+    }
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(colors.bar)
+            .statusBarsPadding()
+            .clearOfSystemBars(WindowInsetsSides.Horizontal)
+            .testTag(NavigationTags.TOP_BAR)
+            .semantics { isTraversalGroup = true },
+    ) {
+        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(56.dp)
+                    .clickable(role = Role.Button, onClick = onBack)
+                    .semantics { contentDescription = backLabel; if (largeText) traversalIndex = -2f }
+                    .testTag(NavigationTags.TOP_BAR_BACK),
+                contentAlignment = Alignment.Center,
+            ) { Canvas(Modifier.size(24.dp)) { backChevron(colors.text) } }
+            if (largeText) Spacer(Modifier.weight(1f)) else nameAndSign(Modifier.weight(1f))
+            Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) { trailing() }
+        }
+        // the name's row is a traversal group, so that its index orders it as one unit: Compose ignores an index on a plain Row (it is left out of the order and its children keep their own, 0), and TalkBack
+        // then read the name after the actions (the review's MINOR-1, rq-b10004fcaf39)
+        if (largeText) nameAndSign(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp).semantics { isTraversalGroup = true; traversalIndex = -1f })
     }
 }
 

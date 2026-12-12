@@ -253,6 +253,7 @@ class SettingsRealTouchInstrumentedTest {
                 RealTouch.assertClear("Cancel in its question", node(SettingsTags.DRAFTS_CANCEL), popupSafe)
                 RealTouch.tap(node(SettingsTags.DRAFTS_CANCEL))
                 gone(SettingsTags.DRAFTS_DIALOG)
+                settle() // the question's window goes after its content: a tap at once on "Delete all drafts" could land on it and be lost (seen once on pdf-phone-360, rq-b10004fcaf39)
                 assertEquals("Cancel deleted nothing", 1, app().editLedgers.forDocument(idB).unsavedCount.value)
                 touch("Delete all drafts", SettingsTags.DRAFTS_DELETE, safe)
                 waitForTag(SettingsTags.DRAFTS_DIALOG)
@@ -326,6 +327,11 @@ class SettingsRealTouchInstrumentedTest {
                     "on the menu button"
                 }, effect = { exists(MenuTags.row(DocumentMenuRowId.Settings)) })
                 waitForTag(MenuTags.row(DocumentMenuRowId.Settings))
+                settle()
+                // The menu scrolls when it is long (06, SH-04: "scrolls if long"). Night reading's Page colours row made it taller than a 360 dp window held sideways (the Settings row ended at 1212 px in a 1080 px
+                // window, tk-f0b950741934), so the Settings row is scrolled into view first, as the sheets' tests do. The real touch below proves that the row works once it is scrolled to (the scroll here is a semantics one), not that a finger swipe scrolls the menu.
+                runCatching { compose.onNodeWithTag(MenuTags.row(DocumentMenuRowId.Settings), useUnmergedTree = true).performScrollTo() }
+                compose.waitForIdle()
                 settle()
                 // the menu is a popup drawn over the title bar: its rows are checked against the real bars only
                 val popupSafe = RealTouch.safeArea(scenario, belowTitleBar = false)

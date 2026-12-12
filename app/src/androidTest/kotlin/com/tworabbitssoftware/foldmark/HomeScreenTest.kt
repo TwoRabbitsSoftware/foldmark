@@ -3,6 +3,7 @@
 package com.tworabbitssoftware.foldmark
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tworabbitssoftware.foldmark.core.model.DocumentId
@@ -298,6 +300,52 @@ class HomeScreenTest {
         val noTime = plain.copy(entry = plain.entry.copy(lastOpenedMillis = 0L))
         show(list(noTime))
         compose.onNodeWithTag(HomeTags.subtitle(noTime.entry.id), useUnmergedTree = true).assertTextEquals("Downloads · page 3 of 20")
+    }
+
+    /**
+     * Review NIT-2 of tk-35fd466e3ad3: in a window that is short AND narrow (a phone's half in split screen, 360 x 380 dp) the top bar's title shares its row with "Open file", Settings and Help, and it
+     * stays ONE line, cut with an ellipsis (it wrapped to several lines). Home is drawn at that size and is given a window of that size (`LocalWindowInfo`, which Home asks), so no display change is needed.
+     */
+    @Test fun inAShortNarrowWindowTheTitleIsOneLineBesideOpenFileSettingsAndHelp() {
+        compose.setContent {
+            val real = androidx.compose.ui.platform.LocalWindowInfo.current
+            val size = with(LocalDensity.current) { androidx.compose.ui.unit.IntSize(360.dp.roundToPx(), 380.dp.roundToPx()) }
+            val window = androidx.compose.runtime.remember(real, size) {
+                object : androidx.compose.ui.platform.WindowInfo by real {
+                    override val containerSize: androidx.compose.ui.unit.IntSize get() = size
+                }
+            }
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalWindowInfo provides window) {
+                FoldmarkTheme {
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.requiredSize(360.dp, 380.dp)) {
+                        HomeScreen(
+                            state = list(unsaved, plain),
+                            nowMillis = now,
+                            thumbnail = { null },
+                            onOpenFile = { openFile++ },
+                            onOpen = {},
+                            onFindFile = {},
+                            onRemove = { _, _ -> },
+                            onOpenSettings = {},
+                            onHelp = {},
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        // the short window's bar: "Open file" is in it, beside Settings and Help, on the title's row
+        val title = compose.onNodeWithTag(HomeTags.TITLE).fetchSemanticsNode()
+        for (tag in listOf(HomeTags.OPEN_FILE, HomeTags.SETTINGS, HomeTags.HELP)) {
+            val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+            val middle = node.positionInRoot.y + node.size.height / 2f
+            assertTrue("$tag is on the title's row (its middle at $middle, the title ${title.positionInRoot.y}..${title.positionInRoot.y + title.size.height})", middle >= title.positionInRoot.y && middle <= title.positionInRoot.y + title.size.height)
+        }
+        val layouts = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
+        title.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        assertEquals("the title \"${layouts.single().layoutInput.text}\" is one line (it is ${title.size.width} px wide)", 1, layouts.single().lineCount)
+        // and TalkBack still gets the whole title
+        compose.onNodeWithTag(HomeTags.TITLE).assertTextEquals("Recent files")
     }
 
     // ---------------------------------------------------------------- the screenshots (light and dark, 200% text)

@@ -156,6 +156,13 @@ class HomeRealTouchInstrumentedTest {
                 for ((what, tag) in listOf("entry A" to HomeTags.row(idA), "menu of A" to HomeTags.more(idA), "entry B" to HomeTags.row(idB), "menu of B" to HomeTags.more(idB), "Open a file" to HomeTags.OPEN_FILE)) {
                     RealTouch.assertClear(what, node(tag), safe)
                 }
+                // and nothing floats over an entry (tk-35fd466e3ad3): on a short window (a 360 dp phone held sideways) the floating "Open a file" lay over an entry's menu, and a tap meant for the
+                // menu opened the file picker; there it is a button of the top bar now
+                val openFile = node(HomeTags.OPEN_FILE).boundsInWindow
+                for ((what, tag) in listOf("menu of A" to HomeTags.more(idA), "menu of B" to HomeTags.more(idB), "entry A" to HomeTags.row(idA), "entry B" to HomeTags.row(idB))) {
+                    val under = node(tag).boundsInWindow
+                    assertFalse("Open a file $openFile lies over the $what $under", openFile.overlaps(under))
+                }
 
                 // Open a file: the system picker comes
                 tapForReal(HomeTags.OPEN_FILE)

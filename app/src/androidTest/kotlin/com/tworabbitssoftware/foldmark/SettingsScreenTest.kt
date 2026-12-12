@@ -68,8 +68,10 @@ class SettingsScreenTest {
         var preview = ClearPreview(clearable = 3, staying = 2)
         var report = DraftsReport(emptyList())
         override fun setRememberPosition(on: Boolean) { calls += "position=$on" }
+        override fun setKeepScreenOn(on: Boolean) { calls += "keepScreenOn=$on" }
         override fun setDefaultZoom(zoom: DefaultZoom) { calls += "zoom=${zoom.key}" }
         override fun setAskBeforeLinks(on: Boolean) { calls += "links=$on" }
+        override fun setPageColors(colors: com.tworabbitssoftware.foldmark.core.model.PageColors) { calls += "pages=${colors.key}" }
         override suspend fun deleteSavedSignatures(): Boolean { calls += "deleteSignatures"; return true }
         override fun setDrawWithStylusOnly(on: Boolean) { calls += "stylus=$on" }
         var onAuthor: (String) -> Unit = {}
@@ -127,7 +129,7 @@ class SettingsScreenTest {
         for (t in listOf(
             SettingsTags.choice("mode", "system"), SettingsTags.choice("mode", "light"), SettingsTags.choice("mode", "dark"),
             SettingsTags.choice("theme", "ink"), SettingsTags.choice("theme", "sage"), SettingsTags.choice("theme", "plum"), SettingsTags.choice("theme", "ember"), SettingsTags.choice("theme", "wallpaper"),
-            SettingsTags.REMEMBER_POSITION, SettingsTags.choice("zoom", "fit_width"), SettingsTags.choice("zoom", "fit_page"), SettingsTags.ASK_LINKS,
+            SettingsTags.REMEMBER_POSITION, SettingsTags.choice("zoom", "fit_width"), SettingsTags.choice("zoom", "fit_page"), SettingsTags.ASK_LINKS, SettingsTags.KEEP_SCREEN_ON,
             SettingsTags.SAVE_AUTOMATICALLY, SettingsTags.REMEMBER_RECENT, SettingsTags.CLEAR_RECENT, SettingsTags.DELETE_DRAFTS, SettingsTags.RESET_ALL,
         )) tag(t).performScrollTo().assertIsDisplayed()
         assertTrue("without a Help screen there is no Help row, not a dead one", compose.onAllNodesWithTagCount(SettingsTags.HELP) == 0)
@@ -160,6 +162,7 @@ class SettingsScreenTest {
         tag(SettingsTags.REMEMBER_RECENT).performScrollTo().assertIsOn()
         tag(SettingsTags.REMEMBER_POSITION).performScrollTo().assertIsOn()
         tag(SettingsTags.ASK_LINKS).performScrollTo().assertIsOn()
+        tag(SettingsTags.KEEP_SCREEN_ON).performScrollTo().assertIsOff() // F-99: off by default
         tag(SettingsTags.choice("zoom", "fit_width")).performScrollTo().assertIsSelected()
         tag(SettingsTags.choice("mode", "system")).assertIsSelected()
         tag(SettingsTags.choice("theme", "ink")).assertIsSelected()
@@ -171,10 +174,11 @@ class SettingsScreenTest {
         tapped(SettingsTags.REMEMBER_RECENT)
         tapped(SettingsTags.REMEMBER_POSITION)
         tapped(SettingsTags.ASK_LINKS)
+        tapped(SettingsTags.KEEP_SCREEN_ON)
         tapped(SettingsTags.choice("zoom", "fit_page"))
         tapped(SettingsTags.choice("mode", "dark"))
         tapped(SettingsTags.choice("theme", "plum"))
-        assertEquals(listOf("autosave=true", "recent=false", "position=false", "links=false", "zoom=fit_page", "mode=dark", "theme=plum"), actions.calls)
+        assertEquals(listOf("autosave=true", "recent=false", "position=false", "links=false", "keepScreenOn=true", "zoom=fit_page", "mode=dark", "theme=plum"), actions.calls)
     }
 
     @Test fun theStateTheAppGivesIsWhatTheScreenShows() {
@@ -184,6 +188,18 @@ class SettingsScreenTest {
         tag(SettingsTags.choice("zoom", "fit_page")).performScrollTo().assertIsSelected()
         tag(SettingsTags.choice("mode", "dark")).assertIsSelected()
         tag(SettingsTags.choice("theme", "ember")).assertIsSelected()
+    }
+
+    /** F-20: the Reading group's "Page colours" row: Normal, Dim and Night, the stored choice selected, Normal by default, and a choice sent at once. */
+    @Test fun thePageColoursRowShowsTheChoiceAndSendsANewOneAtOnce() {
+        show()
+        tag(SettingsTags.choice("page_colors", "normal")).performScrollTo().assertIsSelected()
+        compose.onNodeWithText("Makes pages easier on the eyes in the dark. Your file doesn't change.", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        tapped(SettingsTags.choice("page_colors", "night"))
+        tapped(SettingsTags.choice("page_colors", "dim"))
+        assertEquals(listOf("pages=night", "pages=dim"), actions.calls)
+        compose.runOnUiThread { state = SettingsState(pageColors = com.tworabbitssoftware.foldmark.core.model.PageColors.Night) }
+        tag(SettingsTags.choice("page_colors", "night")).performScrollTo().assertIsSelected()
     }
 
     @Test fun backLeavesSettings() {

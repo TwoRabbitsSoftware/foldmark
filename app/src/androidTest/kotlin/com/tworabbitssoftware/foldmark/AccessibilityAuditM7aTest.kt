@@ -368,7 +368,7 @@ class AccessibilityAuditM7aTest {
         val tags = { set: Set<String> -> set.map { it.substringBefore('@') }.toSet() }
         if (modal) {
             // a menu or a sheet is modal: the focus stays inside it and the controls behind it are not reached (right); what must be true is that the keyboard reaches its own controls and a way out
-            if (focused.isEmpty()) gap(screen, "keyboard", "Tab reached no control of the modal") else ok(screen, "keyboard", "its own controls: ${tags(focused).size} reached by Tab (${tags(focused).joinToString()}); a menu or sheet that is not a window of its own (the forms' choice list) also lets Tab reach the top bar and Save: cut-list line")
+            if (focused.isEmpty()) gap(screen, "keyboard", "Tab reached no control of the modal") else ok(screen, "keyboard", "its own controls: ${tags(focused).size} reached by Tab (${tags(focused).joinToString()})")
             return
         }
         val missed = tags(clickable) - tags(focused)
@@ -419,10 +419,7 @@ class AccessibilityAuditM7aTest {
     private fun click(tag: String) = compose.onNodeWithTag(tag).performClick()
 
     private fun enterAnnotateMode() {
-        compose.waitFor("the Annotate button, usable (the engine has said what the author allows)") {
-            compose.present(AnnotateTags.ENTER) && !compose.onNodeWithTag(AnnotateTags.ENTER).fetchSemanticsNode().config.contains(SemanticsProperties.StateDescription)
-        }
-        click(AnnotateTags.ENTER)
+        compose.enterAnnotateModeThroughTheMenu()
         compose.waitFor("the tools of annotate mode") { compose.present(AnnotateTags.TOOL_ROW) || compose.present(AnnotateTags.RAIL) }
         compose.waitForIdle()
     }
@@ -548,6 +545,63 @@ class AccessibilityAuditM7aTest {
 
             longPressWord(session, "Cuprija")
             audit("SH-07 the selection and its menu", withKeyboard)
+        }
+        marksInReadingScreens(withKeyboard)
+        keepALineScreens(withKeyboard)
+    }
+
+    /**
+     * F-71 (cycle keep-a-copy): **the keep line** of a file that came through Open with ("From *source* · Save a copy": its button spoken "Save a copy to this phone", its close "Hide this line") and **the Save a copy sheet** (its name field,
+     * "Saves to Downloads" with Change, Save and Cancel), in each look; the keyboard walk in the light look.
+     */
+    private fun keepALineScreens(withKeyboard: Boolean) {
+        val provider = DeviceProvider(context, "normal", textDocument(), displayName = "Cacak Sabac.pdf")
+        app().typeLookup = { "application/pdf" }
+        app().nameLookup = { "Cacak Sabac.pdf" }
+        val view = android.content.Intent(android.content.Intent.ACTION_VIEW).setClass(context, MainActivity::class.java).setDataAndType(android.net.Uri.parse(provider.address), "application/pdf")
+        androidx.test.core.app.ActivityScenario.launch<MainActivity>(view).use {
+            compose.waitFor("the first page") { compose.present(ViewerTags.page(0)) }
+            compose.waitFor("the keep line") { compose.present(com.tworabbitssoftware.foldmark.feature.viewer.KeepLineTags.LINE) }
+            audit("the keep line (S-02)", withKeyboard)
+            click(com.tworabbitssoftware.foldmark.feature.viewer.KeepLineTags.SAVE)
+            compose.waitFor("the Save a copy sheet") { compose.present(com.tworabbitssoftware.foldmark.feature.recovery.SaveCopyTags.SHEET) }
+            audit("the Save a copy sheet", withKeyboard, modal = true)
+            // as the other sheets: after the keyboard walk the keyboard is up, and a tap on Cancel would be checked with the layout it leaves; Back closes the keyboard first and then the sheet
+            var backs = 0
+            while (compose.present(com.tworabbitssoftware.foldmark.feature.recovery.SaveCopyTags.SHEET) && backs++ < 4) closeSheetsWithBack()
+            compose.waitFor("the sheet to close") { !compose.present(com.tworabbitssoftware.foldmark.feature.recovery.SaveCopyTags.SHEET) }
+        }
+    }
+
+    /**
+     * F-43 (cycle marks-in-reading): **SH-06 in reading mode** (a mark selected by a tap in S-02, with "Mark deleted" and its Undo) and **"Marks on this page"** (the page's accessibility action and its list), in
+     * each look; the keyboard walk in the light look.
+     */
+    private fun marksInReadingScreens(withKeyboard: Boolean) {
+        compose.withOpenDocument(context, textDocument()) { session ->
+            val controller = app().annotateOf(MAIN_WINDOW, session)
+            compose.waitFor("what the file allows") { controller.annotateAllowed.value != null }
+            val a = compose.wordRect(session, "Cacak")
+            val b = compose.wordRect(session, "Cuprija")
+            compose.blockingWithClock { controller.markBetween(ToolKind.Highlight, TextPoint(0, a.left + 1f, a.centre.y), TextPoint(0, b.right - 1f, b.centre.y)) }
+            compose.waitFor("the mark") { compose.blockingWithClock { session.annotationsAt(0, a.centre.x, a.centre.y) }.isNotEmpty() }
+            // the reading-mode tap (the viewer asks it once the double-tap time has passed): the mark is selected, SH-06 shows, still reading mode
+            compose.blockingWithClock { controller.readingTap(0, a.centre.x, a.centre.y) }
+            compose.waitFor("SH-06 in reading mode") { compose.present(AnnotateTags.SHEET) }
+            audit("SH-06 in reading mode (S-02)", withKeyboard)
+            click(AnnotateTags.SHEET_DELETE)
+            compose.waitFor("the Mark deleted message in reading mode") { compose.present(AnnotateTags.NOTICE) }
+            audit("S-02 the Mark deleted message with Undo", withKeyboard)
+            click(AnnotateTags.NOTICE_UNDO)
+            compose.waitFor("the mark back") { compose.blockingWithClock { session.annotationsAt(0, a.centre.x, a.centre.y) }.isNotEmpty() }
+            // "Marks on this page": the page's own action, as TalkBack offers it
+            val node = compose.onNodeWithTag(ViewerTags.page(0)).fetchSemanticsNode()
+            val action = node.config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].first { it.label == "Marks on this page" }
+            instrumentation.runOnMainSync { action.action() }
+            compose.waitFor("the list") { compose.present(AnnotateTags.MARKS_LIST) }
+            audit("Marks on this page", withKeyboard, modal = true)
+            closeSheetsWithBack()
+            compose.waitFor("the list to close") { !compose.present(AnnotateTags.MARKS_LIST) }
         }
     }
 
@@ -795,6 +849,23 @@ class AccessibilityAuditM7aTest {
     @Test fun annotateAtTwoHundredPercentText() = withLook("200%", dark = false, fontScale = 2f) { annotateScreens(withKeyboard = false) }
 
     @Test fun viewerInTheDarkAtTwoHundredPercentText() = withLook("dark 200%", dark = true, fontScale = 2f) { viewerScreens(withKeyboard = false) }
+
+    /** F-20: the viewer's screens (S-02, SH-04 with its Page colours row) on Night pages: the overlays and the menu over a dark page. */
+    @Test fun viewerWithNightPages() = withLook("night pages", dark = false, fontScale = 1f) { withNightPages { viewerScreens(withKeyboard = false) } }
+
+    /** F-20: annotate mode's screens (S-03) on Night pages. */
+    @Test fun annotateWithNightPages() = withLook("night pages", dark = false, fontScale = 1f) { withNightPages { annotateScreens(withKeyboard = false) } }
+
+    private fun withNightPages(body: () -> Unit) {
+        pageColorsAfterReset = com.tworabbitssoftware.foldmark.core.model.PageColors.Night
+        try {
+            app().home.prefs.pageColors = com.tworabbitssoftware.foldmark.core.model.PageColors.Night
+            body()
+        } finally {
+            pageColorsAfterReset = null
+            app().home.prefs.pageColors = com.tworabbitssoftware.foldmark.core.model.PageColors.Normal
+        }
+    }
 
     @Test fun annotateInTheDarkAtTwoHundredPercentText() = withLook("dark 200%", dark = true, fontScale = 2f) { annotateScreens(withKeyboard = false) }
 

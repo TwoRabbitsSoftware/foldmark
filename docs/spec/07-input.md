@@ -11,12 +11,12 @@ never changes the tool; the tool's spoken name is the same with or without the l
 
 | Gesture | Reading (S-02) | Annotate mode (S-03), drawing tool active | Page organiser (S-05, v1) |
 |---|---|---|---|
-| Tap | Show or hide the bars; follow a link; focus a form field (selecting an annotation here is v1; in the MVP it is S-03's, cycle 64) | Draw a dot; place a note or text box | Open the page; in selection mode, toggle selection |
+| Tap | The controls over the page first; with a field active, end the filling; with text selected, clear it; on a search hit, select the hit; then focus a form field; follow a link; **select a mark** (SH-06; cycle marks-in-reading, F-43); otherwise show or hide the bars. In that order (F-43). A double-tap zooms, on a mark too; a single tap is decided after the double-tap time | Draw a dot; place a note or text box | Open the page; in selection mode, toggle selection |
 | Double-tap | Zoom into the column; again to zoom back | Nothing (avoids zooming by accident while drawing) | Open the page |
-| Long-press | Select a word (selecting an annotation here is v1, cycle 64) | Nothing (use the Select tool) | Start selection mode |
+| Long-press | Select a word (SH-07 offers "Change mark" when the word lies in a mark, cycle marks-in-reading) | Nothing (use the Select tool) | Start selection mode |
 | Long-press and drag | Extend the selection | - | Drag the page to reorder |
-| One-finger drag | Scroll or pan | Draw or mark | Scroll |
-| Two-finger drag | Scroll or pan | Scroll or pan | Scroll |
+| One-finger drag | Scroll; zoomed in, the page follows the finger in any direction (F-11, cycle free-pan) | Draw or mark (never pans). With the Select tool: as in reading (zoomed in, the page follows the finger in any direction) | Scroll |
+| Two-finger drag | Scroll or pan, in any direction | Scroll or pan, in any direction (how the page moves in annotate mode) | Scroll |
 | Pinch | Zoom | Zoom | Change picture size (optional) |
 | Swipe sideways | Turn the page in page-by-page mode (v1) | - | - |
 | Screen-edge swipe | Left to Android's Back gesture, except on the scrubber's 48 × 64 dp area (F-12) | Same | Same |
@@ -110,7 +110,8 @@ focus [P §6.4]. The zoom keys follow Jetpack PDF's own choices [P §6.4]. The l
 | Ctrl+Z / Ctrl+Shift+Z (also Ctrl+Y) | Undo / redo |
 | Ctrl+S / Ctrl+Shift+S | Save / Save a copy |
 | Ctrl+P | Print (v1) |
-| Delete | Delete the selected annotation |
+| Delete | Delete the selected annotation (in S-02 too, cycle marks-in-reading) |
+| Menu / Shift+F10 | Marks on this page (F-43): the list of the current page's marks. Only when no text field has focus |
 | Ctrl+B | Navigation panel (SH-01) |
 | Alt+Left | The jump-back control: back to the position before the last jump (F-12). Not the same as system Back |
 | Ctrl+W | Close the document (D-02 if there are unsaved changes) |

@@ -6,6 +6,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.system.Os
 import java.io.Closeable
@@ -62,8 +63,22 @@ interface TargetIo {
     fun openWrite(address: String, mode: String): WriteSink
 }
 
-/** [TargetIo] over Android's content resolver: `content://` addresses of documents providers. */
-class ResolverTargetIo(private val resolver: ContentResolver) : TargetIo {
+/**
+ * [TargetIo] over Android's content resolver: `content://` addresses of documents providers, and the app's own files in Downloads.
+ *
+ * [ownPackage] is the running app's package (the test and store builds differ). Null: no file of the media store counts as writable.
+ */
+class ResolverTargetIo(private val resolver: ContentResolver, private val ownPackage: String? = null) : TargetIo {
+    /**
+     * True for a file of the media store's Downloads that **this app made**: the media store keeps the maker's package (Android 10 and later). Asking it needs no stored list that could fall out of step,
+     * and after a reinstall the old files are no longer the app's (Save then offers Save a copy).
+     */
+    private fun isOwnDownload(address: String): Boolean = ownPackage != null && DownloadsStore.isDownloadsAddress(address) && try {
+        resolver.query(Uri.parse(address), arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME), null, null, null)?.use { it.moveToFirst() && it.getString(0) == ownPackage } == true
+    } catch (_: Exception) {
+        false
+    }
+
     override fun meta(address: String): TargetMeta? = try {
         val columns = arrayOf(
             DocumentsContract.Document.COLUMN_SIZE,
@@ -71,8 +86,15 @@ class ResolverTargetIo(private val resolver: ContentResolver) : TargetIo {
             DocumentsContract.Document.COLUMN_FLAGS,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
         )
-        // Columns are read by NAME: a provider may give other columns, in another order, or fewer than asked (FileProvider and MediaStore addresses do).
-        resolver.query(Uri.parse(address), columns, null, null, null)?.use { cursor ->
+        // Columns are read by NAME: a provider may give other columns, in another order, or fewer than asked (FileProvider addresses do).
+        // The media store (a file of Downloads) refuses a column it does not have: then everything it has is asked for.
+        val uri = Uri.parse(address)
+        val answer = try {
+            resolver.query(uri, columns, null, null, null)
+        } catch (_: IllegalArgumentException) {
+            resolver.query(uri, null, null, null, null)
+        }
+        answer?.use { cursor ->
             if (!cursor.moveToFirst()) {
                 null
             } else {
@@ -83,7 +105,9 @@ class ResolverTargetIo(private val resolver: ContentResolver) : TargetIo {
                 TargetMeta(
                     sizeBytes = longOf(DocumentsContract.Document.COLUMN_SIZE) ?: longOf(OpenableColumns.SIZE),
                     modifiedMillis = longOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED),
-                    supportsWrite = flagsAt >= 0 && !cursor.isNull(flagsAt) && (cursor.getInt(flagsAt) and DocumentsContract.Document.FLAG_SUPPORTS_WRITE) != 0,
+                    // The media store gives no flags: only a file of Downloads that Foldmark made (F-71) counts as writable there.
+                    supportsWrite = isOwnDownload(address) ||
+                        (flagsAt >= 0 && !cursor.isNull(flagsAt) && (cursor.getInt(flagsAt) and DocumentsContract.Document.FLAG_SUPPORTS_WRITE) != 0),
                     displayName = if (nameAt < 0 || cursor.isNull(nameAt)) null else cursor.getString(nameAt),
                 )
             }

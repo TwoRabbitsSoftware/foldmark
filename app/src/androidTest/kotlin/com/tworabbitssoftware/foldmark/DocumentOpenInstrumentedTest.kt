@@ -63,6 +63,7 @@ class DocumentOpenInstrumentedTest {
         val provider = DeviceProvider(context, "no-seek", plain)
         val s = openAndWait(provider.address)
         assertEquals(SessionState.Open(3), s.state.value)
+        assertTrue("the working copy is attached", waitFor { s.workingCopy.value != null }) // a moment after the session is Open
         val copy = s.workingCopy.value!!
         assertTrue(copy.readBytes().contentEquals(plain))
         assertTrue("in the app's files folder, not the cache", copy.path.startsWith(context.filesDir.path) && !copy.path.startsWith(context.cacheDir.path))

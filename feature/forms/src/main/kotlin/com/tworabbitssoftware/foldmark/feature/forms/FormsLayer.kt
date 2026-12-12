@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -68,8 +70,14 @@ import com.tworabbitssoftware.foldmark.core.model.FormFieldKind
 import com.tworabbitssoftware.foldmark.core.model.FormFields
 import com.tworabbitssoftware.foldmark.core.session.DocumentSession
 import com.tworabbitssoftware.foldmark.feature.viewer.ViewerState
+import com.tworabbitssoftware.foldmark.feature.viewer.paper
+import com.tworabbitssoftware.foldmark.feature.viewer.shown
 import com.tworabbitssoftware.foldmark.ui.design.FoldmarkTheme
+import com.tworabbitssoftware.foldmark.ui.design.HeldKeyboard
 import com.tworabbitssoftware.foldmark.ui.design.clearOfSystemBars
+import com.tworabbitssoftware.foldmark.ui.design.pageAreaInsets
+import com.tworabbitssoftware.foldmark.ui.design.rememberFieldValue
+import com.tworabbitssoftware.foldmark.ui.design.rememberKeyboardAcrossTurns
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -110,7 +118,7 @@ fun BoxScope.FormsLayer(controller: FormsController, session: DocumentSession, v
     // (WO-24 phase B round 4: an effect keyed on the field and the bar was started, and cancelled without a restart, when the keyboard came, for the last field of the last page; the logs show its steps stop there.)
     // The steps only measure and move the list: no reveal here (it asks the engine for the page's size, which does not come back while the engine is busy with the entry just typed).
     LaunchedEffect(controller, viewer) {
-        snapshotFlow { Triple(controller.activeField?.id, viewer.bottomBarTopPx.roundToInt().takeIf { viewer.bottomBarTopPx != Float.POSITIVE_INFINITY }, viewer.bottomBarCoverPx.roundToInt()) }
+        snapshotFlow { Triple(controller.activeField?.let { it.id to it.page }, viewer.bottomBarTopPx.roundToInt().takeIf { viewer.bottomBarTopPx != Float.POSITIVE_INFINITY }, viewer.bottomBarCoverPx.roundToInt()) }
             .collectLatest { _ ->
                 val f = controller.activeField ?: return@collectLatest
                 viewer.note { "'${f.label}' steps start (cover ${viewer.bottomBarCoverPx.toInt()}, bar ${viewer.bottomBarTopPx.toInt()})" }
@@ -149,7 +157,9 @@ fun BoxScope.FormsLayer(controller: FormsController, session: DocumentSession, v
         DisposableEffect(viewer) { onDispose { viewer.bottomBarTopPx = Float.POSITIVE_INFINITY; viewer.bottomBarCoverPx = 0f; viewer.formsEditing = false } }
         SideEffect { viewer.formsEditing = controller.editing && field != null }
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().clearOfSystemBars(WindowInsetsSides.Horizontal)
+            // the bottom too: with no keyboard (a check box, a choice) the bar stood under the 3-button navigation bar, its Next under Back (day 8, the realme). The page area's insets leave the keyboard out and count
+            // only the part of the bar inside the window, and the keyboard's own padding (the Row above, while a field is edited) has used them up, so above the keyboard the bar stays where it was
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().clearOfSystemBars(WindowInsetsSides.Horizontal).windowInsetsPadding(pageAreaInsets.only(WindowInsetsSides.Bottom))
                 .onGloballyPositioned {
                     viewer.barCoordinates = it
                     viewer.bottomBarTopPx = if (it.size.height > 0) it.positionInRoot().y else Float.POSITIVE_INFINITY
@@ -159,6 +169,9 @@ fun BoxScope.FormsLayer(controller: FormsController, session: DocumentSession, v
         ) {
             controller.message?.let { FormMessageLine(it, onGone = controller::clearMessage) }
             val bar = controller.barState()
+            // the pick list closed and the field is still the one being filled: the focus goes to the field's place in the bar
+            val fieldFocus = remember { FocusRequester() }
+            var backToField by remember { mutableStateOf(false) }
             if (controller.sheetOpen) {
                 val sheetField = controller.sheetField()
                 if (sheetField != null && bar != null) {
@@ -166,7 +179,7 @@ fun BoxScope.FormsLayer(controller: FormsController, session: DocumentSession, v
                         field = sheetField, position = bar.position, count = bar.count,
                         onChosen = { value -> scope.launch { controller.choose(value) } },
                         onTyped = { text -> scope.launch { controller.typedOwn(text) } },
-                        onClose = controller::closeSheet,
+                        onClose = { controller.closeSheet(); backToField = true },
                         onDone = { scope.launch { controller.done() } },
                     )
                 }
@@ -177,7 +190,14 @@ fun BoxScope.FormsLayer(controller: FormsController, session: DocumentSession, v
                     onPrevious = { scope.launch { controller.previous() } },
                     onNext = { scope.launch { controller.next() } },
                     onDone = { scope.launch { controller.done() } },
+                    fieldFocus = fieldFocus,
                 )
+                LaunchedEffect(backToField) {
+                    if (backToField) {
+                        runCatching { fieldFocus.requestFocus() }
+                        backToField = false
+                    }
+                }
             }
         }
     }
@@ -199,43 +219,54 @@ private fun FieldEditor(controller: FormsController, field: FormField, viewer: V
     val focus = remember(field.id) { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val across = rememberKeyboardAcrossTurns() // K10: a turn or a fold gives the keyboard back
+    var arriving by remember { mutableStateOf(true) }
     LaunchedEffect(field.id) {
         runCatching { focus.requestFocus() }
-        keyboard?.show()
+        if (!arriving) across.release() // the next field of the form
+        if (!across.held) keyboard?.show() // a keyboard put away before a turn stays away
+        arriving = false
     }
+    val (value, onValue) = rememberFieldValue(controller.draft, field.id.value)
     val label = field.label
     Box(
         Modifier
             .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
             .size(with(density) { w.toDp() }, with(density) { h.toDp() })
-            .background(colors.page, RoundedCornerShape(4.dp))
+            // F-20 (MIN-2 of rq-a32a5c14b85f): the box follows the page colours (its paper and its text, as MuPDF will draw the value after Done); its outline is Foldmark's own
+            .background(viewer.pageColors.paper(colors.page), RoundedCornerShape(4.dp))
             .border(BorderStroke(2.dp, colors.accent), RoundedCornerShape(4.dp))
             .padding(horizontal = 8.dp, vertical = 6.dp)
             .testTag(FormTags.EDITOR),
         contentAlignment = if (field.multiline) Alignment.TopStart else Alignment.CenterStart,
     ) {
-        BasicTextField(
-            value = controller.draft,
-            onValueChange = controller::typed,
-            singleLine = !field.multiline,
-            textStyle = androidx.compose.material3.MaterialTheme.typography.bodyLarge.copy(color = androidx.compose.ui.graphics.Color(0xFF15171C)),
-            cursorBrush = SolidColor(colors.accent),
-            visualTransformation = if (field.password) PasswordVisualTransformation() else VisualTransformation.None,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = if (field.password) KeyboardType.Password else KeyboardType.Text,
-                imeAction = if (field.multiline) ImeAction.Default else ImeAction.Done,
-            ),
-            keyboardActions = KeyboardActions(onDone = { scope.launch { controller.done() } }),
-            modifier = Modifier.fillMaxWidth().focusRequester(focus)
-                .onPreviewKeyEvent { event ->
-                    // Tab and Shift+Tab move the focus on, also out of a multi-line field (which would take the Tab as a character): the keyboard, and Switch Access with it, can leave the editor
-                    if (event.key == Key.Tab) {
-                        if (event.type == KeyEventType.KeyDown) focusManager.moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
-                        true
-                    } else false
-                }
-                .testTag(FormTags.EDITOR_INPUT).semantics { contentDescription = label },
-        )
+        HeldKeyboard(across) {
+            BasicTextField(
+                value = value,
+                onValueChange = {
+                    onValue(it)
+                    if (it.text != controller.draft) controller.typed(it.text)
+                },
+                singleLine = !field.multiline,
+                textStyle = androidx.compose.material3.MaterialTheme.typography.bodyLarge.copy(color = viewer.pageColors.shown(androidx.compose.ui.graphics.Color(0xFF15171C))),
+                cursorBrush = SolidColor(colors.accent),
+                visualTransformation = if (field.password) PasswordVisualTransformation() else VisualTransformation.None,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (field.password) KeyboardType.Password else KeyboardType.Text,
+                    imeAction = if (field.multiline) ImeAction.Default else ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { scope.launch { controller.done() } }),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).then(across.modifier)
+                    .onPreviewKeyEvent { event ->
+                        // Tab and Shift+Tab move the focus on, also out of a multi-line field (which would take the Tab as a character): the keyboard, and Switch Access with it, can leave the editor
+                        if (event.key == Key.Tab) {
+                            if (event.type == KeyEventType.KeyDown) focusManager.moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+                            true
+                        } else false
+                    }
+                    .testTag(FormTags.EDITOR_INPUT).semantics { contentDescription = label },
+            )
+        }
     }
 }
 

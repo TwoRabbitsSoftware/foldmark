@@ -8,6 +8,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +63,9 @@ object LinkTags {
     const val ADDRESS = "link-address"
     const val OPEN = "link-open"
     const val CANCEL = "link-cancel"
+
+    /** The part of D-06 that scrolls: the words and the address (Open and Cancel stay under it). */
+    const val SCROLL = "link-scroll"
     const val NOTICE = "link-notice"
 }
 
@@ -156,24 +161,28 @@ internal fun LinkDialog(link: PendingLink, onOpen: () -> Unit, onCancel: () -> U
                 },
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(Modifier.size(48.dp).background(colors.soft, CircleShape), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(24.dp)) { linkIcon(colors.accent) }
+            // the words and the address scroll when the window is short (a phone held sideways is 360 dp tall: the dialog ended at the screen's edge and Open and Cancel were not on it,
+            // narrow-360 finding C); Open and Cancel stay under them, always shown
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).testTag(LinkTags.SCROLL), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(48.dp).background(colors.soft, CircleShape), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.size(24.dp)) { linkIcon(colors.accent) }
+                }
+                Text(title, color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                Text(body, color = colors.muted, fontSize = 16.sp)
+                val addressSpoken = stringResource(R.string.link_address_spoken, addressText(link.uri, link.kind).text)
+                Text(
+                    addressText(link.uri, link.kind),
+                    color = colors.text,
+                    fontSize = 14.sp,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(colors.field, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag(LinkTags.ADDRESS)
+                        .semantics { contentDescription = addressSpoken },
+                )
             }
-            Text(title, color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-            Text(body, color = colors.muted, fontSize = 16.sp)
-            val addressSpoken = stringResource(R.string.link_address_spoken, addressText(link.uri, link.kind).text)
-            Text(
-                addressText(link.uri, link.kind),
-                color = colors.text,
-                fontSize = 14.sp,
-                fontFamily = FontFamily.Monospace,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(colors.field, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
-                    .testTag(LinkTags.ADDRESS)
-                    .semantics { contentDescription = addressSpoken },
-            )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(
                     onClick = onOpen,

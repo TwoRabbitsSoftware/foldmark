@@ -132,6 +132,65 @@ class TalkBackFlowsM7bTest {
         compose.waitFor("the change counts") { session.edits.unsavedCount.value == 1 }
     }
 
+    // ---------------------------------------------------------------- F-43, cycle marks-in-reading: a mark changed or removed with TalkBack alone
+
+    /**
+     * **"Marks on this page" with TalkBack alone** (F-43): the page's action "Marks on this page" lists its marks; the highlight is picked from the list and SH-06 shows (the mark is selected, in reading mode);
+     * its Delete removes it and "Mark deleted" says so with Undo, which brings it back. Nothing is touched by position.
+     */
+    @Test fun flowMarksOnThisPageWithTalkBackAlone() {
+        compose.withOpenDocument(context, plain) { session ->
+            makeOneUnsavedChange(session)
+            // page 1 (the one with the mark), as TalkBack finds it by its name "Page 1 of 3", with its action "Marks on this page"
+            val page = compose.onAllNodes(SemanticsMatcher("a page with the action Marks on this page") { node ->
+                node.config.getOrNull(SemanticsActions.CustomActions)?.any { it.label == "Marks on this page" } == true
+            }).fetchSemanticsNodes().first { node -> node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("Page 1 of") } }
+            val action = page.config[SemanticsActions.CustomActions].first { it.label == "Marks on this page" }
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { action.action() }
+            compose.waitFor("the list names the mark") { heard("Highlight, yellow") }
+            activate("Highlight, yellow", exact = false)
+            compose.waitFor("SH-06 says what is selected") { heard("Highlight · Yellow") }
+            activate("Delete")
+            compose.waitFor("Mark deleted is spoken") { heard("Mark deleted") }
+            activate("Undo")
+            compose.waitFor("the mark is back") { compose.blockingWithClock { session.annotationsOn(0) }.isNotEmpty() }
+        }
+    }
+
+    // ---------------------------------------------------------------- F-71, cycle keep-a-copy: keeping a file from another app with TalkBack alone
+
+    /**
+     * **The keep line and Save a copy with TalkBack alone** (F-71): a file that came through Open with has the line "From *source*" with its button "Save a copy to this phone"; the sheet is named "Save a copy", its field "File name",
+     * it says "Saves to Downloads" and offers Change, Save and Cancel; Save says "Saved to Downloads as *name*" and the line goes. Nothing is touched by position.
+     */
+    @Test fun flowKeepACopyWithTalkBackAlone() {
+        val name = "Keep-a-copy Cacak Sabac talkback ${System.nanoTime()}.pdf"
+        val provider = DeviceProvider(context, "normal", plain, displayName = name)
+        app().typeLookup = { "application/pdf" }
+        app().nameLookup = { name }
+        val view = android.content.Intent(android.content.Intent.ACTION_VIEW).setClass(context, MainActivity::class.java).setDataAndType(android.net.Uri.parse(provider.address), "application/pdf")
+        androidx.test.core.app.ActivityScenario.launch<MainActivity>(view).use {
+            try {
+                compose.waitFor("the first page") { compose.present(com.tworabbitssoftware.foldmark.feature.viewer.ViewerTags.page(0)) }
+                compose.waitFor("the line is read \"From\"") { heard("From ") }
+                activate("Save a copy to this phone")
+                compose.waitFor("the sheet has its name and says where it saves") { heard("File name") && heard("Saves to Downloads") }
+                assertTrue("Change is a control", compose.onAllNodes(spokenMatcher("Change", true)).fetchSemanticsNodes().isNotEmpty())
+                assertTrue("Cancel is a control", compose.onAllNodes(spokenMatcher("Cancel", true)).fetchSemanticsNodes().isNotEmpty())
+                activate("Save")
+                compose.waitFor("the message is spoken", 90_000) { heard("Saved to Downloads as $name") }
+                compose.waitFor("the line is gone") { compose.onAllNodes(hasContentDescription("Save a copy to this phone")).fetchSemanticsNodes().isEmpty() }
+            } finally {
+                context.contentResolver.query(
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(android.provider.MediaStore.MediaColumns._ID),
+                    "${android.provider.MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?", arrayOf("Keep-a-copy Cacak Sabac talkback%"), null,
+                )?.use { c ->
+                    while (c.moveToNext()) runCatching { context.contentResolver.delete(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0)), null, null) }
+                }
+            }
+        }
+    }
+
     @Test fun flow9SaveWithTalkBackAlone() {
         compose.withOpenDocument(context, plain) { session ->
             makeOneUnsavedChange(session)

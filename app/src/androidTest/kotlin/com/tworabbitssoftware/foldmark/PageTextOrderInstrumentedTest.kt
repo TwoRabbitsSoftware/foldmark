@@ -196,6 +196,15 @@ class PageTextOrderInstrumentedTest {
     // ---------------------------------------------------------------- the pages of the open fold, in order
 
     /** On `pdf-fold` unfolded: the page area is tall, so the end of one page and the start of the next are on screen together; they are in the tree in page order. */
+    /** Each paragraph of [found] is in [page], in the same order as there (a subsequence: paragraphs off the screen may be missing between them; none on the screen is in order too, as before). */
+    private fun inPageOrder(found: List<String>, page: List<String>): Boolean {
+        var at = 0
+        for (paragraph in found) {
+            at = page.subList(at, page.size).indexOf(paragraph).takeIf { it >= 0 }?.let { at + it + 1 } ?: return false
+        }
+        return true
+    }
+
     @Test fun onAWideWindowTwoPagesOnScreenAreInTheTreeInPageOrder() {
         val c = context.resources.configuration
         assumeTrue("a tall wide window (the open fold)", c.screenWidthDp >= 600 && c.screenHeightDp >= 480)
@@ -221,11 +230,13 @@ class PageTextOrderInstrumentedTest {
             val nodes = pageNodesNow()
             val order = nodes.map { it.description.substringBefore(" of ") }
             assertEquals("the pages are in the tree in page order", listOf("Page 1", "Page 2"), order.take(2))
-            // each page's paragraphs that are in the tree are its own, in order
+            // each page's paragraphs that are in the tree are its own, in page order. Only the part of a page that is on screen is in the tree, so they are a SUBSEQUENCE of the page's
+            // paragraphs, not its first N: on a Lenovo Tab M11 (800 x 1280 dp) the top of page 2 showed the first two paragraphs of each column, Cacak one and two, then Sabac one and two,
+            // with Cacak three below the screen (Test Lab, 2026-12-05, tk-0c30706c5190). Two paragraphs out of order still fail.
             val first = nodes[0].children
             val second = nodes[1].children
-            assertTrue("page 1 shows its paragraphs in order: $first", first == P5Pdf.paragraphs(0).take(first.size))
-            assertTrue("page 2 shows its paragraphs in order: $second", second == P5Pdf.paragraphs(1).take(second.size))
+            assertTrue("page 1 shows its paragraphs in page order: $first", inPageOrder(first, P5Pdf.paragraphs(0)))
+            assertTrue("page 2 shows its paragraphs in page order: $second", inPageOrder(second, P5Pdf.paragraphs(1)))
             assertTrue(session.place.value.page in 0..1)
         }
     }

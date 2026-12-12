@@ -74,7 +74,8 @@ class AnnotateOverlay(
         val shown = preview
         if (shown is Preview.Line && shown.page == page) {
             val colour = markColour()
-            scope.drawLine(colour, space.toPixels(shown.from.x, shown.from.y), space.toPixels(shown.to.x, shown.to.y), strokeWidth = 3f * dp, alpha = 0.6f)
+            // F-20 (MIN-1 of rq-b973a202329e): the line being dragged is about to become page content, so it is drawn in the page colours, like the ink stroke being drawn
+            scope.drawLine(colour, space.toPixels(shown.from.x, shown.from.y), space.toPixels(shown.to.x, shown.to.y), strokeWidth = 3f * dp, alpha = 0.6f, colorFilter = space.pageFilter)
         }
         val info = selected ?: return
         if (info.page != page) return
@@ -84,7 +85,8 @@ class AnnotateOverlay(
         // a white line under a blue one, so the frame is seen on a dark mark and on a light one
         scope.drawRect(Color.White, topLeft, size, style = Stroke(width = 4f * dp))
         scope.drawRect(FRAME, topLeft, size, style = Stroke(width = 2f * dp))
-        if (info.movable) {
+        // the corner handles only in annotate mode: in reading mode (F-43, cycle marks-in-reading) a drag pans and moving is "Edit in annotate mode", so the frame alone shows the selection
+        if (info.movable && controller.active.value) {
             for (corner in Corner.entries) {
                 val at = cornerPoint(rect, corner)
                 val centre = space.toPixels(at.x, at.y)

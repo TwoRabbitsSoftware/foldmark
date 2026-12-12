@@ -10,7 +10,9 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -313,6 +315,27 @@ class ContentsAndLinksInstrumentedTest {
     }
 
     /** D-06: a tap outside the dialog means Cancel (the safe choice): nothing opens. */
+    /** F-11 (free panning): a tap on a link still opens its question on a page wider than the window (a tap does not move past the touch slop, so the free pan does not take it). */
+    @Test fun aWebLinkStillOpensItsDialogOnAZoomedPage() {
+        withDocument(pdf()) { _, session ->
+            val page = boundsOf(compose.onNodeWithTag(ViewerTags.page(web.page)))
+            val x = page.left + (web.rect[0] + web.rect[2]) / 2f * page.width() / 595f
+            val y = page.top + (web.rect[1] + web.rect[3]) / 2f * page.height() / 842f
+            val list = boundsOf(compose.onNodeWithTag(ViewerTags.LIST))
+            // zoomed in by a double tap a little below the link (so that the link is not tapped), which keeps that point where it is: the link stays in the window
+            compose.onNodeWithTag(ViewerTags.LIST).performTouchInput { doubleClick(androidx.compose.ui.geometry.Offset(x - list.left, y + 80f - list.top)) }
+            waitFor("the page to be zoomed in") { session.place.value.zoom > 2.3f }
+            Thread.sleep(1_000)
+            val now = boundsOf(compose.onNodeWithTag(ViewerTags.page(web.page)))
+            assertTrue("the page is wider than the window now (${now.width()} against ${list.width()} px)", now.width() > list.width() + 100)
+            tapLink(web)
+            waitFor("D-06") { present(LinkTags.DIALOG) }
+            assertEquals("the full address", webUri, addressOfDialog())
+            tap(LinkTags.CANCEL)
+            waitFor("the dialog to go") { !present(LinkTags.DIALOG) }
+        }
+    }
+
     @Test fun aTapOutsideTheLinkDialogMeansCancel() {
         withDocument(pdf()) { _, session ->
             tapLink(web)

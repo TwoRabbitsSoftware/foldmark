@@ -22,6 +22,7 @@ import com.tworabbitssoftware.foldmark.data.files.KeyValueFile
 import com.tworabbitssoftware.foldmark.data.files.PdfTitle
 import com.tworabbitssoftware.foldmark.data.files.RetiredFolder
 import com.tworabbitssoftware.foldmark.core.model.SaveJournalEntry
+import com.tworabbitssoftware.foldmark.data.save.SaveOutcome
 import com.tworabbitssoftware.foldmark.data.store.DraftDecision
 import com.tworabbitssoftware.foldmark.data.store.DraftRules
 import com.tworabbitssoftware.foldmark.data.store.DraftWarnings
@@ -359,6 +360,21 @@ class HomeData(private val app: FoldmarkApp) {
         store.record(change(fresh).copy(address = address, name = name, source = SourceLabels.of(address, arrival, ::providerName), arrival = arrival))
     }
 
+    /**
+     * The list entry of a document that was saved as a copy follows it (F-71, cycle keep-a-copy), as it follows Find file: what the registry says of the document now (its address, name, place and whether it is from
+     * another app). Called once when the address has moved and again when the move is over. No file is touched.
+     */
+    suspend fun followCopy(id: DocumentId, address: String) {
+        withContext(Dispatchers.IO) {
+            try {
+                record(id, address) { it.copy(openFailed = false) }
+            } catch (e: IOException) {
+                FailureLog.warn(TAG, "The list could not follow the saved copy", e)
+            }
+        }
+        refresh()
+    }
+
     /** The reader's page, kept when the app goes to the background and when the document closes (F-16 shows it as "page 4 of 12"). */
     fun progress(id: DocumentId, page: Int) {
         try {
@@ -570,7 +586,7 @@ class HomeData(private val app: FoldmarkApp) {
     private fun isOpenOrRemembered(id: DocumentId): Boolean {
         if (app.sessions.peek(MainActivity.WINDOW_KEY)?.id == id || id in app.openingIds) return true
         val remembered = app.lastDocuments.load(MainActivity.WINDOW_KEY) ?: return false
-        return id == app.registry.idFor(remembered) || id == DocumentIdentity.idOf(DocumentIdentity.of(remembered))
+        return id == app.registry.idFor(remembered) || id == app.registry.ownIdFor(remembered)
     }
 
     /**
@@ -816,6 +832,19 @@ class HomeData(private val app: FoldmarkApp) {
         refresh()
     }
 
+    /** The kind of end of a Save a copy that did not finish, in fixed words. */
+    private fun endedIn(result: RecoveredCopyResult): String = when (result) {
+        RecoveredCopyResult.Saved -> "saved"
+        RecoveredCopyResult.NeedsPassword -> "it needs the password"
+        RecoveredCopyResult.WrongPassword -> "the password was refused"
+        is RecoveredCopyResult.Failed -> when (val outcome = result.outcome) {
+            null -> "the copy could not be opened"
+            is SaveOutcome.LowStorage -> "not enough room"
+            is SaveOutcome.Failed -> "failed (${outcome.reason.name})"
+            else -> "the copy was not written"
+        }
+    }
+
     /**
      * Save a copy of a recovered entry (SH-11, F-70): its working copy with exactly the entries it lacks applied, to [targetAddress] only, read back before it counts. Nothing of the
      * recovered folder changes. True when the copy was confirmed intact.
@@ -824,7 +853,11 @@ class HomeData(private val app: FoldmarkApp) {
         if (item.recovered == null) return@withContext false
         val copy = RecoveredCopy.of(app, item.entry.id) ?: return@withContext false
         val result = RecoveredCopies.saveACopy(app, copy, targetAddress, password)
-        if (result != RecoveredCopyResult.Saved) Log.w(TAG, "Save a copy of a recovered entry ended in $result") // what it ended in, never the password
+        if (result != RecoveredCopyResult.Saved) {
+            Log.d(TAG, "Save a copy of a recovered entry ended in $result")
+            // what it ended in, never the password, and no number of the document's ("not enough room" carries its size)
+            Log.w(TAG, "Save a copy of a recovered entry did not finish: ${endedIn(result)}")
+        }
         (result == RecoveredCopyResult.Saved).also { saved ->
             if (saved) rememberConfirmedCopy(item.entry.id, targetAddress) // read back as intact: the way out of an entry whose notes could not be read, kept after a restart
         }
@@ -1087,7 +1120,7 @@ class HomeData(private val app: FoldmarkApp) {
                 RelocateOutcome.NotMoved -> Unit // the document could not be opened from its copy: the picked file opens as a new entry below, and the old one stays with its edits
             }
         }
-        app.openDocument(windowKey, uri, openedFromHome = true).join()
+        app.openDocument(windowKey, uri, openedFromHome = true, picked = true).join()
         val sameFile = app.sessions.peek(windowKey)?.id == old.entry.id
         if (old.work == WorkState.Clean && !sameFile) remove(old, confirmed = false)
         refresh()

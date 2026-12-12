@@ -59,6 +59,12 @@ internal fun <T> ComposeTestRule.blockingWithClock(timeoutMillis: Long = 60_000,
  * emulator). On the limit the stacks of all threads go to the log and the test fails with that, instead of hanging. The picture cache is released on the main
  * thread, as the app does it (it holds Compose state; a write from the test thread is what the off-main-write detector reports).
  */
+/**
+ * F-20: the page colours every test starts with after [resetApp] (null: the default, Normal). The Night variants of the accessibility audits (`AccessibilityAuditM7bRealScreensTest`, `AccessibilityAuditM7aTest`) set it
+ * around a run of the screens' checks, and put it back to null in a finally.
+ */
+@Volatile internal var pageColorsAfterReset: com.tworabbitssoftware.foldmark.core.model.PageColors? = null
+
 internal fun resetApp(compose: ComposeTestRule? = null) {
     val app = app()
     app.sessions.peek(MAIN_WINDOW)?.let { session ->
@@ -96,6 +102,8 @@ internal fun resetApp(compose: ComposeTestRule? = null) {
     runCatching { runBlocking { app.engine.setAuthorName("") } } // the author name (F-43) is the engine client's, not the home's: a test that set one must not leave it on the next test's marks
     runCatching { app.home.toolStyles.flush() } // a tool style's write that is still on its way must not land in the next test's settings
     app.resetHome() // Home's list, setting and pictures
+    // F-20: the Night variants of the accessibility audits run other tests' checks with Night pages; every one of those starts here, so the choice is put back after the reset
+    pageColorsAfterReset?.let { colors -> app.home.prefs.pageColors = colors }
     // the signing flow (WO-23): closed, the saved signatures gone, and the placing seam back to "nothing to place with"
     File(app.filesDir, "signatures").deleteRecursively()
     app.signaturePlacer = com.tworabbitssoftware.foldmark.feature.sign.UnavailablePlacer

@@ -14,5 +14,7 @@
     <style name="Foldmark.ActionBar.Title" parent="android:TextAppearance.DeviceDefault.Widget.ActionBar.Title">
         <item name="android:fontFamily">@font/inter_semibold</item>
         <item name="android:textStyle">normal</item>
+        <!-- The weight is pinned too: a maker's parent style can ask for its own (a Galaxy A05s drew this title at 700). -->
+        <item name="android:textFontWeight">600</item>
     </style>
 </resources>

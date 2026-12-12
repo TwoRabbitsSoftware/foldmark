@@ -52,19 +52,33 @@ class FormsControllerTest {
             remembered += notice
         }
         val sets = ArrayList<String>()
+
+        /** The other pages each entry named (K27): the pages whose pictures the session draws again with the entry's own. */
+        val alsoOn = ArrayList<List<Int>>()
         var refuseAll = false
 
         override suspend fun info() = infoNow
 
         override suspend fun fields(page: Int) = fields[page].orEmpty()
 
-        override suspend fun set(page: Int, id: FormFieldId, value: String) {
+        override suspend fun set(page: Int, id: FormFieldId, value: String, alsoOn: List<Int>) {
             val list = fields.getValue(page)
             val field = list.firstOrNull { it.id == id } ?: throw IOException("no field $id")
             if (refuseAll || field.readOnly) throw IOException("refused")
             if (field.kind == FormFieldKind.Text && field.maxLength > 0 && value.codePointCount(0, value.length) > field.maxLength) throw IOException("too long")
+            if (field.kind == FormFieldKind.Radio && value != FormFields.OFF && field.widgets.none { it.value == value }) throw IOException("no such button on this page")
             sets += "$id=$value"
-            fields = fields + (page to list.map { if (it.id == id) it.copy(value = value) else it })
+            this.alsoOn += alsoOn
+            holds(id, value)
+        }
+
+        /** The document's value of the field [id], as every page that shows it reads it: a radio group's page knows only its own buttons. */
+        fun holds(id: FormFieldId, value: String) {
+            fields = fields.mapValues { (_, list) ->
+                list.map {
+                    if (it.id != id) it else it.copy(value = if (it.kind == FormFieldKind.Radio && it.widgets.none { w -> w.value == value }) FormFields.OFF else value)
+                }
+            }
         }
     }
 
@@ -441,6 +455,112 @@ class FormsControllerTest {
         val (c, _) = loaded(mine)
         c.closeNotice(FormNotice.XfaHybrid) // cannot be written: nothing fails
         assertNull("closed for this open", c.noticeNow(false))
+    }
+
+    // ---------------------------------------------------------------- a field with boxes on two pages (K23)
+
+    private val towns = FormField(
+        FormFieldId("towns"), 1, FormFieldKind.List, "Towns", listOf(w(130f)), "", options = listOf(FieldOption("Valjevo", "Valjevo"), FieldOption("Šabac", "Šabac")), multiSelect = true,
+    )
+    private val note = FormField(FormFieldId("note"), 2, FormFieldKind.Text, "Note", listOf(w(100f)), "")
+
+    /** "towns" has a box on the second page and one on the third; the engine lists it once for each, with the same id. */
+    private fun twoBoxes() = FakePort(mapOf(0 to listOf(name), 1 to listOf(town, towns), 2 to listOf(towns.copy(page = 2), note)))
+
+    private fun FormsController.townsOn(page: Int) = fieldsOf(page).first { it.id.value == "towns" }.value
+
+    @Test fun `a field with boxes on two pages is counted once, empty or filled`() = runTest {
+        val (c, _) = loaded(twoBoxes())
+        assertEquals(4, c.total)
+        c.tap(1, 100f, 140f)
+        c.choose("Šabac")
+        assertEquals(1, c.filled)
+    }
+
+    @Test fun `Next and Previous step to a field with two boxes once, at its first box, and never loop`() = runTest {
+        val (c, _) = loaded(twoBoxes())
+        suspend fun walk(step: suspend () -> Unit): List<String> {
+            val reached = ArrayList<String>()
+            repeat(10) {
+                val before = c.active
+                step()
+                if (c.active == before) return reached
+                reached += "${c.active!!.value}@${c.activeField!!.page}"
+            }
+            return reached
+        }
+        assertEquals(listOf("name@0", "town@1", "towns@1", "note@2"), walk { c.next() })
+        c.done()
+        assertEquals(listOf("note@2", "towns@1", "town@1", "name@0"), walk { c.previous() })
+    }
+
+    @Test fun `a tap on the second box stays at that box, and Next goes on from the field's place in the order`() = runTest {
+        val (c, _) = loaded(twoBoxes())
+        val asked = ArrayList<Int>()
+        c.reveal = { page, _ -> asked += page }
+        c.tap(2, 100f, 140f)
+        assertEquals("the field being filled in is at the box that was tapped", 2, c.activeField!!.page)
+        assertEquals(listOf(2), asked)
+        assertEquals(FormBarState("Towns", 3, 4), c.barState())
+        c.next()
+        assertEquals("note", c.active?.value)
+        c.previous()
+        assertEquals("towns", c.active?.value)
+        assertEquals("the bar comes to the field at its first box", 1, c.activeField!!.page)
+    }
+
+    @Test fun `an entry made at one box is what the field holds at the other`() = runTest {
+        val (c, _) = loaded(twoBoxes())
+        c.tap(2, 100f, 140f)
+        c.choose("Valjevo")
+        assertEquals(listOf("Valjevo", "Valjevo"), listOf(c.townsOn(1), c.townsOn(2)))
+    }
+
+    /** K27: the engine draws every box of the field, so the entry names the other pages that hold one (the session draws them again, and again at undo and redo). */
+    @Test fun `an entry names the other pages that hold a box of the field, and none for a field with one box`() = runTest {
+        val (c, p) = loaded(twoBoxes())
+        c.tap(2, 100f, 140f)
+        c.choose("Valjevo")
+        assertEquals("made at the third page's box: the second page is the other", listOf(listOf(1)), p.alsoOn)
+        c.tap(1, 100f, 140f)
+        c.choose("Čačak")
+        assertEquals("made at the second page's box: the third page is the other", listOf(listOf(1), listOf(2)), p.alsoOn)
+        c.tap(0, 100f, 110f)
+        c.choose("Ćuprija")
+        assertEquals("a field with one box has no other page", listOf(listOf(1), listOf(2), emptyList<Int>()), p.alsoOn)
+    }
+
+    @Test fun `a field changed under it, seen on one of its pages, is read again on every page that shows it`() = runTest(UnconfinedTestDispatcher()) {
+        val (c, p) = loaded(twoBoxes())
+        val revisions = MutableStateFlow(mapOf(2 to 1))
+        val job = launch { c.follow(revisions) }
+        p.holds(FormFieldId("towns"), "Šabac") // an undo of a pick made on the third page: only that page is drawn again
+        revisions.value = mapOf(2 to 2)
+        assertEquals(listOf("Šabac", "Šabac"), listOf(c.townsOn(1), c.townsOn(2)))
+        job.cancel()
+    }
+
+    @Test fun `a radio group with a button on each of two pages offers both, sets either from the bar and is filled`() = runTest {
+        val first = FormField(FormFieldId("size"), 0, FormFieldKind.Radio, "Size", listOf(w(100f, "small")), FormFields.OFF)
+        val (c, p) = loaded(FakePort(mapOf(0 to listOf(first), 1 to listOf(first.copy(page = 1, widgets = listOf(w(100f, "large")))))))
+        c.next()
+        assertTrue(c.sheetOpen)
+        assertEquals(listOf("small", "large"), c.sheetField()!!.options.map { it.value })
+        c.choose("large")
+        assertEquals(listOf("size=large"), p.sets)
+        assertEquals("large", c.sheetField()!!.value)
+        assertEquals(1, c.filled)
+        assertEquals(1, c.total)
+    }
+
+    @Test fun `a check box with a box on each of two pages is switched from what the box the person is at shows`() = runTest {
+        // the second page's box is still ticked: the engine changes the boxes of the page it is asked on
+        val first = FormField(FormFieldId("copy"), 0, FormFieldKind.CheckBox, "Send a copy", listOf(w(100f, "Yes")), FormFields.OFF)
+        val (c, p) = loaded(FakePort(mapOf(0 to listOf(first), 1 to listOf(first.copy(page = 1, value = "Yes")))))
+        c.next()
+        assertEquals(FormFields.OFF, c.activeField!!.value)
+        c.toggleActiveCheckBox()
+        assertEquals(listOf("copy=Yes"), p.sets)
     }
 
     // ---------------------------------------------------------------- hit-testing

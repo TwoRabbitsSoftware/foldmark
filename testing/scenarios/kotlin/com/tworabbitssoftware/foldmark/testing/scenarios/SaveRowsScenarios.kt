@@ -225,6 +225,45 @@ abstract class SaveRowsScenarios {
         assertTrue(provider.bytes().contentEquals(original))
     }
 
+    /** cycle keep-a-copy: Save a copy of a document with nothing to add (no change, no pending save) is the file itself: the same bytes, read back, and nothing else is touched */
+    @Test fun saveACopyOfADocumentWithNothingToAddIsTheFileItself() = run {
+        openDocument()
+        arrival = true
+        val copyAddress = provider.newDocument("Copy")
+        assertEquals(SaveOutcome.CopySaved, saver.saveACopy(copyAddress))
+        assertTrue("the copy is the received file, byte for byte", provider.bytesOf(copyAddress).contentEquals(original))
+        assertEquals("the engine wrote nothing", 0, engine.writeCalls)
+        assertFalse(journalExists())
+        assertTrue(provider.bytes().contentEquals(original))
+    }
+
+    /** cycle keep-a-copy: Save a copy with changes carries them (a new version, complete) and nothing of the file or the journal changes */
+    @Test fun saveACopyWithChangesCarriesThemAndWritesTheCopyOnly() = run {
+        openDocument()
+        arrival = true
+        edit(3)
+        val copyAddress = provider.newDocument("Copy")
+        assertEquals(SaveOutcome.CopySaved, saver.saveACopy(copyAddress))
+        assertTrue(TestPdf.looksComplete(provider.bytesOf(copyAddress)))
+        assertFalse("the copy is a new version, not the received bytes", provider.bytesOf(copyAddress).contentEquals(original))
+        assertTrue(provider.bytes().contentEquals(original))
+        assertEquals("the changes are still unsaved in the document", 3, ledger.unsavedCount.value)
+        assertFalse(journalExists())
+    }
+
+    /** cycle keep-a-copy: with not enough room (a test hook) a copy says so and writes nothing; the document is as it was */
+    @Test fun saveACopyWithNotEnoughSpaceSaysSoAndWritesNothing() = run {
+        openDocument()
+        arrival = true
+        edit(1)
+        freeSpace = 0L
+        val copyAddress = provider.newDocument("Copy")
+        assertTrue(saver.saveACopy(copyAddress) is SaveOutcome.LowStorage)
+        assertEquals("nothing was written to the copy", 0, provider.bytesOf(copyAddress).size)
+        assertEquals(1, ledger.unsavedCount.value)
+        assertFalse(journalExists())
+    }
+
     // ================================================================ the fake-provider modes (B1's names)
 
     /** mode normal - saved, the read-back matches */

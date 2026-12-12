@@ -4,6 +4,9 @@
     <string name="app_name">Foldmark</string>
     <!-- The name of a file whose name is not known (shown in the save dialogs and offered for a copy). -->
     <string name="file_name_fallback">the file</string>
+    <!-- after Save a copy (F-71, cycle keep-a-copy) -->
+    <string name="copy_saved_to_downloads">Saved to Downloads as %1$s</string>
+    <string name="copy_saved_as">Saved as %1$s</string>
     <!-- Home: Share (SH-11) that could not start -->
     <string name="home_share_failed_title">Could not prepare the file</string>
     <string name="home_share_unavailable">The file may be incomplete, because a save did not finish. Open the file to share it with changes, or to finish saving first.</string>
@@ -14,4 +17,6 @@
     <string name="recovered_name_dated">Recovered document, %1$s</string>
     <!-- Find file refused (cycle 38, F-03 "One document per file") -->
     <string name="home_find_refused">This file already has unsaved changes or an unfinished save in Foldmark. Open it from Home to finish them first.</string>
+    <!-- F-43, cycle marks-in-reading: SH-07's row when the selected word lies in a mark -->
+    <string name="selection_change_mark">Change mark</string>
 </resources>

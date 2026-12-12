@@ -94,6 +94,35 @@ class FilesTest {
         assertEquals("no second document was made", listOf(id), registry.ids())
     }
 
+    // ---------------------------------------------------------------- a document that became another file (Save a copy, F-71)
+
+    @Test fun aDocumentThatBecameACopyLeavesTheFileItCameFromToANewDocumentAndKeepsItsOwnPlace() {
+        val (registry, opener, id) = movedDocument()
+        // what Save a copy writes in the same step as the address: the identity is the copy's
+        registry.put(registry.entry(id)!!.copy(identity = DocumentIdentity.of(movedUri)))
+        assertEquals("the copy's address opens the document", id, registry.idFor(movedUri))
+        assertEquals(listOf(id), registry.documentsFor(movedUri))
+        val again = registry.idFor(docUri)
+        assertNotEquals("the file it came from is a new document", id, again)
+        assertEquals("and not one of the copy's", emptyList<Any>(), registry.documentsFor(docUri))
+
+        val opened = opener.open(docUri) { false } as OpenOutcome.Ready
+        assertEquals(again, opened.entry.id)
+        assertEquals("the same id on every later open", again, registry.idFor(docUri))
+        assertEquals(listOf(again), registry.documentsFor(docUri))
+        assertEquals("the copy's document was not moved back", movedUri, registry.entry(id)!!.address)
+    }
+
+    @Test fun aFilePickedAtTheAddressItArrivedAtIsNoLongerFromAnotherApp() {
+        val (io, registry, opener) = setup()
+        io.add(docUri, pdf)
+        val id = (opener.open(docUri, arrival = true) as OpenOutcome.Ready).entry.id
+        opener.open(docUri) { false }
+        assertTrue("a reopen from Recent files keeps it", registry.entry(id)!!.arrival)
+        opener.open(docUri, picked = true) { false }
+        assertFalse(registry.entry(id)!!.arrival)
+    }
+
     // ---------------------------------------------------------------- the half-done move, and one document per file (cycle 38)
 
     /** A document whose pending save's journal already names [movedUri] but whose registry entry still names [docUri]: a kill between relocate's two writes. */

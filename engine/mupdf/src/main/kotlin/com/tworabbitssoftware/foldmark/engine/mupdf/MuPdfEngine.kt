@@ -355,6 +355,11 @@ class MuPdfEngine(
             orWhenTooLarge(connection, emptyList<AnnotationInfo>()) { AnnotationMapping.unflatten(flatOf(connection.service.annotationsAt(serviceHandle(handle), page, x, y))) }
         }
 
+    override suspend fun annotationsOn(handle: DocumentHandle, page: Int): List<AnnotationInfo> =
+        guarded(deadlines.quickMillis, handle) { connection ->
+            orWhenTooLarge(connection, emptyList<AnnotationInfo>()) { AnnotationMapping.unflatten(flatOf(connection.service.annotationsOn(serviceHandle(handle), page))) }
+        }
+
     override suspend fun annotation(handle: DocumentHandle, id: AnnotationId): AnnotationInfo? =
         guarded(deadlines.quickMillis, handle) { connection ->
             orWhenTooLarge(connection, null) { AnnotationMapping.unflatten(flatOf(connection.service.annotationById(serviceHandle(handle), id.value))).firstOrNull() }
@@ -454,6 +459,8 @@ class MuPdfEngine(
         widths = reply.getFloatArray("widths") ?: FloatArray(0),
         objects = reply.getIntArray("objects") ?: IntArray(0),
         indexes = reply.getIntArray("indexes") ?: IntArray(0),
+        otherKinds = reply.getIntArray("otherKinds") ?: IntArray(0),
+        noteTexts = reply.getStringArray("noteTexts")?.let { a -> Array<String?>(a.size) { a[it] } } ?: emptyArray(),
     )
 
     /**

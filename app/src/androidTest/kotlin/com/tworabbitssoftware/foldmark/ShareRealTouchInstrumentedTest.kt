@@ -342,6 +342,8 @@ class ShareRealTouchInstrumentedTest {
                 tapForReal(HomeTags.more(idA))
                 waitForTag(HomeTags.SHEET_SHARE)
                 settle()
+                runCatching { compose.onNodeWithTag(HomeTags.SHEET_SHARE, useUnmergedTree = true).performScrollTo() } // a short window (a 360 dp phone held sideways) has the sheet's lower actions below the screen until it scrolls (tk-35fd466e3ad3)
+                compose.waitForIdle()
                 RealTouch.assertClear("Share in the menu of A", node(HomeTags.SHEET_SHARE), safe)
                 tapForReal(HomeTags.SHEET_SHARE)
                 waitUntil("the saved file is shared") { shared.isNotEmpty() }
@@ -353,6 +355,8 @@ class ShareRealTouchInstrumentedTest {
                 tapForReal(HomeTags.more(idP))
                 waitForTag(HomeTags.SHEET_SHARE)
                 settle()
+                runCatching { compose.onNodeWithTag(HomeTags.SHEET_SHARE, useUnmergedTree = true).performScrollTo() } // a short window (a 360 dp phone held sideways) has the sheet's lower actions below the screen until it scrolls (tk-35fd466e3ad3)
+                compose.waitForIdle()
                 RealTouch.assertClear("Share the old version in the menu of P", node(HomeTags.SHEET_SHARE), safe)
                 tapForReal(HomeTags.SHEET_SHARE)
                 waitForTag(HomeTags.SHARE_PROBLEM_OK)

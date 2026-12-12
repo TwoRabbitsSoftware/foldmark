@@ -279,6 +279,10 @@ class HelpRealTouchInstrumentedTest {
                 tapForReal(MenuTags.BUTTON)
                 waitForTag(MenuTags.row(DocumentMenuRowId.Help))
                 settle()
+                // The menu scrolls when it is long (SH-04 "scrolls if long"), and Help is its lowest row: with Page colours and Save a copy it is under a short window's end, so it is scrolled into view first.
+                runCatching { compose.onNodeWithTag(MenuTags.row(DocumentMenuRowId.Help), useUnmergedTree = true).performScrollTo() }
+                compose.waitForIdle()
+                settle()
                 // the menu is a popup drawn over the title bar: its rows are checked against the real bars only
                 val popupSafe = RealTouch.safeArea(scenario, belowTitleBar = false)
                 RealTouch.assertClear("the Help row of the document menu", node(MenuTags.row(DocumentMenuRowId.Help)), popupSafe)

@@ -9,6 +9,9 @@ sealed interface MenuPlacement {
     data object Bottom : MenuPlacement
 
     data class At(val topPx: Int) : MenuPlacement
+
+    /** The whole card fits nowhere: it is cut to [maxHeightPx] (its rows scroll) and put at [topPx], wholly above or wholly below the selection. */
+    data class Compact(val topPx: Int, val maxHeightPx: Int) : MenuPlacement
 }
 
 /** The vertical extent of one handle in the page area, in pixels: from the top of its line's end ([top]) down to the middle of its knob ([bottom]). The whole of it takes a touch (the handle is the target, stem and knob). */
@@ -25,6 +28,7 @@ fun menuTopOf(placement: MenuPlacement, paneTop: Int, paneBottom: Int, cardHeigh
     MenuPlacement.Top -> paneTop + topGap
     MenuPlacement.Bottom -> paneBottom - bottomGap - cardHeight
     is MenuPlacement.At -> placement.topPx
+    is MenuPlacement.Compact -> placement.topPx
 }
 
 /**
@@ -37,12 +41,26 @@ fun menuTopOf(placement: MenuPlacement, paneTop: Int, paneBottom: Int, cardHeigh
  *   the knob), so on a tall line (a title, or any line zoomed in) the card keeps clear of all of it, not only of the knob;
  * - [paneTop], [paneBottom]: the page pane in the page area's pixels; [cardHeight]: the card (0, or a pane with no height: not measured yet: the preferred edge);
  * - [topGap], [bottomGap]: see [menuTopOf];
- * - [clearance]: how far from a handle the card must stay (a touch within 28 dp of it takes the handle: more than that, plus a margin).
+ * - [clearance]: how far from a handle the card must stay (a touch within 28 dp of it takes the handle: more than that, plus a margin);
+ * - [lastBottomGap]: how near the pane's bottom edge the card may come when nothing else is free: [bottomGap] less what is only kept for the page pill (a pill under the card is a smaller loss than a handle);
+ * - [compactHeight]: the least height the card may be cut to (0: it is never cut).
  *
  * When both edges are taken, the card goes to the nearest place inside the pane between the handles, or beside them, where it touches none (a place on the hinge is never offered: it is outside the
- * pane); and when there is none (a window too short for the card and two handles), to the preferred edge.
+ * pane); then to one lower than the docked bottom, down to [lastBottomGap]. When the whole card fits nowhere and it may be cut ([compactHeight]), it takes the larger room wholly above or wholly below
+ * the selection and its rows scroll (a short page strip between the search bar and the keyboard: the Galaxy S9, 2026-12-07). Only when even that is too small does it stay on the preferred edge.
  */
-fun chooseMenuPlacement(preferBottom: Boolean, handles: List<HandleSpan>, paneTop: Int, paneBottom: Int, cardHeight: Int, topGap: Int, bottomGap: Int, clearance: Float): MenuPlacement {
+fun chooseMenuPlacement(
+    preferBottom: Boolean,
+    handles: List<HandleSpan>,
+    paneTop: Int,
+    paneBottom: Int,
+    cardHeight: Int,
+    topGap: Int,
+    bottomGap: Int,
+    clearance: Float,
+    lastBottomGap: Int = bottomGap,
+    compactHeight: Int = 0,
+): MenuPlacement {
     val preferred = if (preferBottom) MenuPlacement.Bottom else MenuPlacement.Top
     if (paneBottom <= paneTop || cardHeight <= 0 || handles.isEmpty()) return preferred
     val topY = menuTopOf(MenuPlacement.Top, paneTop, paneBottom, cardHeight, topGap, bottomGap)
@@ -58,5 +76,18 @@ fun chooseMenuPlacement(preferBottom: Boolean, handles: List<HandleSpan>, paneTo
         .distinct()
     val from = if (preferBottom) bottomY else topY
     candidates.filter { free(it) }.minByOrNull { kotlin.math.abs(it - from) }?.let { return MenuPlacement.At(it) }
-    return preferred
+    // lower than the docked bottom, in the room kept for the page pill
+    val deepest = menuTopOf(MenuPlacement.Bottom, paneTop, paneBottom, cardHeight, topGap, lastBottomGap)
+    if (deepest > high) {
+        (handles.map { (it.bottom + clearance).toInt() + 1 } + deepest).map { it.coerceIn(high, deepest) }.filter { free(it) }.minOrNull()?.let { return MenuPlacement.At(it) }
+    }
+    if (compactHeight <= 0) return preferred
+    // the room wholly above and wholly below the selection: no handle in it and none of the selected lines
+    val above = (handles.minOf { it.top } - clearance).toInt() - 1 - (paneTop + topGap)
+    val under = (handles.maxOf { it.bottom } + clearance).toInt() + 1
+    val below = paneBottom - lastBottomGap - under
+    val useBelow = if (below == above) preferBottom else below > above
+    val room = if (useBelow) below else above
+    if (room < compactHeight) return preferred
+    return MenuPlacement.Compact(if (useBelow) under else paneTop + topGap, room)
 }

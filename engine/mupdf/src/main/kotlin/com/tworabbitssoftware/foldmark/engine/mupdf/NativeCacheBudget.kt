@@ -25,5 +25,8 @@ internal class NativeCacheBudget(
         const val DEFAULT_CAP_BYTES = 100L * 1024 * 1024
         const val DEFAULT_SHRINK_PERCENT = 40
         const val CHECK_INTERVAL_MILLIS = 1000L
+
+        /** After a tile is drawn the budget is looked at again when this long has passed since the last look (the Fold6 finding: the timer alone lets a fast phone run far past the budget between two looks). */
+        const val TILE_CHECK_INTERVAL_MILLIS = 100L
     }
 }

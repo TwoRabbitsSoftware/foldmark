@@ -29,6 +29,10 @@ internal class FlatAnnotations(
     val widths: FloatArray,
     val objects: IntArray,
     val indexes: IntArray,
+    /** The ordinal of [com.tworabbitssoftware.foldmark.core.model.OtherAnnotationKind], -1 for none; may be shorter than the list (an older reply), then none. */
+    val otherKinds: IntArray = IntArray(0),
+    /** A note's first words, null for none; may be shorter than the list. */
+    val noteTexts: Array<String?> = emptyArray(),
 )
 
 /**
@@ -58,6 +62,12 @@ internal object AnnotationMapping {
 
     /** The three RGB components of [argb] (the alpha is the annotation's opacity, apart). */
     fun rgbOf(argb: Int): FloatArray = floatArrayOf(((argb shr 16) and 0xFF) / 255f, ((argb shr 8) and 0xFF) / 255f, (argb and 0xFF) / 255f)
+
+    /** The first words of a note's text for its name in a list (F-43): one line, at most [NOTE_TEXT_CHARS] characters, null when there is none. */
+    fun noteTextOf(contents: String?): String? = contents?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() }?.take(NOTE_TEXT_CHARS)
+
+    /** How much of a note's text crosses the process boundary for its name. */
+    const val NOTE_TEXT_CHARS = 120
 
     private fun channel(v: Float): Int = (v.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
 
@@ -97,6 +107,8 @@ internal object AnnotationMapping {
             widths = FloatArray(list.size) { list[it].strokeWidthPt ?: NO_WIDTH },
             objects = IntArray(list.size) { list[it].objectNumber },
             indexes = IntArray(list.size) { list[it].indexOnPage },
+            otherKinds = IntArray(list.size) { list[it].otherKind?.ordinal ?: -1 },
+            noteTexts = Array(list.size) { list[it].noteText },
         )
     }
 
@@ -138,6 +150,8 @@ internal object AnnotationMapping {
                 bounds = PageRect(flat.bounds[i * 4], flat.bounds[i * 4 + 1], flat.bounds[i * 4 + 2], flat.bounds[i * 4 + 3]),
                 movable = flat.movable[i] != 0, quads = quads, strokes = strokes, strokeWidthPt = flat.widths[i].takeIf { !it.isNaN() },
                 objectNumber = flat.objects[i], indexOnPage = flat.indexes[i],
+                otherKind = flat.otherKinds.getOrNull(i)?.let { k -> com.tworabbitssoftware.foldmark.core.model.OtherAnnotationKind.entries.getOrNull(k) },
+                noteText = flat.noteTexts.getOrNull(i),
             )
         }
         return out

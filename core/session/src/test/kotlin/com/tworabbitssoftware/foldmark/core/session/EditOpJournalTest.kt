@@ -12,6 +12,8 @@ import com.tworabbitssoftware.foldmark.core.model.MarkupKind
 import com.tworabbitssoftware.foldmark.core.model.PageRect
 import com.tworabbitssoftware.foldmark.core.model.Quad
 import com.tworabbitssoftware.foldmark.core.model.TypeStyle
+import com.tworabbitssoftware.foldmark.core.model.opposite
+import com.tworabbitssoftware.foldmark.core.model.pages
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -210,6 +212,23 @@ class EditOpJournalTest {
             EditOp.SetField(2, com.tworabbitssoftware.foldmark.core.model.FormFieldId("list"), "a\u001Fb", "~"),
         )
         assertTrue(f.simpleName == "FormFieldId")
+    }
+
+    /** K27: the other pages of a field go through the file as an optional last field; a line of an older journal (five fields) still reads, with none. */
+    @Test fun `a form entry keeps the other pages of its field through the file, and an older line without them still reads`() {
+        val id = com.tworabbitssoftware.foldmark.core.model.FormFieldId("copy")
+        roundTrip(
+            EditOp.SetField(0, id, "Off", "Yes", listOf(1)),
+            EditOp.SetField(0, id, "Off", "Yes", listOf(1, 2, 7)),
+            EditOp.SetField(3, id, "", "Čačak", listOf(0)),
+        )
+        val plain = EditOp.SetField(0, id, "Off", "Yes")
+        assertEquals("a line of five fields is the line of an older journal", 5, EditOpCodec.tagAndFields(plain).size)
+        assertEquals(plain, EditOpCodec.fromFields(EditOpCodec.tagAndFields(plain)))
+        assertEquals(listOf(0), plain.pages)
+        assertEquals(listOf(0, 1), EditOp.SetField(0, id, "Off", "Yes", listOf(1)).pages)
+        assertEquals("undo keeps the pages", EditOp.SetField(0, id, "Yes", "Off", listOf(1)), EditOp.SetField(0, id, "Off", "Yes", listOf(1)).opposite())
+        assertNull("a page number that is not a number is a damaged line", EditOpCodec.fromFields(listOf("F", "0", "x", "y", "z", "a,b")))
     }
 
     @Test fun `a form entry line that is cut short or has a bad escape is dropped like any damaged line`() {

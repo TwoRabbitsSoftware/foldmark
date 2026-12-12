@@ -325,10 +325,11 @@ class InkOverlay(
         val widthPx = widthPt * space.scaleX
         val first = space.toPixels(points[0].x, points[0].y)
         if (points.size == 1 || points.all { it.x == points[0].x && it.y == points[0].y }) {
-            scope.drawCircle(color, radius = widthPx / 2f, center = first)
+            // F-20: the stroke is about to become page content, so it is drawn in the page colours (it does not change colour when it is committed)
+            scope.drawCircle(color, radius = widthPx / 2f, center = first, colorFilter = space.pageFilter)
             return
         }
-        scope.drawPath(smoothPath(points, space), color, style = Stroke(width = widthPx, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        scope.drawPath(smoothPath(points, space), color, style = Stroke(width = widthPx, cap = StrokeCap.Round, join = StrokeJoin.Round), colorFilter = space.pageFilter)
     }
 
     /** One path through the points, smoothed with quadratic curves through the middles of the segments, so a drawn line has no corners at the samples. One path, so a translucent stroke does not darken where it crosses itself. */

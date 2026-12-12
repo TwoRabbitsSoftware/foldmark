@@ -102,6 +102,8 @@ private class AnnotationEngine : PdfEngine {
 
     override suspend fun annotation(handle: DocumentHandle, id: AnnotationId): AnnotationInfo? = annotations.firstOrNull { it.id == id }
 
+    override suspend fun annotationsOn(handle: DocumentHandle, page: Int): List<AnnotationInfo> = annotations.filter { it.page == page } // the page's order: the last drawn last
+
     override suspend fun deleteAnnotation(handle: DocumentHandle, page: Int, id: AnnotationId, obj: Int) {
         check()
         annotations.removeAll { it.id == id }
@@ -271,6 +273,75 @@ class AnnotateControllerTest {
         // a tap on nothing lets go
         assertNull(s.controller.tapAt(0, 400f, 400f))
         assertNull(s.controller.selected.value)
+    }
+
+    // ---------------------------------------------------------------- F-43, cycle marks-in-reading: a mark changed or removed from reading mode
+
+    @Test fun `in reading mode a tap selects the mark under it, a second tap the next one underneath, a tap elsewhere lets go and keeps the bars, and a tap on nothing is the bars'`() = runTest {
+        val s = setup()
+        s.engine.foreign(7, AnnotationKind.Other, PageRect(10f, 10f, 200f, 200f), movable = true)
+        s.engine.foreign(8, AnnotationKind.Other, PageRect(50f, 50f, 120f, 120f), movable = true)
+        assertFalse("reading mode", s.controller.active.value)
+        assertTrue("the tap was the marks'", s.controller.readingTap(0, 70f, 70f))
+        assertEquals(AnnotationId.ofObject(8), s.controller.selected.value?.id)
+        assertTrue(s.controller.readingTap(0, 70f, 70f))
+        assertEquals("the next one underneath", AnnotationId.ofObject(7), s.controller.selected.value?.id)
+        assertTrue("a tap elsewhere lets go of the mark: still the marks' tap, the bars stay", s.controller.readingTap(0, 400f, 400f))
+        assertNull(s.controller.selected.value)
+        assertFalse("with nothing selected and nothing under the finger the tap is the bars'", s.controller.readingTap(0, 400f, 400f))
+    }
+
+    @Test fun `in annotate mode the reading tap does nothing (the overlay decides there), and a file type with no marks has none`() = runTest {
+        val s = setup()
+        s.engine.foreign(7, AnnotationKind.Other, PageRect(10f, 10f, 200f, 200f), movable = true)
+        s.controller.enter()
+        assertFalse(s.controller.readingTap(0, 70f, 70f))
+        assertNull(s.controller.selected.value)
+    }
+
+    @Test fun `choosing a mark from the list selects it as the document has it now, and in annotate mode a drawing tool gives way to Select`() = runTest {
+        val s = setup()
+        s.engine.foreign(7, AnnotationKind.Other, PageRect(10f, 10f, 200f, 200f), movable = true)
+        val listed = s.controller.marksOn(0).single()
+        s.controller.enter()
+        s.controller.chooseTool(ToolKind.Pen)
+        assertEquals(AnnotationId.ofObject(7), s.controller.select(listed)?.id)
+        assertEquals(ToolKind.Select, s.tools.tool)
+        s.engine.annotations.clear()
+        assertNull("a mark that is gone by then selects nothing", s.controller.select(listed))
+        assertNull(s.controller.selected.value)
+    }
+
+    @Test fun `Edit in annotate mode opens S-03 with the mark selected, nothing when it is gone, and nothing at all while annotate mode is not available`() = runTest {
+        val s = setup()
+        s.engine.foreign(7, AnnotationKind.Ink, PageRect(10f, 10f, 200f, 200f), movable = true)
+        assertTrue(s.controller.readingTap(0, 70f, 70f))
+        s.controller.editInAnnotateMode()
+        assertTrue(s.controller.active.value)
+        assertEquals(ToolKind.Select, s.tools.tool)
+        assertEquals("the mark stays selected, with its handles", AnnotationId.ofObject(7), s.controller.selected.value?.id)
+        s.controller.done()
+        assertTrue(s.controller.readingTap(0, 70f, 70f))
+        s.engine.annotations.clear()
+        s.controller.editInAnnotateMode()
+        assertTrue(s.controller.active.value)
+        assertNull("a mark that is gone by then: S-03 with nothing selected", s.controller.selected.value)
+        s.controller.done()
+        val r = setup(answered = false)
+        r.engine.foreign(7, AnnotationKind.Ink, PageRect(10f, 10f, 200f, 200f), movable = true)
+        assertTrue(r.controller.readingTap(0, 70f, 70f))
+        r.controller.editInAnnotateMode()
+        assertFalse("while Foldmark checks what the file allows it does not open", r.controller.active.value)
+    }
+
+    @Test fun `the marks of a page are listed in reading order, by the top, then the left, and the engine's order on a tie`() = runTest {
+        val s = setup()
+        s.engine.foreign(1, AnnotationKind.Other, PageRect(300f, 500f, 350f, 520f), movable = true) // low on the page
+        s.engine.foreign(2, AnnotationKind.Other, PageRect(300f, 100f, 350f, 120f), movable = true) // high, on the right
+        s.engine.foreign(3, AnnotationKind.Other, PageRect(50f, 100f, 90f, 120f), movable = true) // high, on the left
+        s.engine.foreign(4, AnnotationKind.Other, PageRect(50f, 100f, 90f, 120f), movable = true) // the same place: after 3
+        assertEquals(listOf(3, 4, 2, 1).map { AnnotationId.ofObject(it) }, s.controller.marksOn(0).map { it.id })
+        assertTrue("a page with none", s.controller.marksOn(1).isEmpty())
     }
 
     @Test fun `a movable annotation moves and resizes with undo, a text markup is refused`() = runTest {

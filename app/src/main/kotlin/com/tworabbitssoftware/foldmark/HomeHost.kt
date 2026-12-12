@@ -198,6 +198,6 @@ fun HomeHost(app: FoldmarkApp, windowKey: String, onPickFile: () -> Unit) {
 internal fun openPicked(app: FoldmarkApp, windowKey: String, uri: Uri) {
     app.appScope.launch(Dispatchers.IO) {
         PersistableGrant.take(app.contentResolver, uri)
-        app.openDocument(windowKey, uri, openedFromHome = true)
+        app.openDocument(windowKey, uri, openedFromHome = true, picked = true)
     }
 }

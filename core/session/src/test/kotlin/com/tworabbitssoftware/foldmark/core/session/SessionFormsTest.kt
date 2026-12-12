@@ -82,6 +82,31 @@ class SessionFormsTest {
         s.close()
     }
 
+    /** K27: the engine draws every box of a field, so the pages that hold its other boxes are drawn again after the entry, its undo and its redo (they kept the old picture). */
+    @Test fun `an entry in a field with a box on another page draws that page again, and so do its undo and its redo`() = runTest {
+        val s = session(engine())
+        s.open(noFile, null)
+        assertEquals(emptyMap<Int, Int>(), s.pageRevisions.value)
+        s.setField(0, agree, "Yes", alsoOn = listOf(1))
+        assertEquals("the page of the entry and the other page, once each", mapOf(0 to 1, 1 to 1), s.pageRevisions.value)
+        s.undo()
+        assertEquals("the undo draws both again", mapOf(0 to 2, 1 to 2), s.pageRevisions.value)
+        s.redo()
+        assertEquals("the redo draws both again", mapOf(0 to 3, 1 to 3), s.pageRevisions.value)
+        s.close()
+    }
+
+    @Test fun `an entry in a field with one box draws only its own page, and the same page named twice is drawn once`() = runTest {
+        val s = session(engine())
+        s.open(noFile, null)
+        s.setField(0, name, "Šabac")
+        assertEquals(mapOf(0 to 1), s.pageRevisions.value)
+        val entry = s.setField(0, agree, "Yes", alsoOn = listOf(0, 1, 1))!!
+        assertEquals("its own page and a repeated page are dropped from the list", EditOp.SetField(0, agree, FormFields.OFF, "Yes", listOf(1)), entry.op)
+        assertEquals(mapOf(0 to 2, 1 to 1), s.pageRevisions.value)
+        s.close()
+    }
+
     @Test fun `a check box, a radio group and a choice are entries too, and undo steps back through them in order`() = runTest {
         val e = engine()
         val s = session(e)

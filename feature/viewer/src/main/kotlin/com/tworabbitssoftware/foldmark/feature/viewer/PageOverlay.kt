@@ -150,7 +150,19 @@ interface PageOverlay {
  * How one page is laid out on the screen, so a contribution can draw in PDF points: a point (x, y) is at pixel ([originX] + x * [scaleX], [originY] + y * [scaleY]) of the page's own
  * box, whose top-left corner is where the page starts.
  */
-class PageSpace(val scaleX: Float, val scaleY: Float, val originX: Float, val originY: Float) {
+class PageSpace(
+    val scaleX: Float,
+    val scaleY: Float,
+    val originX: Float,
+    val originY: Float,
+    /**
+     * F-20: the page colours' filter (null in Normal), for a contribution that draws **what is about to become page content** (the ink stroke being drawn): it draws with it, so its colour does not change when it is
+     * committed. Foldmark's own marks (the selection, search marks, frames and handles) do **not** use it: they keep their colours on any page.
+     */
+    val pageFilter: androidx.compose.ui.graphics.ColorFilter? = null,
+    /** F-20: the page colours the page is shown in, for a mark that must be drawn differently on a dark page ([drawMark]). */
+    val pageColors: com.tworabbitssoftware.foldmark.core.model.PageColors = com.tworabbitssoftware.foldmark.core.model.PageColors.Normal,
+) {
     fun toPixels(x: Float, y: Float): Offset = Offset(originX + x * scaleX, originY + y * scaleY)
 
     /** The point of the page, in PDF points, that is at pixel ([px], [py]) of the page's box. */
@@ -159,6 +171,15 @@ class PageSpace(val scaleX: Float, val scaleY: Float, val originX: Float, val or
 
 /** What a touch owner has been given: the contribution and the gesture it took. */
 internal class OwnedGesture(val overlay: PageOverlay, val gesture: PageGesture)
+
+/**
+ * Draws one of Foldmark's own marks over the page (a search match, the selection's shade) in its own [color]: **multiplied into a light page**, as a highlighter pen does, so the text under it stays as dark as it was;
+ * **laid over a Night page at [nightAlpha]** (F-20), since multiplying into a page that is nearly black would hide the mark (found by the F-20 build: the selection was 2 levels from the Night paper).
+ */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMark(path: androidx.compose.ui.graphics.Path, color: androidx.compose.ui.graphics.Color, space: PageSpace, nightAlpha: Float = 0.5f) {
+    if (space.pageColors == com.tworabbitssoftware.foldmark.core.model.PageColors.Night) drawPath(path, color.copy(alpha = nightAlpha))
+    else drawPath(path, color, blendMode = androidx.compose.ui.graphics.BlendMode.Multiply)
+}
 
 /**
  * The input order of the page overlay (see [OverlayLayer]): **ink, then the selection, then the search marks, then the viewer.** Pure logic, tested without the screen. Within one layer

@@ -36,7 +36,7 @@ information ourselves (semantics) [P §6.1]. The requirements:
 - All app text follows the phone's font size. On Android 14 and later this goes up to **200%**,
   non-linearly; test at 200% [P §6.2]. Older versions have a lower maximum (ESTIMATE). Nothing is
   cut off or overlaps; layouts reflow instead. At 200%, the viewer's bottom bar shows icons with
-  spoken names instead of labels, and the file name gets its own row (Q-15). Above 130% text,
+  spoken names instead of labels (Q-15). From 130%, the file name gets its own row (Q-15). Above 130% text,
   or in a window under 640 dp tall, the annotate tool rail is icon-only and 72 dp wide, with no
   scrolling: each tool keeps its spoken name, shows its name on long-press, and the active tool
   is named at the top of its options panel (C3, 06 rule 6).
@@ -61,7 +61,7 @@ information ourselves (semantics) [P §6.1]. The requirements:
   to 2.3 to 2.8:1 (the reviewer's measurement, design round 4). **Over the page, the ring is
   two-tone: 3 dp `bar` inside, 2 dp `text` outside**, until the designer answers R5-2.
 - Marks drawn on the page (search matches, the current result, selection, focus) stay visible on
-  white pages, dark pages, and in Night and Sepia themes (v1, F-20). Test that ink and form fields
+  white pages, dark pages, and in Night (vc1) and Sepia (v1) page themes (F-20). Test that ink and form fields
   stay visible in Night [P §6.2].
 
 ## Colour independence

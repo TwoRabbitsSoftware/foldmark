@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -74,8 +78,15 @@ fun ShareSheet(
         // the grabber is a picture drawn below (the default handle is a 32 dp control: a touch target that is too small, found by the M7b audit)
         dragHandle = null,
         modifier = Modifier.testTag(ShareTags.SHEET),
+        // The sheet reaches down to the bottom edge, under the navigation bar, and its CONTENT keeps clear of the bar (the padding below, which scrolls with it). With the default insets the sheet
+        // stopped above the bar, and the strip of the dimmed page left uncovered there was the sheet's "Close sheet" target, 24 dp high (tk-35fd466e3ad3, found on a 360 dp phone by the M7b audit).
+        contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top + androidx.compose.foundation.layout.WindowInsetsSides.Horizontal) },
     ) {
-        Column(Modifier.fillMaxWidth().heightIn(min = 120.dp).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(min = 120.dp).verticalScroll(rememberScrollState())
+                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars.only(androidx.compose.foundation.layout.WindowInsetsSides.Bottom))
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+        ) {
             Box(Modifier.padding(top = 12.dp, bottom = 8.dp).align(Alignment.CenterHorizontally).size(width = 32.dp, height = 4.dp).background(colors.muted, RoundedCornerShape(2.dp)))
             when (state) {
                 ShareState.Hidden -> Unit

@@ -106,9 +106,16 @@ function Highlight-Word() {
     $x = [int](221 * $scale); $y = [int]($top + 186.8 * $scale)
     Adb shell input swipe $x $y $x $y 1500 | Out-Null          # a long press
     Start-Sleep 2
-    $dump = (Adb shell "uiautomator dump /sdcard/fm-ui.xml >/dev/null; cat /sdcard/fm-ui.xml") -join ''
-    $m = [regex]::Match($dump, 'text="Highlight"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"')
-    if (-not $m.Success) { $m = [regex]::Match($dump, 'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"[^>]*text="Highlight"') }
+    # SH-07's menu (WO-16, fa0abec3, 2026-11-20) names each action by its content description and hides the label from accessibility, so the dump has
+    # content-desc="Highlight" and no text="Highlight" (the search for the text alone failed from then on, tk-35fd466e3ad3): either attribute is taken, in either order
+    $m = $null
+    for ($look = 0; $look -lt 5 -and -not ($m -and $m.Success); $look++) {
+        if ($look -gt 0) { Start-Sleep 1 }
+        $dump = (Adb shell "uiautomator dump /sdcard/fm-ui.xml >/dev/null; cat /sdcard/fm-ui.xml") -join ''
+        foreach ($pattern in @('(?:text|content-desc)="Highlight"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', 'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"[^>]*(?:text|content-desc)="Highlight"')) {
+            if (-not ($m -and $m.Success)) { $m = [regex]::Match($dump, $pattern) }
+        }
+    }
     Check $m.Success 'the Highlight button appeared after the long press'
     $bx = ([int]$m.Groups[1].Value + [int]$m.Groups[3].Value) / 2; $by = ([int]$m.Groups[2].Value + [int]$m.Groups[4].Value) / 2
     Adb shell input tap ([int]$bx) ([int]$by) | Out-Null

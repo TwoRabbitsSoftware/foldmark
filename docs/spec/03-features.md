@@ -224,7 +224,8 @@ copying or changes, those actions are shown as unavailable, with the reason.
   rq-3abc4244b538): when Foldmark can't read what the file allows (an engine error, or a restart at
   that moment), **the actions stay unavailable, with no reason shown, and the file is asked
   again**. **When it is asked again** (cycle 69, the lead's decision on the reviewer's NIT-2 in
-  rq-d8f189f157df): **a tap on the unavailable Annotate button, or on SH-06's Copy, asks again, and
+  rq-d8f189f157df): **a tap on the unavailable Annotate row (the Document menu's first row, SH-04; the tap keeps the
+  menu open), or on SH-06's Copy, asks again, and
   so does the next selection (SH-07); a reload of the engine or of the document asks again too.**
 - **Form fields** (cycle 70, the lead's decision on the architect's MIN-2 in rq-f1ee9fd4b8eb):
   **filling a field is allowed when the file allows annotating or filling forms; otherwise a tap on
@@ -425,11 +426,48 @@ cache [SP Test 2]. Speed on a real phone is unverified until hardware. Offline: 
   stays there** (cycle 26, from the reviewer's NIT-3 on WO-4).
 - **Double-tap into the column:** a fixed 2.5× (ESTIMATE) until the column step (WO-9) knows
   the columns (cycle 26).
+- **A zoomed page follows the finger in any direction** (cycle free-pan, `tk-b41e3ca59570`; the
+  operator's request of 2026-12-01: "it would be better if the pdf just followed my finger movement
+  entirely"). Until now a drag moved the page along one axis only, chosen when it began; the spec never
+  asked for that.
+  - **When the page is wider than the window** (zoomed in), **a one-finger drag in reading moves the
+    view with the finger in both directions at once**: sideways across the page and up or down
+    through the pages. **No axis lock:** the direction is never chosen at the start of a drag.
+  - **A fling** continues in the direction of release, in both axes, and slows to a stop.
+  - **At a page's left or right edge, the sideways part stops there** (no bounce past it); **the up
+    and down part carries on** through the pages, to the document's own first or last page.
+  - **When the page is no wider than the window** (not zoomed in), a drag moves up and down only, as
+    now.
+  - **Unchanged:**
+    - pinch zoom and double-tap;
+    - text selection and its handles: **a drag that starts on a handle moves the handle, never the
+      page** (07, "Selection handles"); a long press and drag extends a selection;
+    - annotate mode (S-03): with a drawing or marking tool, **one finger draws or marks and never
+      pans; the page moves with two fingers**, a two-finger drag that already moves in both
+      directions (07's gesture table), as now. **With the Select tool, a one-finger drag moves the
+      page as in reading** (and pans freely when zoomed in);
+    - form fields and links: a tap, as now (F-50, F-15);
+    - TalkBack's scroll actions, and the keyboard's arrow keys and Page Up/Down (07);
+    - a fold or a turn of the phone keeps the place (06).
 
 **Acceptance criteria:**
 - Given fit width, when the user pinches, then the content grows under the fingers.
 - Given 800%, when the user pinches further, then the zoom stays at 800%.
 - Given any zoom, when the user double-taps twice, then the zoom returns to where it was.
+- Given 300%, when one finger drags diagonally, then the page moves by the finger's movement in both
+  axes, within a few pixels (2.5 px in the test), for the whole drag, not along one axis only (cycle
+  free-pan).
+- Given 300%, when a diagonal drag ends in a fling, then the view keeps moving in that direction, in
+  both axes, and slows to a stop (cycle free-pan).
+- Given 300% with the page's right edge on screen, when one finger drags left and up, then the page
+  doesn't move sideways past its edge and still moves through the pages (cycle free-pan).
+- Given a page no wider than the window (fit width or smaller), when one finger drags diagonally,
+  then the page moves up and down only (cycle free-pan).
+- Given 300% and a text selection, when a handle is dragged diagonally, then the handle moves and
+  the page doesn't pan (cycle free-pan).
+- Given 300% in annotate mode with the pen, when one finger drags diagonally, then a stroke is drawn
+  and the page doesn't move; when two fingers drag diagonally, then the page moves with them (cycle
+  free-pan).
 
 **Feasibility:** Own tile surface over MuPDF rendering [P §7.1]. **SPIKE P2**. Offline: yes.
 **Licence:** Own code and MuPDF. Fits.
@@ -573,6 +611,9 @@ camera cut-out or across a half-open fold.
 **Acceptance criteria:**
 - Given page 5, when the user swipes left, then page 6 is shown. When the page is zoomed in, it
   pans to its edge before turning.
+- **With F-11's free pan** (cycle free-pan): "pans to its edge before turning" is to work with the
+  free pan when this mode is built (v1): a zoomed page follows the finger in any direction, and a swipe
+  turns the page only once the page's edge is reached. Out of scope for the MVP.
 
 **Feasibility:** Own code. Offline: yes.
 **Licence:** Own code. Fits.
@@ -582,41 +623,375 @@ camera cut-out or across a half-open fold.
 
 **What:** Two pages side by side, like an open book.
 
+**Chosen by the operator for after production** (2026-12-02, "3 and 8 sound good", on the
+feature-ideas shortlist, where it was #8 "two pages side by side on an unfolded phone"). **Rewritten
+against today's viewer** (cycle side-by-side, `tk-f211a5cb8c34`, main `11eeb6a3`): the rules below
+replace the round-1 entry. It is built after production, in three slices (the end of this entry).
+**Stays in v1** (DECIDED by the operator, 2026-11-12, recorded in design round 2): the first release
+shows one page, plus a side panel, on wide windows. The operator's choice of 2026-12-02 places it
+right after production.
+
 **Rules and limits:**
-- Setting: Off / Automatic (default) / Always. Automatic shows spreads in Expanded width and
-  wider, and in book posture. It is a choice the user can change, not a fixed 840 dp cliff
-  [P §8.2 rules 1, 2, 5].
-- **Thresholds (Q-13, v1):** Automatic turns two pages on at **840 × 480 dp and above**, and back
-  to one page only **below 816 dp** wide. The gap stops it flickering when a split-screen divider
-  is dragged.
-- **Stays in v1** (DECIDED by the operator, 2026-11-12, recorded in design round 2). In the first release, wide windows show one page plus
-  a side panel.
-- "Cover page alone" (default On, OD-23) pairs pages as in print.
-- When the window narrows, the page the user was looking at stays (the left or right page they
-  last touched or centred) [P §8.2 rule 4].
+
+*The layout*
+- **A spread is a row of two pages in the same continuous vertical scroll.** Today the viewer is one
+  vertical list of pages, all at one width (`pageW`), each with its own height. With spreads, the
+  list's items become **rows of one or two pages**, scrolled the same way. Why: the place (a page and
+  a fraction of its height), the scrubber, the jump history, links and the fold continuity all keep
+  working on pages, and page-by-page turning stays F-18's (v1). With F-18 later, a spread is turned as
+  one.
+- **Both pages of a row have the same width**, as every page has today: half of the row's width less
+  the gutter. **The row is as tall as its taller page**, and the shorter page is centred in it
+  vertically. A landscape page beside a portrait page is therefore shorter, not narrower. Why: one
+  width keeps today's zoom, pan and tile maths, and the row never jumps sideways.
+- **The gutter:** 8 dp between the two pages, the same as today's gap between pages. Rows are 8 dp
+  apart, as pages are today.
+- **The hinge** (book posture; a separating vertical fold, as `FoldPosture` reports it): at fit width
+  the gutter is widened to cover the hinge, so each page sits in its own pane, and no line of text
+  crosses the fold (06). Zoomed in, the row pans freely and may cross the hinge, as one page does
+  today. Flat (the open `pdf-fold`, 852 dp, or an unfolded Honor Magic V5), there is no separating
+  fold, and the gutter is 8 dp in the middle. With Contents open in book posture, today's rule holds:
+  the page in the larger pane and Contents in the other, so the spread turns off (below).
+- **Cover page alone** (OD-23, on by default): page 1 is alone in the first row, in the slot where a
+  book's first page sits (the right slot, or the left one in a right-to-left document). Then 2-3,
+  4-5 and so on. Off: 1-2, 3-4. An odd last page is alone in its row, in its reading-order slot.
+- **Right to left:** a PDF whose catalogue says `/ViewerPreferences /Direction /R2L` shows each row
+  right to left: the earlier page on the right. Today nothing reads that entry, so a new read is
+  needed. **Every other file reads left to right**, CBZ comics included: a CBZ has no direction in the
+  file MuPDF reads. A per-document "right to left" choice for manga is for later. The page pill,
+  Go to page and the scrubber keep counting pages 1 to N.
+
+*When there are two pages*
+- **The setting: "Two-page spread": Off / Automatic / Always**, Automatic by default (10) once the
+  feature is complete and the real-Fold session confirms it. **Until then it is hidden** (see "Size
+  and slices").
+  - **Automatic:** two pages when the **page area** (the space the pages get, without a side panel)
+    is at least **840 × 480 dp** (840 dp wide, 480 dp tall). Back to one page only when it is **below
+    816 dp** wide, or below 480 dp tall (Q-13; the 24 dp gap stops it flickering while a split-screen divider is
+    dragged). Not in Compact height (06's rule).
+  - **Always:** two pages at any size, also on a phone in portrait. It is the person's choice.
+  - **Off:** one page, as today.
+- **The decision uses the settled window** (the size after a resize or a fold has stopped changing,
+  the same moment the flowing re-layout waits for), so a window being dragged switches once.
+- **A side panel takes its width first** (Contents on a Medium or Expanded window; Search's results
+  panel): the page area is what is left. On the open `pdf-fold` (852 dp), opening Contents leaves
+  less than 816 dp, so the spread turns off while Contents is open, and comes back when it closes.
+
+*Zoom, pan and the gestures*
+- **"Fit width" means the row:** at fit width the two pages and the gutter fill the window's width.
+  **"Fit page" means the whole row in view.** Zoom stays stored relative to fit width (F-11), now the
+  row's. So 150% of fit width is the same on one page and on a spread, and survives switching.
+- **Free pan** (F-11, cycle free-pan) moves over the row: sideways across both pages, up and down
+  through the rows. It stops sideways at the row's edges, not at a page's.
+- **Pinch** zooms the row under the fingers. **A two-finger drag** moves the row, as today.
+- **Double-tap** zooms into the column of the page that was tapped (F-11's column target, computed
+  on that page). The second double-tap goes back.
+- **The current page** of a row (rq-a50a283639a2 MIN-2). **One rule** for the place that is saved
+  and kept across a fold or a restart (F-16, 06), for signature placement, and for the page shown
+  when a spread becomes one page:
+  - **at fit width or less, it is the row's first page in reading order;**
+  - **a tap, a selection or a stroke on a page of the row makes that page the row's current page
+    until the row leaves the view or the zoom changes.** Taps that only show or hide the bars
+    don't count. Tapping a link, a form field or an annotation counts, as do starting a selection,
+    a markup drag or an ink stroke;
+  - **zoomed in, it is the page under the window's centre.** With the centre in the gutter, it is
+    the nearer page, as touch to page decides.
+
+  The pill doesn't speak the current page: it shows and speaks the whole row (below).
+
+*Where am I, and going somewhere*
+- **The page pill** shows the row: **"3-4 of 120"**, or "1 of 120" for a row of one. It is spoken
+  "Pages 3 and 4 of 120".
+- **The scrubber** still maps its track to pages. While dragging, its bubble shows the row of the page
+  under the thumb ("3-4"). At the lift, it shows that row.
+- **Go to page N, a link to page N, a contents entry, "Back to page N", and next search match or next
+  form field** all show the row that holds page N, with the target where it is today: a page's top at
+  the top, or a match or field centred. Zoomed in, the row pans sideways to the target. The jump
+  history (F-12) records pages, not rows, so it works across a switch.
+
+*Memory and rendering*
+- **Pixels don't double.** The tile cache's budget follows the screen, not the pages: 4 screens of
+  pixels, capped at 128 MB (`PictureCache`, NFR-20: about 72 MB on the open fold). Tiles are 512 px.
+  Two pages at half width cover the same screen area that one page at full width does. So the
+  on-screen tiles and the budget stay the same, and on-screen tiles are never evicted, as today.
+- **What does grow is the page count** on screen and around it: about twice as many pages are open at
+  once. So there are twice as many preview pictures (160 px wide each, about 0.15 MB), page loads and
+  display lists in the engine, and more of MuPDF's own cache (decoded images and fonts, NFR-29, about
+  100 MB), which a scanned book fills fastest. The opening picture is unchanged (page 1's preview).
+- **To measure** (the RenderCost and MemoryBudget instrumented tests on `pdf-fold` with spreads on;
+  then a real Fold, the operator's Honor Magic V5, with the 300-page scanned book):
+  - the time to a full first spread;
+  - the native memory while flinging through 50 rows;
+  - the tile cache's peak.
+- **The guard:** if a real Fold shows NFR-29's bound exceeded or the app being killed in the background
+  with spreads on, **Automatic's default becomes Off** (Always stays the person's choice). That is a
+  decision for the lead with the measurements. No code-level fallback is built before that.
+
+*Everything else on a spread*
+- **Touch to page:** today a touch picks its page by height alone. On a row, it picks by height, then
+  by side. A touch in the gutter belongs to the nearer page. **This comes in slice 1**, so a tap, a
+  link or the start of an annotation on the right page is never sent to the left one, even before
+  the other slices are in (rq-a50a283639a2 MIN-1).
+- **Text selection** (F-31) already spans pages (up to 50, in page order). On a row, a handle dragged
+  from the left page into the right one selects across them in reading order, and Copy gives the text
+  in that order. A handle never selects backwards across the gutter in a right-to-left row: the order
+  is the document's.
+- **Search** (F-30): marks on both pages. Next and Previous go in page order, so after the last match
+  on page 3, the next is on page 4 of the same row. A match is centred as today.
+- **Annotate mode** (S-03):
+  - **a markup drag** (highlight, underline, strike-out, squiggly) from the left page into the right
+    one marks the text of both, one mark per page, as across two pages today;
+  - **an ink stroke belongs to the page it began on** and stops at that page's edge: no ink lands in
+    the gutter or on the other page (today's rule for the next page);
+  - **moving or resizing** a selected annotation stays on its page.
+- **Forms** (F-50): Next and Previous field go in page order and reveal the field as today. Fields
+  work on both pages.
+- **Placing a signature** (F-51, F-55): on the current page (above), at the centre of that page's
+  visible part, never across the gutter.
+- **Page colours** (F-20) are per tile, so they hold. **Keep screen on** (F-99): unchanged.
+- **The reading formats** (F-98):
+  - **PDF and the fixed formats** (XPS, CBZ and the other comic archives, multi-page images): spreads
+    as above.
+  - **A one-page file** (one picture, an SVG): one page; a row of one needs no spread.
+  - **The flowing formats** (EPUB, FB2, MOBI, TXT, Markdown, HTML, the Office files) are laid out to
+    the page area today. **With a spread they are laid out to one page's width** (half the row, less
+    the gutter and today's margins), so the text flows into two book-like pages. A switch lays the
+    document out again, through today's re-layout, which keeps the place.
+
+*Window changes*
+- **Rotate, fold, unfold, a split screen and a dragged divider** decide on the settled window, with
+  the 840/816 gap, so a divider dragged across the line switches once.
+- **The place is kept** (06's continuity table): one page to a spread shows the row that holds the
+  current page, at the same fraction of that page. A spread to one page shows the row's current page
+  (the rule above). Zoom stays relative to fit width.
+- **A stroke being drawn, a selection or a text field being typed in** are kept through the switch,
+  as 06 asks of every window change.
+
+*Settings and the menu*
+- **S-06, Reading:** "Two-page spread": Off / Automatic / Always (Automatic), and "Cover page alone in
+  spreads": On / Off (On). Both are kept after a restart, and **Reset all settings** puts them back to
+  Automatic and On.
+- **SH-04, the document menu:** a row **"Two pages: Off · Automatic · Always"**, the same setting.
+  It keeps the menu open and announces the choice, like the Zoom row. It is shown when the page area is
+  at least 600 dp wide (Medium and up), so a phone in portrait doesn't offer tiny pages from the menu.
+  Settings always has the row. SH-12 (View options, v1) takes it over when SH-12 is built.
+
+*Accessibility* (F-86, 08)
+- **Each page stays its own group:** "Page 3 of 120", with its paragraphs inside. TalkBack goes
+  through a row in reading order: all of the first page, then all of the second (left then right, or
+  right then left for an R2L PDF). Swiping on from page 3's last paragraph reaches page 4's first.
+- **The pill is spoken** "Pages 3 and 4 of 120". **The SH-04 row** is a three-way choice like the Zoom
+  row: each choice is reachable by Tab, and the chosen one is announced.
 
 **Acceptance criteria:**
-- Given `pdf-fold` opened (852 dp) in Automatic, then two pages are shown.
-- Given the same document folded (443 dp), then one page is shown: the one last looked at.
+- Given `pdf-fold` opened (852 dp), in Automatic, with Cover page alone on, then the first row shows
+  page 1 alone in the right slot, and the next row shows pages 2 and 3; the pill reads "2-3 of N".
+- Given Cover page alone off, then the first row shows pages 1 and 2.
+- Given a PDF with `/Direction /R2L` on `pdf-fold`, then page 2 is to the right of page 3 in its
+  row, and TalkBack reads page 2 before page 3.
+- Given the same document folded (443 dp), then one page is shown: the row's current page (the
+  rule above). Given it unfolded again, then the row that holds that page is shown, at the same
+  fraction of it.
+- Given a spread of pages 4 and 5 at fit width, when a link on page 5 is tapped and the user comes
+  back with "Back to page 5", or when a word on page 5 is selected, then page 5 is the current page:
+  folding shows page 5. Given only a tap that hides the bars on page 5, then page 4 stays current.
+  When the row scrolls out of view, the next row's first page is current again.
+- Given `pdf-fold` with spreads, when Contents opens as a side panel, then one page is shown; when it
+  closes, two again, and the current page stays in view.
+- Given a split-screen divider dragged slowly from 900 dp to 780 dp and back, then the layout switches
+  once each way (the 840/816 gap), never back and forth.
+- Given `pdf-phone` in portrait (411 dp), then Automatic shows one page, and Always shows two. In
+  landscape (923 x 411 dp, Compact height), Automatic shows one page, and Always shows two.
+- Given `pdf-flip` (360 dp in portrait; 879 x 360 dp in landscape), then Automatic shows one page in
+  both, and Always shows two.
+- Given a spread at fit width, then the two pages and the gutter fill the width. When the row is
+  pinched, it grows under the fingers. Zoomed in, a diagonal drag moves the row diagonally across both
+  pages and stops sideways at the row's edges.
+- Given a spread, when the right page is double-tapped, then the zoom goes into that page's column;
+  a second double-tap goes back.
+- Given Go to page 7 (Cover page alone on), then the row 6-7 is shown with page 7's top at the top;
+  "Back to page N" returns to the row of page N.
+- Given a spread in annotate mode, when a highlight is dragged from a word on the left page to a word
+  on the right page, then both pages get a highlight (two marks) over the text between.
+- Given a spread with the pen, when a stroke starts on the left page and crosses into the right page,
+  then the ink ends at the left page's edge and nothing is drawn on the right page.
+- Given a text selection on the left page, when its end handle is dragged onto the right page, then
+  the selection covers both pages in reading order, and Copy gives the text in that order.
+- Given a search with matches on both pages of a row, then Next goes from the last match on the left
+  page to the first on the right page.
+- Given a signature placed on a spread, then it lands wholly on the row's current page (the rule
+  above), never across the gutter.
+- Given an EPUB on `pdf-fold` with spreads, then each page is laid out to half the row (two book
+  pages side by side). Given a single JPEG, then one page is shown.
+- Given spreads on `pdf-fold`, then `MemoryBudgetInstrumentedTest` holds as today (the cache cap is
+  at most 128 MB, NFR-20). `RenderCostInstrumentedTest` reports the time to a full first spread, and
+  the native memory over 50 rows.
+- Given Night (F-20) on a spread, then both pages are drawn in Night.
+- Given the setting changed in SH-04, then Settings shows the same choice; after a restart it is
+  kept; after "Reset all settings" it is Automatic, with Cover page alone on.
+- **Screen checks that change:**
+  - `WindowsInstrumentedTest` gains the spread cases above (it saves `window-*.png`);
+  - `PageTextOrderInstrumentedTest` checks the row's reading order;
+  - `AccessibilityAuditM7aTest` (the viewer and annotate mode on the real screens) runs on `pdf-fold`
+    with a spread too;
+  - the SH-04 audit covers the new row in its four variants;
+  - the store screenshot `fold01ContentsBesideThePage` stays one page (Contents is open), and a new
+    `fold03TwoPages` shows a spread.
+- **Needs a real Fold** (the operator's Honor Magic V5, about 863 dp, just over the line): Automatic
+  turns on when unfolded; the gutter sits on the hinge in book posture, with no text across it; the
+  memory and the time above with the 300-page scanned book.
 
-**Feasibility:** Own layout. Jetpack PDF has the same idea (`pagesPerRow`) [P §3]. **SPIKE P4**
+**Size and slices** (builder-days, plus one review each; the total is about 9 to 12):
+1. **The layout, the settings and the window changes:**
+   - rows, Cover page alone and R2L;
+   - Automatic, Always and Off with the 840/816 gap on the settled page area;
+   - the place across switches, with the current-page rule;
+   - **touch to page by side** (moved here from slice 2: rq-a50a283639a2 MIN-1);
+   - the pill, the scrubber and Go to page;
+   - the S-06 and SH-04 rows;
+   - TalkBack's order.
+
+   **4 to 5.**
+2. **Gestures and targets on a row:** fit width and fit page of the row, pinch, double-tap into the
+   tapped page's column, free pan across the row, and links, search and form fields revealing on a
+   row. **2 to 3.**
+3. **Across the gutter, and the formats:**
+   - selection and markup drags across, with **the markup preview following the drag across the
+     gutter** (today it is drawn on the start page only: rq-a50a283639a2 NIT-1);
+   - ink stopping at the page's edge;
+   - signature placement on the current page;
+   - the flowing formats laid out to one page's width;
+   - the hinge's gutter in book posture;
+   - the memory measurement on `pdf-fold`.
+
+   **3 to 4.**
+
+**The slices merge with the feature hidden** (the lead's decision on rq-a50a283639a2 MIN-1): until
+slice 3 is in, the setting's default is **Off**, and **the S-06 rows and the SH-04 row are hidden**,
+so a release between slices shows nothing of it. The tests switch it on through a test hook. When
+slice 3 is in, the rows are shown. **The real-Fold session** (the operator: the hinge, the 863 dp
+line and the memory) then sets Automatic's default with the numbers: Automatic as written above, or
+Off (the memory guard).
+
+**Feasibility:** Own layout over today's viewer; no MuPDF change except reading
+`/ViewerPreferences /Direction`. Jetpack PDF has the same idea (`pagesPerRow`) [P §3]. **SPIKE P4**
 for the hinge. Offline: yes.
 **Licence:** Own code. Fits.
-**Where:** SH-12, S-02.
+**Where:** S-02, S-03, S-06, SH-04 (SH-12 from v1).
 
-### F-20 Night and sepia page themes — v1
+### F-20 Night and sepia page themes — v1 (Dim and Night: vc1)
 
 **What:** Page colours for reading comfort: Normal, Night (inverted, with an option to keep
 pictures natural), Sepia (warm paper). Display only; the file never changes.
 
+**Dim and Night come first, in vc1** (cycle night-reading, `tk-17cb8566cb87`; the operator's YES
+of 2026-12-02 to "night reading", #3 on the feature-ideas shortlist). They were built on a branch to
+ship as the first update during the closed test; **the operator decided on 2026-12-06 to put them
+into vc1** (`tk-f0b950741934`), so they are merged before the closed-test bundle is cut. **Sepia and
+"Keep pictures natural in Night" stay v1.**
+
+**Rules and limits (Dim and Night):**
+- **The choice: "Page colours": Normal / Dim / Night**, one setting for every document. **Normal by
+  default.** It doesn't follow the phone's dark theme or Foldmark's own (Appearance, F-80): a page
+  that changes colour by itself would surprise, and photos suffer in Night. The app's theme and the
+  page colours are separate choices.
+  - **Normal:** the page as the file draws it.
+  - **Dim:** the same colours, darker: every colour at about 60% of its brightness (ESTIMATE, tuned
+    on a phone). Photos keep their look. It is the choice for picture-heavy documents.
+  - **Night:** light on dark. Brightness is inverted and hues are kept: the page is inverted, then
+    its hues are turned by 180° (the matrix is the brightness inverted and compressed into #1E..#E6,
+    times the W3C/CSS luminance-preserving `hue-rotate(180deg)` matrix; not Android's
+    `ColorMatrix.setRotate`, which turns around an RGB axis; the lead's NIT-1 of rq-a32a5c14b85f). So white paper becomes a very dark grey (about #1E1E1E), black text
+    a light grey (about #E6E6E6), and a yellow highlight or red ink stays yellowish or reddish
+    (values ESTIMATE, tuned on a phone). Photos look like negatives with their colours kept; that is
+    the known limit until "Keep pictures natural" (v1).
+  - **A picture file or a comic archive** (F-98: PNG, JPEG, CBZ and the like) **shows Night as Dim**,
+    since it is all photo. It is keyed on the **format F-98 recognised** (an image type or a comic
+    archive), not on the file's name. The menu row still shows **Night** as the choice; **a screen
+    reader adds "(pictures: Dim)"**, and no line on the screen says it (the operator's change,
+    2026-12-09). **A scanned PDF is inverted** (it is a PDF): a known limit, like photos
+    in a PDF (NIT-2).
+- **Where the switch is:**
+  - **Settings, Reading** (S-06, 10): the row **"Page colours"**, with the description "Makes pages
+    easier on the eyes in the dark. Your file doesn't change.";
+  - **the document menu** (SH-04): a row **"Page colours"** with **Normal · Dim · Night**. Choosing
+    one keeps the menu open. **No line of words says what is chosen** (the operator's change,
+    2026-12-09): the chosen button shows it, selected and with its border. **A screen reader announces
+    it** ("Page colours: Night").
+
+  Both are the same stored setting. It is kept after a restart, and "Reset all settings" makes it
+  Normal.
+- **On screen only.** The file never changes: saving, Save a copy, Share and (from v1) printing use
+  the file as it is. Home's first-page picture (F-01) is never tinted.
+- **What gets the colours:** everything that is the page's own content, as MuPDF draws it, including
+  its annotations, placed signatures and the values in form fields. **Every page pixel** (MIN-1 of
+  rq-a32a5c14b85f): **the page box's background** (drawn in the filtered paper colour: about #1E1E1E
+  in Night, 60 % in Dim), **the small whole-page preview** (the picture drawn while the file opened
+  included) **and the tiles**, so a page whose tiles haven't arrived is never white in Night. **Anything about to become page
+  content is shown the same way:** a stroke being drawn (F-41), and a signature being placed (F-51,
+  F-55). So nothing changes colour at the moment it is committed. (A signature is placed at once and
+  drawn by MuPDF, so it gets the colours with the tiles; the stroke being drawn gets the same filter
+  on its own paint.) **The form field being typed in follows the page colours too** (MIN-2): its box
+  is drawn in the filtered paper and its text in the filtered ink (in Dim and Night alike), so the
+  value looks the same after Done.
+- **What keeps its own colours** (Foldmark's overlays above the page, chosen to read on both a light
+  and a dark page): the text selection and its handles (F-31); search matches (F-30); the frame and
+  handles of a selected annotation (SH-06); form field outlines (F-50; the field being typed in
+  follows the page colours, its outline stays Foldmark's own); the page pill, the scrubber, the bars
+  and the menus. **On a Night page the selection's shade and the search marks are laid over the page**
+  (at part opacity) **instead of multiplied into it** as on a light page: multiplied into a page that
+  is nearly black they could not be seen (found while building; the selection was 2 levels from the
+  paper).
+- **Around the pages:** in Dim and Night, the gap between pages and the space around a page is
+  dark, whatever the app's theme.
+- **Every kind of file:** PDFs and the read-only files of F-98 alike, flowing ones (EPUB, Office)
+  included, except the picture rule above.
+- **No second render, no extra memory:** the colours come from **one colour filter (an Android
+  `ColorMatrix`) applied when a tile is drawn**, never from a second render. It is given to **each
+  draw call's paint** (the paper, the preview, the tiles, the stroke being drawn), never as a layer
+  effect (`graphicsLayer`, a RenderEffect or an offscreen layer would allocate one). Changing the choice
+  doesn't render again, doesn't empty the page cache (F-10) and adds no bitmap, so the memory bound
+  holds as it is (09, NFR-20: about 72 MB of tiles on an open fold, a hard cap of 128 MB; NFR-21). Rejected: rendering inverted pages in MuPDF (a
+  second set of tiles, or a cache emptied on each switch).
+- **Zoom, free pan, the scrubber and the fold:** unchanged. The filter applies to every tile as it
+  is drawn, also while pinching.
+- **Accessibility:** colours only, so nothing changes for TalkBack. The overlays' contrast is checked
+  on a Night page (below).
+
 **Acceptance criteria:**
 - Given Night, when the file is saved and opened elsewhere, then the pages look as before.
 - Given Night, then highlights and ink stay visible against the page [P §6.2].
+- Given Night, then a white area of a page is drawn as a very dark grey and black text as a light
+  grey (pixel values within a tolerance set by the test), and a yellow highlight keeps a yellow hue
+  (cycle night-reading).
+- Given Dim, then a white area is drawn at about 60% brightness, with the hue unchanged (cycle
+  night-reading).
+- Given Night, when a page comes on screen before its tiles are drawn, then no white page is shown
+  (MIN-1 of rq-a32a5c14b85f).
+- Given Night, when a text field is typed in, then the editor shows light text on dark, and the
+  value looks the same after Done (MIN-2 of rq-a32a5c14b85f).
+- Given a document open, when the choice changes between Normal, Dim and Night, then the engine
+  renders no page again and the page cache keeps its tiles: its count and its size in bytes are
+  unchanged (cycle night-reading).
+- Given Night, then a search match and the text selection are drawn in the same colours as in
+  Normal (cycle night-reading).
+- Given Night, when a pen stroke is drawn and lifted, then its colour on screen is the same before
+  and after the lift (cycle night-reading).
+- Given Night and an edit, when the document is saved, then the file is the same as the same edit
+  saved in Normal: `qpdf --check` is clean and a Poppler render matches (cycle night-reading).
+- Given a JPEG open in Night, then it is shown dimmed, not inverted (cycle night-reading).
+- Given "Page colours" set in the document menu, then Settings shows the same choice; after a
+  restart it is kept, and after "Reset all settings" it is Normal (cycle night-reading).
+- **Every screen check of the viewer gains a Night version** (cycle night-reading): the accessibility
+  audit of the real screens (`AccessibilityAuditM7bRealScreensTest`) runs S-02 and S-03 with Night as
+  well, so the contrast of the selection menu, the handles and the search marks is checked on a dark
+  page. The SH-04 audit covers the new row in its four variants. The viewer's screenshots get a
+  Night set.
 
-**Feasibility:** A colour filter on our rendered tiles (ESTIMATE, own code). "Keep pictures
-natural" needs image areas from the engine (ESTIMATE). Offline: yes.
+**Feasibility:** An Android `ColorMatrix` on our rendered tiles at draw time (own code; no MuPDF
+change). "Keep pictures natural" (v1) needs image areas from the engine (ESTIMATE). Offline: yes.
 **Licence:** Own code. Fits.
-**Where:** SH-12, S-06.
+**Where:** S-06, SH-04, S-02, S-03 (SH-12 from v1).
 
 ### F-21 Own bookmarks — v1
 
@@ -655,7 +1030,8 @@ Offline: yes.
 
 ### F-24 Reading comfort options — v1
 
-**What:** Keep the screen on, turn pages with the volume keys, tap the screen edges to turn.
+**What:** Turn pages with the volume keys, tap the screen edges to turn. (Keeping the screen on
+moved to **F-99**, MVP, in cycle keep-screen-on.)
 
 **Rules and limits:** All are off by default. Volume keys only work while the viewer is in front.
 
@@ -666,6 +1042,59 @@ Offline: yes.
 **Feasibility:** Platform key events and screen flags (ESTIMATE; standard APIs). Offline: yes.
 **Licence:** Platform. Fits.
 **Where:** S-06, S-02.
+
+### F-99 Keep the screen on while reading — MVP
+
+**What:** While a document is open in the viewer, the screen doesn't turn itself off. A setting,
+off by default (cycle keep-screen-on, `tk-42231ab45de9`: the operator's choice of 2026-12-02 from
+the feature-ideas shortlist, "I love the idea #2", for before the closed test; it was part of F-24,
+v1).
+
+**Rules and limits:**
+- **The setting** (S-06, Reading; 10): **"Keep screen on while reading"**, with the description
+  **"The screen stays on while a document is open. Uses more battery."** On / Off, **off by
+  default**. It is stored and kept after a restart, like every setting, and "Reset all settings"
+  turns it off (F-80).
+- **Where it acts: only while the viewer is on screen** (S-02, and annotate mode S-03), whatever it
+  shows: a document's pages, a read-only file (F-98, an EPUB or an Office file too), a sheet or a
+  dialog over the viewer, its loading and error cards. **Never** on Home (S-01), Settings (S-06), Help
+  or About, or in the system's file picker.
+- **When it stops:** at once when the viewer leaves the screen (back to Home; Settings or Help opened
+  from the document menu; the file picker), when the app goes to the background, and when the setting
+  is switched off. It starts again when the viewer is in front again with the setting on.
+- **How: the window's keep-screen-on flag** (`WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON`, or
+  `View.keepScreenOn` on the viewer's view), set only while the viewer is shown. **No permission:**
+  the flag needs no `WAKE_LOCK` and adds nothing to the manifest, so the store promise of no new
+  permission holds (OD-33). It never wakes the screen, never keeps the phone awake in the background,
+  and a press of the power button still turns the screen off.
+- **The phone stays in charge:** Foldmark doesn't change the phone's screen-timeout setting,
+  brightness or battery saver. It only asks the window not to time out while the viewer is in front.
+- **Two windows** (split screen, F-81): the flag belongs to the Foldmark window that shows a viewer.
+  A Foldmark window showing Home doesn't keep the screen on.
+- **Accessibility:** the setting is a switch row like the others in S-06, with its label and
+  description spoken (08).
+
+**Acceptance criteria:**
+- Given the setting on and a document open, then the viewer's window has the keep-screen-on flag set.
+- Given the setting on, when the user goes back to Home, opens Settings or Help, or the app goes to
+  the background, then the flag is cleared; when the viewer is in front again, it is set again.
+- Given the setting off (the default), then the flag is never set: not in the viewer, not in
+  annotate mode, not on any other screen.
+- Given the setting on, when an EPUB (another read-only file) is open, or annotate mode is on, then
+  the flag is set as for a PDF.
+- Given a document open with the setting on, when the user switches it off, then the flag is
+  cleared at once.
+- Given the setting switched on, when the app is closed and started again, then the setting is still
+  on; after "Reset all settings" it is off.
+- The merged manifest has no `WAKE_LOCK` permission (`check.ps1`'s manifest step).
+- Given the setting on and a document open, when the phone is turned or folded (the screen is rebuilt),
+  then the flag is still set.
+- Given the setting on and a document open, when a dialog or a sheet is open over the viewer, then the
+  flag stays set.
+
+**Feasibility:** A platform window flag; no permission. Offline: yes.
+**Licence:** Platform. Fits.
+**Where:** S-06, S-02, S-03.
 
 ### F-25 Auto-scroll — later
 
@@ -872,7 +1301,109 @@ it. This also works for annotations made in other apps, as far as the engine all
 same spot selects the next annotation underneath. Delete is undoable and does not ask.
 - **Where an annotation is selected** (cycle 64, the lead's decision): **in annotate mode (S-03) for
   the MVP.** In S-02 a tap or a long press on an annotation does what it does on the page (the bars,
-  a link, a word). **Selecting in S-02 is v1.**
+  a link, a word). **Selecting in S-02 is v1.** **Replaced by cycle marks-in-reading** (below): a mark
+  can now be changed or removed from reading mode too.
+- **Changing or removing a mark from reading mode** (cycle marks-in-reading, `tk-f7fe53e32238`; the
+  operator, 2026-12-03, on hearing that a highlight could be removed only from annotate mode: "Yes,
+  move it to sooner"; **before the closed test or its first update**, "whichever comes first"). **A tap
+  on a mark in S-02 selects it and shows SH-06 there, without leaving reading mode.** This is option A
+  of the three compared in the cycle; **the operator chose it** (2026-12-03): no automatic switch to
+  annotate mode (B), and no setting to open documents in annotate mode (C).
+  - **What a tap in S-02 does, in order** (round 2, the reviewer's MIN-1 in rq-a26dbd7aadb7). The
+    takers come first, before the page:
+    1. **the controls over the page** keep their touch over a mark, as over a link: the scrubber, the
+       page pill, the Document menu and the selection handles;
+    2. **while a form field is active,** a tap anywhere ends the filling (F-50), as today, and
+       selects no mark;
+    3. **while text is selected,** a tap, on a mark too, only clears the selection, as today. A
+       second tap selects the mark. One tap, one effect; SH-06 and SH-07 are never shown together;
+    4. **while search results are shown,** a tap on a search hit selects the hit (F-30), as today, even
+       over a mark;
+    5. on a form field: the field becomes active (F-50), as today;
+    6. **on a link: the link opens** (F-15, with D-06 when it asks), as today, even when a mark lies
+       over it;
+    7. **on a mark: the mark is selected** (its frame, as in S-03) and **SH-06 shows**. The bars don't
+       show or hide;
+    8. anywhere else: a tap clears a selected mark when one is shown, and otherwise shows or hides the
+       bars, as today.
+  - **A double-tap zooms, on a mark too** (F-11), as today. **A single tap on a mark is decided once
+    the double-tap time has passed**, as the bars' tap is now. **How it is built:** the mark check goes
+    into the viewer's own tap chain (a link, else a mark, else the bars), after the double-tap
+    detector. It is **not** an S-03-style overlay decision that takes the touch at the lift: that would
+    end the double-tap zoom in reading mode.
+  - **A second tap on the selected mark selects the next mark underneath**, as in S-03.
+  - **A long press still selects a word** (F-31, SH-07), on a mark too. **When the word lies in a
+    mark, SH-07 has a row "Change mark"**: it clears the text selection and selects that mark, with
+    SH-06. It is the way to a mark that lies over a link.
+  - **Drags are unchanged:** a one-finger drag that starts on a mark scrolls or pans (F-11, free
+    pan); two fingers pan and zoom. Only a tap selects.
+  - **SH-06 in reading mode** offers what it offers in S-03: the header (type, colour, author,
+    date), Colour, Copy and Delete, with the same rules (another app's mark, the author and date
+    rules above, Copy and the author's restriction).
+    - **Moving and resizing stay in annotate mode**, since a drag in S-02 pans. For a mark that can
+      move (an ink stroke, a placed signature, a note), SH-06 adds **"Edit in annotate mode"**: S-03
+      opens with that mark selected and its handles shown. Done goes back to S-02. Text markup can't
+      move (above), so it has no such row. **It is available only when annotate mode is** (the
+      reviewer's MIN-2): unavailable with no reason while Foldmark checks what the file allows (as
+      the Annotate row of the Document menu), and with the reason when the author doesn't allow changes or earlier
+      changes are held back.
+    - **The colour SH-06 names is the mark's own, as stored in the file** (the reviewer's NIT-3), even
+      when Night (F-20) shows it hue-turned on the page. That is right: the card describes the mark,
+      not the screen.
+  - **Delete in reading mode:** the mark goes, and the **"Mark deleted"** message with **Undo** shows
+    in S-02 as in S-03. **In S-02 it goes after 6 seconds**, the same as annotate mode's notices
+    (`ANNOTATE_NOTICE_MILLIS`), or at once when Undo is tapped or the document is left (the reviewer's
+    NIT-4: S-03's Done is what clears it there, so S-02 needs its own end). Ctrl+Z undoes it, as it
+    already does in S-02. **The Delete key** deletes a mark selected in S-02 too, as in S-03. **S-02
+    gets no permanent Undo button** (F-45's top-bar Undo stays S-03's): the message's Undo and the
+    keyboard are the way back in reading mode.
+  - **Leaving:** a tap elsewhere, Back, an action, or opening annotate mode lets go of the mark. **A tap
+    on a link lets go of the mark, then follows the link** (round 2, NIT-3). **A form field that becomes
+    active lets go of the mark** (round 2, MIN-1): SH-06 and the form bar never share the bottom, and
+    the keys typed into the field are the field's (Delete deletes a character, never the mark).
+    **SH-06 and SH-07 are never shown together** (SH-07).
+    - **A fold or a turn of the phone keeps the selected mark and SH-06**, as in S-03 (06).
+    - **A kill drops the selection**; the marks themselves follow F-43's replay rules.
+    - **"Edit in annotate mode" on a mark that is gone by then** (undone, or deleted elsewhere) opens
+      S-03 with nothing selected.
+  - **Restricted and read-only files:**
+    - **while Foldmark hasn't read what the file allows**, Colour and Delete are unavailable, with no
+      reason shown, as Annotate is (F-04);
+    - **when the author doesn't allow changes** (F-04), SH-06 still opens, with Colour and Delete
+      unavailable and the reason, and Copy as the file allows;
+    - **while earlier changes are held back** (04, cycle 59; the reviewer's MIN-2), SH-06 still
+      opens, with Colour and Delete unavailable and 04's held-back words as the reason, as F-50 says
+      for a field;
+    - **a file the storage app can't write to** is not restricted: changes are kept, and Save becomes
+      Save a copy (F-70);
+    - **the other file types** (F-98) have no marks, so a tap there does what it does today.
+  - **Forms and signatures:** a form field's tap stays the field's (rule 1). A placed signature is a
+    mark like the others: a tap selects it, Delete removes it, and moving it is "Edit in annotate
+    mode".
+  - **Page colours** (F-20, when it is built): the selection frame and SH-06 are overlays and keep
+    their own colours.
+  - **TalkBack, Switch Access and the keyboard** (F-86): today no mark can be reached without
+    touching its spot, in S-02 or in S-03. So each page gets the accessibility action **"Marks on
+    this page"** (round 2, the reviewer's MIN-3):
+    - **It is offered on every page**, without asking the engine ahead. A page with none answers
+      **"No marks on this page"**.
+    - **It opens a scrolling list** of the page's marks, with no cap, **in reading order**: by the
+      mark's top, then its left; marks with the same top in the engine's order.
+    - **Each mark is named** in plain words:
+      - markup by its kind and colour, then the first words of its text: "Highlight, yellow: The river
+        runs…";
+      - ink: "Drawing, <colour name>" (SH-06's own word for ink; round 2, NIT-1);
+      - a typed signature: "Signature" (a drawn signature is placed as ink, so it is named as a drawing;
+        round 2, NIT-2);
+      - a note: "Note: <first words>";
+      - other kinds by their type in plain words ("Stamp", "Text box").
+
+      The author or the date is added only where SH-06's header shows them.
+    - **Choosing a mark selects it, with SH-06.** In S-03 with a drawing tool chosen, it also switches
+      the tool to Select.
+    - **The keyboard:** Menu or Shift+F10, in S-02 or S-03, when no text field has focus, opens the
+      list for the current page (the place's page, F-12).
+    - The same list works in S-03.
 - **A move or a resize is applied only at the lift** (cycle 64): any cancel (F-84's list) leaves the
   annotation where it was.
 - **Choosing a tool other than Select lets go of the selected annotation** (cycle 64).
@@ -944,8 +1475,8 @@ same spot selects the next annotation underneath. Delete is undoable and does no
   saved file has no author on it and SH-06 shows no author line (cycle 64 round 2).
 - Given the author name set to "Šabac Studio" in Settings, when a highlight is made and the file
   saved, then the saved file's mark carries that author and SH-06 shows it (cycle 64 round 2).
-- Given S-02 (not annotate mode), when an annotation is tapped, then the bars show or hide as for any
-  tap, and SH-06 doesn't open (cycle 64).
+- Given S-02 (not annotate mode), when a tap lands on no mark, link or field, then the bars show or
+  hide as for any tap (cycle 64; **a tap on a mark selects it since cycle marks-in-reading**, below).
 - Given another app's note with a pop-up, deleted and then undone, then the same note comes back at
   its place, with its author, date and appearance; also after a Save in between (cycle 55).
 - Given another app's note with a pop-up, deleted, then a kill and D-17's Finish saving, then
@@ -953,6 +1484,66 @@ same spot selects the next annotation underneath. Delete is undoable and does no
   author its file holds (that app's name, never the person's); a mark Foldmark made and not yet
   saved comes back with the name set now (cycle 72 rounds 4 and 5, replacing cycle 55's "after a
   kill").
+
+- Given a highlight in S-02 on `pdf-phone`, when it is tapped, then it is selected and SH-06 shows,
+  in reading mode, and the bars don't show or hide (cycle marks-in-reading).
+- Given a highlight selected in S-02, when Delete is tapped, then it is removed, "Mark deleted" with
+  Undo shows in S-02, and Undo brings it back; the viewer stays in reading mode (cycle
+  marks-in-reading).
+- Given a highlight selected in S-02, when its colour is changed, then the saved file holds the new
+  colour, and SH-06 shows it (cycle marks-in-reading).
+- Given a mark selected in S-02, when the page is tapped elsewhere, then the mark is let go and the
+  bars stay as they were; a further tap shows or hides them (cycle marks-in-reading).
+- Given a link inside a highlight, when it is tapped, then the link opens (D-06 first for a web
+  link) and nothing is selected. When the linked word is long-pressed, SH-07 shows "Change mark",
+  which selects the highlight (cycle marks-in-reading).
+- Given a highlight at 300%, when a one-finger drag starts on it, then the page pans and nothing is
+  selected (cycle marks-in-reading).
+- Given two marks on one spot in S-02, when the spot is tapped twice, then the second tap selects
+  the mark underneath (cycle marks-in-reading).
+- Given an ink stroke selected in S-02, when "Edit in annotate mode" is chosen, then S-03 opens with
+  the stroke selected and its handles shown; Done goes back to S-02 (cycle marks-in-reading).
+- Given a file whose author doesn't allow annotating, when a highlight is tapped in S-02, then SH-06
+  opens with Colour and Delete unavailable and the reason shown (cycle marks-in-reading).
+- Given an EPUB, when a page is tapped, then the bars show or hide as today (cycle marks-in-reading).
+- Given a highlight in S-02, when "Marks on this page" is chosen with TalkBack and the highlight is
+  picked from the list, then it is selected and SH-06 shows. The same works with the keyboard's
+  context-menu key, on `pdf-phone` and on `pdf-fold` (cycle marks-in-reading).
+- Given a highlight deleted in S-02, when Ctrl+Z is pressed, then it comes back (cycle
+  marks-in-reading).
+- Given a highlight deleted in S-02, when the app is killed and reopened, then it stays deleted, and
+  Undo follows F-43's replay rules, as in S-03 (cycle marks-in-reading).
+
+- Given a highlight in S-02, when it is double-tapped, then the zoom changes as for any double-tap
+  and nothing is selected (round 2, MIN-1).
+- Given a word selected in S-02, when a highlight is tapped, then the text selection is cleared and
+  nothing is selected; a second tap selects the highlight (round 2, MIN-1).
+- Given a form field active in S-02, when a highlight is tapped, then the filling ends and nothing is
+  selected (round 2, MIN-1).
+- Given a page with no marks, when "Marks on this page" is chosen, then the answer is "No marks on
+  this page" (round 2, MIN-3).
+- Given two marks on a page, one above the other, when "Marks on this page" is chosen, then the top
+  one is listed and read first (round 2, MIN-3).
+- Given a file whose earlier changes are held back, when a highlight is tapped in S-02, then SH-06
+  opens with Colour and Delete unavailable and the held-back words as the reason; "Edit in annotate
+  mode" is unavailable too (round 2, MIN-2).
+- Given a highlight deleted in S-02, then "Mark deleted" with Undo goes after 6 seconds; the Delete
+  key deletes a mark selected in S-02 (round 2, NIT-1, NIT-4).
+- Given a mark selected in S-02, when a form field is tapped, then the mark is let go; a Delete typed
+  in the field deletes a character, not a mark (build round 2, the reviewer's MIN-1).
+- Given a mark selected in S-02, when a link is tapped, then the mark is let go and the link is
+  followed (build round 2, NIT-3).
+- **Tests that must change with this cycle** (round 2, the reviewer's NIT-2):
+  - `AnnotateModeInstrumentedTest.inReadingModeATapOnAMarkTogglesTheBarsAndDoesNotOpenSH06`: its tap
+    half becomes the "tap selects" line above, and its long-press half the "Change mark" line;
+  - `ReadingTapRepeatInstrumentedTest`: a repeated tap in reading mode on a page with marks now selects
+    them; its pages and taps are checked against the new order;
+  - `AnnotateModeInstrumentedTest.aTapAimedAtAWordIsSeenByTheAppAtThatWordInReadingModeAfterDone`:
+    checked against the new order (it taps a word after Done; on a mark it now selects);
+  - the M7a and M7b accessibility audits: SH-06 shown in S-02, and the page's "Marks on this page"
+    action and list (four variants and the keyboard walk); `TalkBackFlowsM7bTest`: the list's flow.
+- **The size** (round 2, the reviewer's judgement with MIN-1 and MIN-3): **5 to 6 builder-days**, plus
+  one review.
 
 **Feasibility:** MuPDF annotation rectangle, colour and `update()` [E S15]. Creating them is
 **M2 KEPT** [SE §3]; moving and editing them was not in A1. **For a free-text box or a typed
@@ -1160,12 +1751,31 @@ Previous between fields.
 - **The limits** (cycle 70, the architect's NIT-2 there): **the hint's count ("2 of 6 filled")
   counts the fields that can be filled**; **fields are read on the first 300 pages** (ESTIMATE), and
   a field after that isn't in the form bar or the count.
-- **A known limit: a list box's look in other apps** (WO-21 fix round 2, the reviewer's NIT-3 in
-  rq-bf7e0427c004): the value a person picks in a list (not a drop-down) is saved right (`/V`), and
-  the choice list (SH-10) shows it, but the field's appearance, which MuPDF's update draws, marks no
-  chosen row. **A reader that draws that appearance (Poppler, in the reviewer's check) shows the list
-  with nothing picked**; whether Foldmark's own page shows the mark is not checked. Drawing that
-  appearance ourselves is for a later round.
+- **A list's picks in other apps** (known issue K3, builder-1's `a9675dc3`, `tk-607c8d24795c`, batch
+  2e part 2b): when a person picks in a list (not a drop-down), the save writes the value (`/V`, an
+  array for several picks), **the picked options' places (`/I`)**, and **the field's appearance redrawn
+  with the picked rows shaded**, scrolled to the picks when they lie below the box (`/TI`), as Acrobat
+  writes it. So a reader that draws the appearance shows the picks (seen in Poppler and in Android's
+  own PDF reader on Android 15 and later), and **Foldmark's own page shows them too** (the reviewer's
+  hand check in rq-c4cd3c1becf4: two picks saved in a copy, the copy reopened, both rows shaded; with
+  the picks cleared and saved again, the shading went away). **The limits left:**
+  - a list whose saved appearance has no box, or isn't drawn the way MuPDF draws a list, keeps that
+    appearance unshaded: a reader that only draws the appearance shows nothing picked there, though
+    `/V` and `/I` are right;
+  - a file saved by an earlier build keeps its old appearance until a pick in that list changes, and
+    keeps what that build wrote: several picks as raw bytes (K18, before batch 2f), **choices a
+    list lost in APK 61 (K20), which the app can't put back**, and, for a field with boxes on two
+    pages, the other page's old drawing or tick (before batch 2g) until that field is changed;
+  - a drop-down whose choices are on its parent field: not checked (batch 2f);
+  - a field with a box on every page of a long document: each entry draws every one of its boxes,
+    about 2.5 ms a page (about 0.7 s at 300 pages); accepted for 1.0, drawing them once at save is
+    after 1.0 (K25);
+  - two separate fields with the same name (not one field with two boxes): not handled or checked,
+    not for 1.0;
+  - tried in Poppler, Android's own reader and Foldmark only, not in Acrobat, pdf.js or another
+    Android PDF app.
+  - **Before K3** (WO-21 fix round 2, the reviewer's NIT-3 in rq-bf7e0427c004) this was a known limit:
+    the appearance marked no chosen row, and with several picks there was none at all.
 
 **Acceptance criteria:**
 - Given a pure XFA file, then it opens with the "can't be filled" notice, not D-04.
@@ -1624,8 +2234,8 @@ reopened as the session's new base.
 state in the **save status line** under the file name (04, "The save status line").
 
 **Rules and limits:**
-- **Save in the top bar:** while there are unsaved changes, the viewer's top bar shows **Save** as
-  a tonal button, next to the save status line (designer addition 2). With no changes it is
+- **Save in the save status line:** while there are unsaved changes, **the save status line shows
+  Save** as a tonal button (designer addition 2). With no changes it is
   hidden.
 - **Editing waits while saving** (Q-02): reading and scrolling continue, but tools and form
   fields show as unavailable with **"Wait for the save to finish"** until the save is done.
@@ -1867,8 +2477,8 @@ real providers [SP Test 3]. Offline: yes for local files.
 
 ### F-71 Save a copy — MVP
 
-**What:** Save the document with its changes as a new file, through the system save picker; the
-copy becomes the open document.
+**What:** Save the document, with its changes, as a new file: in Downloads by default, or in a place
+picked with the system save picker (Change); the copy becomes the open document.
 
 **Rules and limits:** The copy is saved in **Downloads by default**; **Change** opens the system
 save picker (Q-04). The app writes its own new file to Downloads through Android's media store,
@@ -1878,13 +2488,173 @@ it makes a new name [P §4.1]. The default name is the original plus " (edited)"
 design work). **During a pending save** it writes the new file only and deletes nothing: the
 original stays marked "The last save did not finish", with D-17 (F-70, NEW-1, INV-1 (technical-approach §5)).
 
+**A visible "Save a copy" for a file from another app, and Save a copy for every file type**
+(cycle keep-a-copy, `tk-89d04ef18891`; the operator, 2026-12-06: "add a save as/download button for
+files that are opened from a direct link or some other non-local way"). Foldmark never downloads
+anything itself (OD-07: no internet permission): a "direct link" is a file a browser or another app
+hands over.
+
+- **Why it's needed** (as the code stands on `a0cad306`): a file from another app is already copied
+  into Foldmark's own storage when it opens (05, flow 1b), and Recent files reopens it from that copy.
+  But **no other app can see that copy**, and it goes if Foldmark is uninstalled or its data is
+  cleared. A person who wants the file kept, on the phone, as a file, has no visible way to do it.
+- **Which files get the visible button: every file opened through Open with or a share** (the
+  registry's `arrival` flag), from its open until a copy of it is saved (the lead's decision, fix round
+  `tk-c360a257479f`). Never the provider's name:
+  - that is an email or chat attachment, a browser's download, a cloud app's or a file manager's
+    "Open with", a share;
+  - **the `arrival` flag, already stored with the registry and Recent entries, decides it. No new
+    stored field is added.** A reopen from Recent files shows the line again, until a copy is saved;
+  - a file from Foldmark's own picker or Find file doesn't get it (its `arrival` flag is false; it is
+    also cleared when the same file is later opened from the picker);
+  - **Foldmark takes no lasting grant for Open with or a share**, so the save path doesn't change: Save
+    on such a file still offers Save a copy (D-05). Flow 1c is unchanged for files from the picker;
+  - **later work** (not in this cycle): taking a lasting grant when the other app offers one
+    (`FLAG_GRANT_PERSISTABLE_URI_PERMISSION`, `takePersistableUriPermission`). It would change where
+    Save writes for a file manager's Open with that gives write access;
+  - **the Document menu's Save a copy row is built with this cycle,** in the menu's first slot
+    (`DocumentMenuRowId.SaveACopy`, which the menu already reserves; SH-04). Every document gets it,
+    **except one whose earlier changes are held back** (below).
+- **Where it is: the "keep" line**, a slim lasting line under the top bar:
+  **"From *source* · Save a copy"**.
+  - *source* is the providing app's name as the copying card already finds it ("Copying from
+    *provider*", 04 Loading), for example "From Gmail". When no name can be found, it is
+    **"From another app"**.
+  - **"Save a copy"** is a text button at the line's end, at least 48 dp tall. TalkBack reads the
+    line as "From Gmail" and the button as **"Save a copy to this phone"**.
+  - **It is a lasting line, like the save status line, not one of the one-at-a-time notices** (04,
+    "Notices"). It can show together with the one current notice (in practice the repaired hint or the
+    XFA notice: the read-only note only shows on a held-back document, where the keep line doesn't),
+    **placed under that notice, and the page list starts below both.** Like a notice,
+    it never covers page text, is never under the status bar, and doesn't cover the page pill.
+  - **Its layout:** in the normal layout it is one row: "From *source*", then the button and the close
+    button at the end; **a long app name is cut with an ellipsis on its one row.** **At a large font
+    size** (when one row can't hold "From another app", the button and the close button, as on a
+    360 dp phone at 200 %), **the line becomes two rows**: "From *source*" on its own row (it may wrap;
+    it is never cut), then the button and the close button under it, at the end. **The button's label
+    is never cut** (08). **The line's height doesn't change while it shows**: it is set when the line
+    appears, by the font size and the window, so the pages don't move under it.
+  - **In reading mode (S-02), at any size:** shown on an arrival file until a copy is saved. In a window
+    under 480 dp tall (a phone held sideways), it shows and hides with the bars (06's compact-height
+    rule), so one tap on the page brings it back. It is never inside a menu.
+  - **In annotate mode (S-03):** shown under the top bar while the top bar is shown. **Under 480 dp
+    tall S-03 has no top bar** (06 rule 6), so the line isn't shown there: the person uses it after
+    Done, as Save is used after Done (cycle 72; the lead's decision, fix round `tk-c360a257479f`).
+  - **It can be closed** for this document with a close button (48 dp, spoken **"Hide this line"**).
+    The Document menu's Save a copy row stays.
+  - **The save status line stays as it is:** after a Save on an arrival file it still says "Changes
+    can't be saved into this file" (`status_save_a_copy_only`); the keep line's button is the way to
+    act on it.
+  - **Not on a document whose earlier changes are held back** (04): there neither the keep line nor the
+    Document menu's Save a copy row shows, as Save doesn't.
+  - **The wording:** "Save a copy", the app's word everywhere (F-71, D-05, SH-04). "Download" would
+    suggest the internet, which Foldmark doesn't use; "Save to phone" is plainer but new (the lead's
+    decision: "Save a copy").
+- **What a tap on "Save a copy" does** (here, and in the Document menu for every file):
+  - **The Save a copy sheet** opens: the file name (the original's name when nothing was changed;
+    F-71's default name when there are changes), **"Saves to Downloads"** with **Change** (X-02, the
+    system save picker), and **Save** (the default) and **Cancel**.
+  - **Save writes to Downloads through Android's media store** (F-71's rule above), which needs no
+    permission for the app's own new files on Android 10 and later. **No new permission is added**
+    (OD-07; `check.ps1`'s manifest step).
+  - **For a PDF:** F-71 exactly. Unsaved changes are included, the copy is checked after writing, and
+    during a pending save only the new file is written (INV-1).
+  - **For any other file type (F-98):** **the file's bytes, unchanged**, copied from Foldmark's
+    working copy, with the same name and the exact type it was recognised as (the type Share already
+    uses, cycle 65 round 2). It stays read only for good.
+  - **The copy is taken from Foldmark's working copy, never from the other app**, so a grant that
+    has ended doesn't matter.
+  - **After saving:**
+    - the copy becomes the open document: **its registry entry moves to the copy's address with
+      `arrival` cleared, the way Find file does it** (`relocateChecked`, and Recent's entry updated as
+      Find file's), so one document is still one file. It takes the place of the original entry in
+      Recent files, so it can be reopened later from there;
+    - **the copy in Downloads is the app's own media-store item: Save writes into it (F-70; no D-05
+      for a PDF), and Recent names its place "Downloads"**;
+    - **after Change**, the copy is the picked place's document: **Foldmark takes the lasting grant on
+      the picked copy** (`takePersistableUriPermission`, as Find file does), so Recent files can reopen
+      it. That is not a grant from the other app, so the rule above holds;
+    - a short message says **"Saved to Downloads as *name*"** (or **"Saved as *name*"** after
+      Change, since the picker doesn't say where);
+    - **the keep line goes away**, because the open document is now the saved copy (its entry's
+      address is the copy, `arrival` cleared).
+  - **When it fails:**
+    - **no space:** F-70's long reason, "Not enough space to save", with "Your changes are safe on
+      this phone." for a PDF with changes;
+    - **Downloads or the chosen place can't be written:** "This place can't be written to";
+    - **the picker cancelled:** nothing happens, and the line stays.
+
+  The open document doesn't change in any of these cases.
+- **What doesn't change:** Save, and D-05 for a read-only file with changes (it still offers Save a
+  copy, which opens the same Save a copy sheet); Share (F-73; it sends the copy once it is the open document); the pending-save rules (INV-1,
+  NEW-1); the working copy and Recent files' reopening from it.
+- **The tier:** **in the closed test's first build (vc1) if it is built and reviewed before the
+  operator's testers are ready; otherwise the first update during the closed test** (02).
+- **As built** (cycle keep-a-copy, builds `tk-37aa23281f7a` and `tk-2da416f971de`; the lead's decisions, and what the build had to settle):
+  - **Which files get the keep line:** every file that came through Open with or a share (the `arrival` flag), until a copy of it is saved. No `takePersistableUriPermission` for them: Save on such a file still goes to D-05.
+    Recent files reopens it with the line again. The flag is cleared when the person picks the same file with Foldmark's picker or Find file. The close button ("Hide this line") hides the line while the document is open.
+  - **Not on a document whose earlier changes are held back:** neither the line nor the Document menu's Save a copy row.
+  - **The keep line is a lasting line,** under the one current notice, and the pages start below both. One row when it holds "From another app", the button and the close button (a longer app name ends in an ellipsis);
+    otherwise two rows: the source, which may wrap and is never cut, then the button and the close button at the end.
+  - **Annotate mode under 480 dp tall has no line** (06 rule 6).
+  - **A PDF with nothing to add** (no edit after its working copy, no pending save) **is copied as the file itself:** its bytes, read back, never a rewrite by the engine. A file that is not a PDF is always its bytes.
+    **A damaged PDF that was repaired for viewing is the exception:** its copy is the repaired version (F-05).
+  - **Change refuses a file that another document with unfinished work uses** ("This file is in use by another document with unsaved changes. Pick another name."): nothing is written there and the sheet stays.
+  - **A copy is never written over the document's own file,** or over the file its pending save writes into ("This is the file you're working on, or an exact copy of it. Use Save, or pick another name."): that would be a Save without Save's journal and backup.
+    The same holds for D-17's two "save as a copy" buttons and D-03's "Restore as a copy". The same file named by another provider is recognised by its name and bytes; a file with the same name and size that cannot be read is refused too.
+  - **Save writes into a file of Downloads only when Foldmark made it** (the media store's owner of the file).
+  - **Change writes the copy at once** to the place the picker gave; cancelled, nothing is written and the sheet stays. After Change the message is "Saved as *name*", and the lasting grant on the picked copy is taken.
+  - **The copy becomes the open document:** the same document moves to the copy's address, as Find file moves one (`arrival` cleared, the copy's name), takes the copy over as at the end of a Save, and its Recent entry says the
+    copy's place ("Downloads"). A later Save writes into the copy; Foldmark writes into its own file in Downloads without a grant.
+  - **A kill while the document moves to the copy loses nothing:** the address moves first, then Recent files and the restart note (**the identity moves with Recent files**, so the file it came from, tapped again, is its own document), then the document takes the copy over, and only at the end does it stop being a file from
+    another app. A restart or Recent files opens the document with its changes, and nothing is written into the file it came from.
+  - **The file it came from, opened again, is a new document** (with the line again), and the copy keeps its entry in Recent files. Find file keeps its old behaviour.
+  - **While a save is pending the copy is only written** (the document stays open, with D-17; its entry, marker, backup and journal stay, INV-1), and the message says where it went.
+  - **The failures show in the sheet** and the sheet stays: "Not enough space to save" (with "Your changes are safe on this phone." for a PDF with changes) and "This place can't be written to". A file that could not be written
+    is deleted from Downloads again.
+
 **Acceptance criteria:**
 - Given changes to A.pdf saved as A-signed.pdf, then A-signed.pdf has the changes, A.pdf does
   not, and the viewer shows A-signed.pdf.
+- Given a PDF opened through Open with (and, as a second case, a share), then the keep line
+  "From *source* · Save a copy" shows in reading mode, and again after a reopen from Recent files;
+  given a PDF opened from Foldmark's own picker or Find file, then it doesn't (cycle keep-a-copy).
+- Given the keep line on `pdf-phone-360` (360 dp wide), when its Save a copy is tapped with a **real
+  touch** and Save is chosen, then the file is in Downloads, "Saved to Downloads as *name*" shows, the
+  line goes, and the viewer shows the copy (cycle keep-a-copy).
+- Given `pdf-phone-360` held sideways (360 dp tall), then the line shows with the bars and its button
+  can be reached with one tap after a tap on the page; nothing covers the page pill (cycle keep-a-copy).
+- Given TalkBack, then the line is read "From *source*" and its button "Save a copy to this phone";
+  the M7a and M7b audits cover the line and the sheet (cycle keep-a-copy).
+- Given a DOCX (or a JPEG) from another app, when it is saved as a copy, then the copy in Downloads
+  is **byte for byte** the received file (the same SHA-256), with the same name and type, and it opens
+  read only (cycle keep-a-copy).
+- Given a PDF with 3 unsaved changes from another app, when it is saved as a copy, then the copy holds
+  the changes and passes `qpdf --check` (cycle keep-a-copy).
+- Given a file saved as a copy, when the other app's grant has ended (the test provider revokes it)
+  and the app is restarted, then Recent files reopens the copy from Downloads (cycle keep-a-copy).
+- Given Change, when the picker is cancelled, then nothing is written and the line stays (cycle
+  keep-a-copy).
+- Given **the saver's space check reporting no room** (a test hook, not a filled emulator disk), then
+  "Not enough space to save" shows and the open document is unchanged (cycle keep-a-copy).
+- Given a pending save (D-17's state), when Save a copy is used, then only the new file is written,
+  and the marker, the backup and the journal stay (INV-1; cycle keep-a-copy).
+- Given the merged manifest, then no new permission is in it (cycle keep-a-copy).
+- Given a copy saved to Downloads, when it is changed and saved, then the changes are in that file,
+  no D-05 shows, and Recent files shows "Downloads" (cycle keep-a-copy fix round).
+- Given an arrival file that MuPDF repaired (the repaired hint) and the keep line, then both show,
+  the line under the hint, and the page list starts below both; a damaged fixture such as
+  `broken-xref.pdf`, opened through Open with, gives this (cycle keep-a-copy fix round).
+- Given `pdf-phone-360` at the largest font size (200 %), then the line is two rows, "From another
+  app" and the button's label are not cut, and the line's height stays the same while it shows
+  (cycle keep-a-copy fix round).
+- Given an arrival file whose earlier changes are held back, then neither the keep line nor the
+  Document menu's Save a copy row shows (cycle keep-a-copy fix round).
 
-**Feasibility:** `ACTION_CREATE_DOCUMENT` [P §4.1]. Offline: yes.
+**Feasibility:** `ACTION_CREATE_DOCUMENT` [P §4.1]; Downloads through the media store
+(`MediaStore.Downloads`, Android 10 and later) for the default place. Offline: yes.
 **Licence:** Platform. Fits.
-**Where:** SH-04, X-02, D-05.
+**Where:** SH-04, X-02, D-05, S-02, S-03 (the keep line).
 
 ### F-72 Change protection and recovery — MVP
 
@@ -1927,6 +2697,10 @@ changes asks what to do (D-02).
   Restore as a copy, Discard and Cancel, and no Restore over the changed file.
 - Given unsaved changes and no sheet or mode open, when the user uses system Back, then D-02
   appears.
+- Given a kill between a save's mark and its swap, when the document is opened fresh from Recent
+  files, then no D-03 appears, the saved highlight shows on the page, and Home shows no "Unsaved
+  changes"; given also one edit made after the save, then D-03 asks about that one edit only
+  (technical-approach §4).
 - [ ] Recovery works on `pdf-phone`, `pdf-fold` and `pdf-flip` with "Don't keep activities" on.
 
 **Feasibility:** Own journal and working copy ([technical-approach.md](technical-approach.md)
@@ -2206,7 +2980,9 @@ text from MuPDF structured text [E S15]. **SPIKE P5.** Offline: yes.
 ### F-98 Other file types, read only — when possible
 
 **What:** Foldmark also opens e-books, plain text and Markdown, web pages saved as files, Office
-documents, XPS, comic archives, images and SVG, **to read only**. The operator's decision
+documents, XPS, comic archives, images and SVG, **to read only**. **Save a copy keeps the file
+itself** (cycle keep-a-copy, F-71): its bytes unchanged, with the same name and type, to Downloads
+or a place the person picks. The operator's decision
 (2026-11-19): "Add the support when possible, read only for everything. Editing is for some future
 release." It is **"when possible"**: a free builder builds it when idle; it never blocks the MVP
 (02, plan M9).
@@ -2245,7 +3021,8 @@ release." It is **"when possible"**: a free builder builds it when idle; it neve
 - **Read only, for every one of these formats:** reading, zoom, search, select and copy, Contents
   (where the file has an outline: an EPUB's table of contents, the headings MuPDF finds), links
   (internal; web links as F-15 says), Go to page, the scrubber and jump-back **all work**. **Markup,
-  annotate mode, sign, forms, Save, Save a copy and automatic save are not offered**, and **the
+  annotate mode, sign, forms, Save and automatic save are not offered**; **Save a copy keeps the
+  file's bytes unchanged** (cycle keep-a-copy, F-71); and **the
   Document menu (SH-04) shows only the rows that apply** (rows that don't apply are left out, not
   shown greyed). Share sends the file itself, as it is. **Its type is the exact type the file was recognised
   as** (cycle 65 round 2, the lead's decision on the reviewer's MIN-1 in rq-9918db9df0e6; the format
@@ -2370,9 +3147,10 @@ release." It is **"when possible"**: a free builder builds it when idle; it neve
   - **Help's item** (cycle 65, the architect's MIN-1 in rq-ce541406b0b2): **"Other kinds of files"**
     (`help_open_4_h`, `help_open_4`) in the open topic (S-09): "E-books, text files, web pages,
     Office files and pictures open to read only: you can read them, and search and copy their text,
-    but not mark up or save. Office files are shown with an approximate layout, so fonts and page breaks may differ
+    but not mark up or change them. Office files are shown with an approximate layout, so fonts and page breaks may differ
     from the original. For books and text, Text size in the Document menu makes the letters larger
-    or smaller."
+    or smaller. Save a copy keeps the file itself on your phone." (Its last sentence, and "change them"
+    for "save", come with cycle keep-a-copy; the build updates `help_open_4` to match.)
 - **Non-Latin scripts** (cycle 53; **decided by the lead, 2026-11-19**, written in cycle 54):
   **Superseded by WO-29's result below** (cycle 57 follow-up, the reviewer's NIT-1 in
   rq-e674467729eb): **the MuPDF we ship already uses the phone's own fonts.** The reasoning, the three
@@ -2420,7 +3198,8 @@ release." It is **"when possible"**: a free builder builds it when idle; it neve
 
 **Acceptance criteria:**
 - Given a sample of each format in the table, when it is opened, then its first page shows, search
-  finds a known word, and Go to page works; and no Save, Save a copy, markup or sign appears.
+  finds a known word, and Go to page works; and no Save, markup or sign appears (Save a copy keeps
+  the file's bytes, cycle keep-a-copy).
 - Given an EPUB open at a page, when the window is folded and unfolded, then the text at the top of
   the page area is the same text, and the page count follows the new layout.
 - Given the text size changed from 100% to 130%, when the app restarts and opens another EPUB, then
@@ -2575,6 +3354,7 @@ engine session per file [P §2.5][P §8.2 rule 9]. Offline: yes.
 | Accounts, cloud sync, a server of ours | Out of scope (A-04). |
 | Ads and in-app purchases | The app is free (operator, 2026-11-12). |
 | Running scripts inside PDFs | Security rule (NFR, [09-non-functional.md](09-non-functional.md)). |
+| An "Open in another app" button for files shown read only (F-98) | **Declined by the operator** (2026-12-02, on the feature-ideas shortlist, `tk-42231ab45de9`): "If users have an app to open Word files, they will do so themselves, no need for us to provide a button for it". Share (F-73) still sends a file to another app. |
 
 ## Retired feature numbers
 

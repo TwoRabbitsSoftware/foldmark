@@ -51,7 +51,11 @@ page.**
 5. **Feedback:** ask testers to tell you what went wrong, or what confused them, by email or message.
    **Also ask about these, which we know can happen:**
    - while filling in a form, does the page ever jump back by itself after they scroll?
-   - a list where several answers can be picked: the choices are saved, but other PDF apps may not show them;
+   - a list where several answers can be picked: after saving, other PDF apps should show the picked answers
+     shaded. Does one show nothing picked? (A form saved with an older test build keeps its old look until an
+     answer in that list is changed; so does a field that appears on two pages, until that field is changed.);
+   - in a long form where one field appears on every page (a name on each page), does an answer take long to
+     show? Up to about a second at 300 pages is expected;
    - a damaged picture inside a document may show half-drawn on some phones.
 
    **For you, not the testers:** phones that run only 32-bit apps (for example the Galaxy A10) can't install

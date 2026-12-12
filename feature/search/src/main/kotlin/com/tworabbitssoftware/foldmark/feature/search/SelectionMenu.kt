@@ -9,6 +9,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,16 +21,28 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -40,6 +53,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tworabbitssoftware.foldmark.core.model.SelectedText
@@ -71,6 +86,7 @@ private fun iconOf(id: SelectionActionId): DrawScope.(androidx.compose.ui.graphi
     SelectionActionId.SearchForThis -> { c -> magnifier(c) }
     SelectionActionId.ShareText -> { c -> share(c) }
     SelectionActionId.SelectAllOnPage -> { c -> selectAll(c) }
+    SelectionActionId.ChangeMark -> { c -> highlighter(c) } // F-43: the mark under the word (its kind is the reader's most common mark, a highlight)
 }
 
 /**
@@ -80,47 +96,82 @@ private fun iconOf(id: SelectionActionId): DrawScope.(androidx.compose.ui.graphi
  * the reason (the author restricted copying: "Reading and search still work").
  *
  * An action runs with what is selected; afterwards the selection goes and the menu with it ([SelectionActionId.SelectAllOnPage] keeps it, with the new selection).
+ *
+ * With [maxHeight] the card is no higher than that and its rows scroll (a page strip too short for the whole card, [MenuPlacement.Compact]), with a scroll mark at its end edge that stays: the cut can fall
+ * between two rows, and the card would then look complete. [onFullHeight] is told the card's height with all its rows, in pixels, whatever it is cut to: the place is chosen by that.
+ * [onOneRowHeight] is told the height of a card that shows its first row alone, in pixels (the row is as tall as its tallest cell): a row is taller at a large text size, and a card is never cut shorter
+ * than that.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun SelectionMenu(controller: SelectionController, actions: List<SelectionAction>, modifier: Modifier = Modifier) {
+fun SelectionMenu(
+    controller: SelectionController,
+    actions: List<SelectionAction>,
+    modifier: Modifier = Modifier,
+    maxHeight: Dp? = null,
+    onFullHeight: (Int) -> Unit = {},
+    onOneRowHeight: (Int) -> Unit = {},
+) {
     if (!controller.active) return
     val colors = FoldmarkTheme.colors
     val scope = rememberCoroutineScope()
     val ordered = SelectionActionId.entries.mapNotNull { id -> actions.firstOrNull { it.id == id } }
     val label = stringResource(R.string.selection_menu)
+    val edges = with(LocalDensity.current) { (CARD_PADDING * 2).roundToPx() }
     Column(
         modifier
             .widthIn(max = 380.dp)
+            .then(if (maxHeight != null) Modifier.heightIn(max = maxHeight) else Modifier)
             .background(colors.chip, RoundedCornerShape(20.dp))
-            .padding(8.dp)
+            .padding(CARD_PADDING)
             .semantics { contentDescription = label }
             .testTag(SelectionTags.MENU),
     ) {
-        // the cells wrap onto as many lines as the width needs, so a long label ("Select all on page") is never squeezed into a third of the card
-        FlowRow {
-            ordered.forEach { action ->
-                ActionCell(action, Modifier) {
-                    HandleLog.line("menu: the action ${action.id} was tapped (a touch that lands on the card is the card's, not a handle's)")
-                    if (!action.enabled) {
-                        controller.restrictedAction = action
-                    } else {
-                        val selected = controller.selected ?: return@ActionCell
-                        controller.failure = null
-                        scope.launch {
-                            action.action(selected)
-                            // the selection goes with the action, unless the action says it could not do it (the menu then says so and stays) or it made a new selection (Select all on page)
-                            if (action.id != SelectionActionId.SelectAllOnPage && controller.failure == null) controller.clear()
+        val scroll = rememberScrollState()
+        Column((if (maxHeight != null) Modifier.scrollMark(scroll, colors.onChip).verticalScroll(scroll) else Modifier).onSizeChanged { onFullHeight(it.height + edges) }) {
+            // the cells wrap onto as many lines as the width needs, so a long label ("Select all on page") is never squeezed into a third of the card
+            // where each cell stands and how tall it is: the first row is the cells that share the first cell's top
+            val cells = remember(ordered.size) { HashMap<Int, Pair<Float, Int>>() }
+            FlowRow {
+                ordered.forEachIndexed { index, action ->
+                    val measured = Modifier.onPlaced { placed ->
+                        cells[index] = placed.positionInParent().y to placed.size.height
+                        val top = cells[0]?.first ?: return@onPlaced
+                        onOneRowHeight(cells.values.filter { it.first == top }.maxOf { it.second } + edges)
+                    }
+                    ActionCell(action, measured) {
+                        HandleLog.line("menu: the action ${action.id} was tapped (a touch that lands on the card is the card's, not a handle's)")
+                        if (!action.enabled) {
+                            controller.restrictedAction = action
+                        } else {
+                            val selected = controller.selected ?: return@ActionCell
+                            controller.failure = null
+                            scope.launch {
+                                action.action(selected)
+                                // the selection goes with the action, unless the action says it could not do it (the menu then says so and stays) or it made a new selection (Select all on page)
+                                if (action.id != SelectionActionId.SelectAllOnPage && controller.failure == null) controller.clear()
+                            }
                         }
                     }
                 }
             }
-        }
-        controller.failure?.let { failure ->
-            Text(failure, color = colors.onChip, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).testTag(SelectionTags.FAILURE))
+            controller.failure?.let { failure ->
+                Text(failure, color = colors.onChip, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).testTag(SelectionTags.FAILURE))
+            }
         }
     }
     controller.restrictedAction?.let { RestrictedDialog(it) { controller.restrictedAction = null } }
+}
+
+/** A thin bar in the card's margin, at its end edge: how much of the rows is in view and where. Drawn only while there is something to scroll to. */
+private fun Modifier.scrollMark(scroll: ScrollState, color: Color): Modifier = drawWithContent {
+    drawContent()
+    val hidden = scroll.maxValue
+    if (hidden <= 0 || hidden == Int.MAX_VALUE) return@drawWithContent
+    val all = size.height + hidden
+    val width = 3.dp.toPx()
+    val x = if (layoutDirection == LayoutDirection.Rtl) -width - 2.dp.toPx() else size.width + 2.dp.toPx()
+    drawRoundRect(color.copy(alpha = 0.6f), topLeft = Offset(x, size.height * scroll.value / all), size = Size(width, size.height * size.height / all), cornerRadius = CornerRadius(width / 2f))
 }
 
 @Composable
@@ -215,6 +266,9 @@ fun standardSelectionActions(
     }
     return rows
 }
+
+/** The card's own margin around its rows. */
+private val CARD_PADDING = 8.dp
 
 private const val MAX_SEARCH_WORDS = 80
 

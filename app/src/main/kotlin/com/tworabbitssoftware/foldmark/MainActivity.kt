@@ -2,6 +2,8 @@
 
 package com.tworabbitssoftware.foldmark
 
+import androidx.compose.runtime.CompositionLocalProvider
+import com.tworabbitssoftware.foldmark.core.model.isPicture
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.Uri
@@ -74,11 +76,13 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.tworabbitssoftware.foldmark.core.session.DocumentSession
 import com.tworabbitssoftware.foldmark.core.session.SessionState
 import com.tworabbitssoftware.foldmark.data.files.PdfMime
@@ -89,6 +93,9 @@ import com.tworabbitssoftware.foldmark.core.model.DocumentId
 import com.tworabbitssoftware.foldmark.core.model.DocumentKind
 import com.tworabbitssoftware.foldmark.core.model.TextSize
 import com.tworabbitssoftware.foldmark.core.model.FileFormats
+import com.tworabbitssoftware.foldmark.core.model.PageColors
+import com.tworabbitssoftware.foldmark.core.model.FormatHint
+import com.tworabbitssoftware.foldmark.core.model.DocumentFormat
 import com.tworabbitssoftware.foldmark.data.files.PersistableGrant
 import com.tworabbitssoftware.foldmark.engine.api.OpenResult
 import com.tworabbitssoftware.foldmark.feature.recovery.RecoveryController
@@ -113,6 +120,8 @@ import com.tworabbitssoftware.foldmark.feature.viewer.PasswordDialog
 import com.tworabbitssoftware.foldmark.feature.viewer.ViewerScreen
 import com.tworabbitssoftware.foldmark.feature.viewer.rememberBarsBottomPx
 import com.tworabbitssoftware.foldmark.ui.design.FoldmarkTheme
+import com.tworabbitssoftware.foldmark.ui.design.LocalRefreshInput
+import com.tworabbitssoftware.foldmark.ui.design.LocalRefreshWindow
 import com.tworabbitssoftware.foldmark.ui.design.SystemBarsLook
 import com.tworabbitssoftware.foldmark.ui.design.clearOfSystemBars
 import com.tworabbitssoftware.foldmark.ui.design.isDark
@@ -120,7 +129,9 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -136,6 +147,9 @@ private const val RESIZE_FOR_KEYBOARD = android.view.WindowManager.LayoutParams.
 class MainActivity : ComponentActivity() {
     private val app get() = application as FoldmarkApp
 
+    /** NFR-14: the screen's highest refresh rate while anything moves, nothing at rest (RefreshRate.kt). */
+    internal val refresh by lazy { RefreshRateController(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // A file asked for in the launching Intent (only a debug build's tests do this) is opened once, not again after a rebuild.
@@ -145,16 +159,44 @@ class MainActivity : ComponentActivity() {
             // Android closed the app while it was in the background and the user is back: no session survived, but the document's address did.
             app.restoreDocument(WINDOW_KEY)
         }
+        // K7: Android's start-up screen is dark while the page colours are Night or Dim (Android 13 and later; SplashTheme.kt). The settings are read from their file at once, so the first value is the stored one.
+        lifecycleScope.launch { app.settings.state.map { it.pageColors != PageColors.Normal }.distinctUntilChanged().collect { SplashTheme.apply(this@MainActivity, it) } }
         // (The framework's own title bar, "Foldmark" over Home, Settings and Help, is outside Compose: the window's theme gives it Inter, res/values/themes.xml.)
         setContent {
             // the colours follow the settings (S-06): light or dark (the phone's, or the one chosen) and the colour theme; a change applies at once
             val look by app.settings.state.collectAsStateWithLifecycle()
             val dark = isDark(look.colourMode)
             FoldmarkTheme(darkTheme = dark, theme = look.colourTheme) {
-                SystemBarsLook(dark)
-                Root()
+                ReportingScrolls(refresh.onInput) {
+                    // a keyboard's own action (search, Go) is another input the window never sees
+                    // and a menu is a window of its own, which gets the request too (K5)
+                    CompositionLocalProvider(LocalRefreshInput provides refresh.onInput, LocalRefreshWindow provides refresh.onWindow) {
+                        SystemBarsLook(dark)
+                        Root()
+                    }
+                }
             }
         }
+        refresh.attach()
+        showRefreshRequestLine(this, refresh) // the "Refresh request" line for the instrumented tests only (src/diagnostic); empty in the store build (src/release)
+    }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        refresh.touch(ev) // before the app handles it: the request is made at the first touch down, before a drag or a stroke has moved
+        return super.dispatchTouchEvent(ev)
+    }
+
+    // Android's own public method; Lint objects because androidx.core overrides it too and marks its override as for its own libraries
+    @android.annotation.SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        refresh.key(event)
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
+        // the mouse wheel and a trackpad's scroll; not a hovering pen or mouse, which would hold the rate up over a still page
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_SCROLL) refresh.request.input()
+        return super.dispatchGenericMotionEvent(ev)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -167,8 +209,9 @@ class MainActivity : ComponentActivity() {
      *
      * - `intent.data` is **not** read: any other app could send this exported Activity an address and make Foldmark read it with its own rights.
      *   Only an `ACTION_VIEW` for a PDF ("Open with", `content://` only) or an `ACTION_SEND` (share) opens a file from outside; the app copies it on arrival.
-     * - A debug build (and only a debug build: the `phoneTest` and release builds are not debuggable) reads one extra, [EXTRA_DEBUG_OPEN_URI],
-     *   which its tests use. The same scheme rule applies: [FoldmarkApp.openDocument] refuses every address that is not `content://`.
+     * - A debuggable build reads one extra, [EXTRA_DEBUG_OPEN_URI], which its tests use: the debug build, and the TESTED phoneTest build, which is made debuggable only with
+     *   -PfoldmarkTestedBuildType=phoneTest, for the instrumented suites (app/build.gradle.kts). The phoneTest APK that the testers get and the release builds are not debuggable and never read it.
+     *   The same scheme rule applies: [FoldmarkApp.openDocument] refuses every address that is not `content://`.
      */
     private fun openFromLaunch(launch: Intent?) {
         // "Open with" and share: a content address with a temporary grant. The app copies it on arrival and works on its private copy (F-02).
@@ -190,12 +233,14 @@ class MainActivity : ComponentActivity() {
         app.saveNote(WINDOW_KEY)
         // Save automatically: when leaving (a no-op while it is off). Not when the Activity is only being rebuilt (a rotation, a fold): that is not leaving (the reviewer's F-5)
         if (!isChangingConfigurations) app.appScope.launch { app.saveAutomaticallyWhenLeaving(WINDOW_KEY) }
+        refresh.request.stop()
         super.onStop()
     }
 
     /** The Activity is going away for good (not a fold or a rotation): a picker that was open will never deliver its result, so its request ends. */
     override fun onDestroy() {
         if (isFinishing) app.pickerRequests(WINDOW_KEY).cancelAll()
+        refresh.detach()
         super.onDestroy()
     }
 
@@ -222,19 +267,54 @@ class MainActivity : ComponentActivity() {
         }
         val settingsShown by app.settings.shown.collectAsStateWithLifecycle()
         val helpShown by app.help.stack.collectAsStateWithLifecycle()
+        val arriving by app.arrivingOf(WINDOW_KEY).collectAsStateWithLifecycle()
         if (helpShown.isNotEmpty()) {
             HelpHost(app) // S-09 takes the window's place (over Settings, if that is where it was opened from); the document (if any) stays open in its session, and Back returns to it
         } else if (settingsShown) {
             SettingsHost(app) // S-06 takes the window's place; the document (if any) stays open in its session, and Back returns to it
         } else if (current == null) {
-            if (copyCardDue && copy != null) {
-                OpeningScreen(app.displayName(WINDOW_KEY), copy?.doneBytes, copy?.totalBytes, onCancel = { app.cancelOpening(WINDOW_KEY) }, providerName = app.providerName(WINDOW_KEY))
+            if ((copyCardDue && copy != null) || arriving) {
+                val shownCopy = copy.takeIf { copyCardDue }
+                OpeningScreen(app.displayName(WINDOW_KEY), shownCopy?.doneBytes, shownCopy?.totalBytes, onCancel = { app.cancelOpening(WINDOW_KEY) }, providerName = app.providerName(WINDOW_KEY), pageColors = openingPageColors(app.displayName(WINDOW_KEY)))
             } else {
                 HomeHost(app, WINDOW_KEY, onPickFile = openAnother) // S-01 Home (WO-10): the recent list and its actions
             }
         } else {
             // One composition per session: a new document never inherits the scroll position of the old one.
             key(current) { DocumentScreen(current, onOpenAnother = openAnother) }
+        }
+    }
+
+    /**
+     * The page colours of the "Opening…" screen (F-20): the app's setting, from memory. A picture shows Night as Dim, as its pages will; before the file is open only its name says what it is.
+     */
+    @Composable
+    private fun openingPageColors(fileName: String): PageColors =
+        app.settings.state.collectAsStateWithLifecycle().value.pageColors.shownFor(FileFormats.formatOf(FormatHint(null, fileName)) ?: DocumentFormat.Pdf)
+
+    /**
+     * "Keep screen on while reading" (F-99): the window's keep-screen-on flag, set only while [on] and the Activity is started, and cleared when either ends or this leaves the composition (the viewer left the
+     * window). It is the window's own flag: no WAKE_LOCK, no permission; it never wakes the screen and the power button still turns it off. A rebuilt Activity (a turn, a fold) sets it again by composing.
+     * The start and the stop come from a lifecycle observer, which the Activity calls at once: not through a recomposition, which waits for a frame, and the frames pause when the Activity stops (the review's
+     * MIN-1 of rq-decd45e2b3ff: the flag stayed set in the background).
+     */
+    @Composable
+    private fun KeepScreenOn(on: Boolean) {
+        val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        DisposableEffect(on, this) {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                when (event) {
+                    androidx.lifecycle.Lifecycle.Event.ON_START -> if (on) window.addFlags(flag)
+                    androidx.lifecycle.Lifecycle.Event.ON_STOP -> window.clearFlags(flag)
+                    else -> Unit
+                }
+            }
+            // an observer added to a started Activity is told ON_START at once (the lifecycle brings it up to the current state), so the flag is set here too
+            lifecycle.addObserver(observer)
+            onDispose {
+                lifecycle.removeObserver(observer)
+                window.clearFlags(flag)
+            }
         }
     }
 
@@ -254,6 +334,8 @@ class MainActivity : ComponentActivity() {
         } else if (state !is SessionState.Opening) {
             asked = false
         }
+        // F-99: the screen stays on while the viewer is in front (its dialogs, sheets and cards too), never on Home, Settings or Help, which take its place
+        KeepScreenOn(app.settings.state.collectAsStateWithLifecycle().value.keepScreenOn && state != SessionState.Closed)
         when (val s = state) {
             is SessionState.NeedsPassword, SessionState.Opening -> if (asked) {
                 PasswordDialog(
@@ -278,7 +360,7 @@ class MainActivity : ComponentActivity() {
                     onCancel = { app.closeDocument(WINDOW_KEY) },
                 )
             } else {
-                OpeningScreen(name, copy?.doneBytes, copy?.totalBytes, onCancel = { app.cancelOpening(WINDOW_KEY) }, providerName = app.providerName(WINDOW_KEY))
+                OpeningScreen(name, copy?.doneBytes, copy?.totalBytes, onCancel = { app.cancelOpening(WINDOW_KEY) }, providerName = app.providerName(WINDOW_KEY), pageColors = openingPageColors(name))
             }
             is SessionState.Failed -> CannotOpenDialog(
                 fileName = name,
@@ -291,7 +373,12 @@ class MainActivity : ComponentActivity() {
                     onOpenAnother()
                 },
             )
-            SessionState.Closed -> HomeHost(app, WINDOW_KEY, onPickFile = onOpenAnother)
+            // a new document's session before its open has begun: Home, unless the file is arriving from outside
+            SessionState.Closed -> if (app.arrivingOf(WINDOW_KEY).collectAsStateWithLifecycle().value) {
+                OpeningScreen(name, null, null, onCancel = { app.cancelOpening(WINDOW_KEY) }, pageColors = openingPageColors(name))
+            } else {
+                HomeHost(app, WINDOW_KEY, onPickFile = onOpenAnother)
+            }
             else -> {
                 val metrics = resources.displayMetrics
                 val viewerState = app.viewerStates.getOrCreate(WINDOW_KEY, metrics.widthPixels, metrics.heightPixels)
@@ -311,13 +398,22 @@ class MainActivity : ComponentActivity() {
                 SideEffect { forms.overlay.accent = formsAccent }
                 val annotating by annotate.active.collectAsStateWithLifecycle()
                 val annotateScope = rememberCoroutineScope()
+                // F-43 (cycle marks-in-reading): SH-06 and its "Mark deleted" message show in reading mode too; the message goes when the document is left (S-03's Done clears it there), not on a turn or a fold
+                val annotateNotice by annotate.notice.collectAsStateWithLifecycle()
+                DisposableEffect(annotate) { onDispose { if (!isChangingConfigurations) annotate.clearNotice() } }
                 // SH-06 (a selected annotation) and SH-07 (selected text) both dock at the bottom and would lie over each other, and a touch at the edge of one could reach the other's controls (found by a real
                 // drag that struck out text): the two selections exclude each other. Selecting text lets go of the annotation; selecting an annotation lets go of the text.
                 val annotatedNow by annotate.selected.collectAsStateWithLifecycle()
                 LaunchedEffect(selection.active) { if (selection.active) annotate.deselect() }
                 LaunchedEffect(annotatedNow) { if (annotatedNow != null && selection.active) selection.clear() }
                 // F-50 (cycle 70): a tap on a form field closes a text selection that is showing, and the field is then the active one
-                SideEffect { formsController.onFieldTapped = { if (selection.active) selection.clear() } }
+                // F-43 (marks-in-reading round 2, the reviewer's MIN-1): it also lets go of a mark selected in reading mode, so SH-06 and the form bar never share the bottom and no key of the field reaches the mark
+                SideEffect {
+                    formsController.onFieldTapped = {
+                        if (selection.active) selection.clear()
+                        if (!annotate.active.value) annotate.deselect()
+                    }
+                }
                 // F-31, cycle 58 (the lead's decision): choosing the Pen, the Highlighter pen, the Eraser or a markup tool FROM THE TOOL ROW (or its shortcut) clears the text selection and closes SH-07, so no handle is
                 // shown that cannot be dragged (with such a tool a one-finger drag draws or marks). The Select tool, or going back to reading, does not bring it back. It goes where the tool row and the selection meet:
                 // here. Only the person's choice does it: another contribution that sets the tool switch (WO-20's tests put the Pen on with a selection standing) does not.
@@ -347,6 +443,9 @@ class MainActivity : ComponentActivity() {
                     } else if (formsController.active != null) {
                         // F-50: Back ends the filling in of a field first (the entry is made), then it is the Back rule's
                         annotateScope.launch { formsController.done() }
+                    } else if (!annotating && annotate.selected.value != null) {
+                        // F-43: in reading mode Back lets go of the selected mark (SH-06) first
+                        annotate.deselect()
                     } else if (annotating) {
                         // S-03: Back lets go of the selected annotation (SH-06), then leaves annotate mode at the same place (a sheet is a window of its own and has closed itself)
                         if (annotate.selected.value != null) annotate.deselect() else annotate.done()
@@ -370,11 +469,25 @@ class MainActivity : ComponentActivity() {
                     Modifier.fillMaxSize().onPreviewKeyEvent { event ->
                         // F-45 / 07: Ctrl+Z undoes, Ctrl+Y and Ctrl+Shift+Z redo; in annotate mode H, U, S, V, P and E choose Highlight, Underline, Strike-out, Select, Pen and Eraser, and Delete deletes the selected annotation,
                         // when no text field has focus (the search field is the only one in this window: its letters are its own)
-                        if (event.type == KeyEventType.KeyDown && !search.open) {
+                        // none of these acts while a form field is being filled in (marks-in-reading round 2, MIN-1: Delete typed in the field deleted a selected mark); its keys, Ctrl+Z included, are the field's
+                        if (event.type == KeyEventType.KeyDown && !search.open && !formsController.editing) {
                             val undoKey = event.isCtrlPressed && !event.isShiftPressed && event.key == Key.Z
                             val redoKey = event.isCtrlPressed && (event.key == Key.Y || (event.isShiftPressed && event.key == Key.Z))
                             if (undoKey || redoKey) {
                                 annotateScope.launch { if (undoKey) annotate.undo() else annotate.redo() }
+                                return@onPreviewKeyEvent true
+                            }
+                            // F-43 (cycle marks-in-reading): Delete deletes a mark selected in reading mode too (when the file allows changes); Menu or Shift+F10 opens "Marks on this page" for the current page,
+                            // in S-02 and in S-03, when no text field has focus (the search field is closed here; a form field being filled in has the keys)
+                            if (!annotating && !event.isCtrlPressed && !event.isAltPressed && event.key == Key.Delete && annotate.selected.value != null &&
+                                annotate.availability() == com.tworabbitssoftware.foldmark.feature.annotate.AnnotateAvailability.Available
+                            ) {
+                                annotateScope.launch { annotate.deleteSelected() }
+                                return@onPreviewKeyEvent true
+                            }
+                            val menuKey = event.key == Key.Menu || (event.isShiftPressed && event.key == Key.F10)
+                            if (menuKey && annotate.availability() != com.tworabbitssoftware.foldmark.feature.annotate.AnnotateAvailability.Hidden) {
+                                viewerState.marksListPage = viewerState.placeShown(session.place.value).page // K17: the page on the screen, as the pill names it
                                 return@onPreviewKeyEvent true
                             }
                             if (annotating && !event.isCtrlPressed && !event.isAltPressed) {
@@ -418,6 +531,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     val readOnly by session.readOnly.collectAsStateWithLifecycle()
                     val readOnlyReason by session.readOnlyReason.collectAsStateWithLifecycle()
+                    val moves by app.documentMoves.collectAsStateWithLifecycle() // a saved copy is another file: the title is the copy's name, and the keep line goes
                     val docKind by session.kind.collectAsStateWithLifecycle()
                     val awaitingAnswer by session.awaitingAnswer.collectAsStateWithLifecycle()
                     // **The text size** (F-98, SH-04): one setting for the whole app, kept after a restart. Read off the main thread; a change shows at once and is written off it.
@@ -428,6 +542,22 @@ class MainActivity : ComponentActivity() {
                         TextSizeSetting(textPercent) { chosen ->
                             textPercent = chosen
                             app.appScope.launch(Dispatchers.IO) { runCatching { app.home.prefs.textSizePercent = chosen } }
+                        }
+                    }
+                    // **The page colours** (F-20, S-06 and SH-04): one setting for the whole app. It is taken from the settings **already in memory** (F-99's Keep screen on reads them the same way), never from the
+                    // file after the screen is up, and handed to the pages **during this composition**, before they are drawn: a document opened in Night never shows a first frame in Normal (MIN-2 of
+                    // rq-b973a202329e). The pages show it for this document's format (a picture file or a comic archive shows Night as Dim); a choice in the menu is shown at once and written through
+                    // the settings, which follow it (and a change in Settings or "Reset all settings" comes back through them).
+                    val settingsNow by app.settings.state.collectAsStateWithLifecycle()
+                    var pageColorsChosen by remember { mutableStateOf(app.settings.state.value.pageColors) }
+                    LaunchedEffect(settingsNow.pageColors) { pageColorsChosen = settingsNow.pageColors }
+                    val docFormat by session.format.collectAsStateWithLifecycle()
+                    val pageColorsShown = pageColorsChosen.shownFor(docFormat)
+                    if (viewerState.pageColors != pageColorsShown) viewerState.pageColors = pageColorsShown // read below by the pages, in this same composition
+                    val pageColorsSetting = remember(pageColorsChosen, docFormat) {
+                        com.tworabbitssoftware.foldmark.feature.viewer.PageColorsSetting(pageColorsChosen, docFormat.isPicture) { chosen ->
+                            pageColorsChosen = chosen
+                            app.settings.setPageColorsFromMenu(chosen) // off the main thread, in the order of the taps (NIT-2)
                         }
                     }
                     val officeNotices = remember {
@@ -444,10 +574,12 @@ class MainActivity : ComponentActivity() {
                     // the window's class: in a window of compact height (under 480 dp) the bars are off while reading and only the page indicator stays (06)
                     val windowClass = rememberWindowClass()
                     val foldPane = Modifier.avoidingFold()
+                    // while the pick list (SH-10) is open a screen reader is given nothing behind it (a keyboard is kept in it by the list itself)
+                    val behindTheList = if (formsController.sheetOpen && !search.open) Modifier.clearAndSetSemantics {} else Modifier
                     // in annotate mode the top bar (Undo, Redo, Done) stays, also in a window of compact height where reading hides the bars: Done must always be in reach
                     // annotate mode: the top bar stays (Done, Undo, Redo) except under 480 dp tall, where there is NO top bar at all (06 rule 6: the strips at the two edges take its place), whatever the bars were while reading
     val barsVisible = if (annotating) !windowClass.compactHeight else viewerState.barsVisible(windowClass)
-                    // the Annotate button's state (04 S-03, cycle 64): hidden for another file type, unavailable with a reason when earlier changes are held back or the author restricts changes
+                    // the Annotate row's state (04 S-03, cycle 64; the row of the Document menu): hidden for another file type, unavailable with a reason when earlier changes are held back or the author restricts changes
                     val annotateAllowed by annotate.annotateAllowed.collectAsStateWithLifecycle()
                     val reloads by session.reloads.collectAsStateWithLifecycle()
                     LaunchedEffect(session, reloads) { annotate.refreshAnnotateAllowed() }
@@ -455,6 +587,9 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(selection.active) { if (selection.active && annotate.annotateAllowed.value == null) annotate.refreshAnnotateAllowed() }
                     val annotateState = com.tworabbitssoftware.foldmark.feature.annotate.annotateAvailability(readOnlyReason, annotateAllowed)
                     var menuOpen by viewerState::menuOpen
+                    // The Document menu's rows: Annotate first (04 S-02; it was a button in the top bar), then the rows the other modules contribute. The Annotate row is the button's states (above) as a row.
+                    val annotateRow = com.tworabbitssoftware.foldmark.feature.viewer.annotateMenuRow(app, annotateState, onEnter = { annotate.enter() }, onCheckAgain = { annotateScope.launch { annotate.refreshAnnotateAllowed() } })
+                    val menuRows = listOfNotNull(annotateRow) + documentMenuRows(app, WINDOW_KEY)
                     // The top bar: the document's name and, while it is read-only, the lasting "Read-only" sign (it stays after the note is closed, spec 04 "Notices").
                     // It is above the save status line and the pages, so when a tap hides it or brings it back the pages move by exactly its height (the reading-place rule).
                     if (search.open) {
@@ -462,9 +597,9 @@ class MainActivity : ComponentActivity() {
                         androidx.compose.foundation.layout.Box(foldPane) { SearchTopBar(search) }
                     } else if (barsVisible) {
                         val fallback = stringResource(R.string.file_name_fallback)
-                        val name by produceState(initialValue = fallback, session.id) { value = withContext(Dispatchers.IO) { app.registry.entry(session.id)?.displayName } ?: fallback }
+                        val name by produceState(initialValue = fallback, session.id, moves) { value = withContext(Dispatchers.IO) { app.registry.entry(session.id)?.displayName } ?: fallback }
                         // with a half-open fold the bar stays in the page pane: nothing is drawn across the hinge (06 rule 1)
-                        androidx.compose.foundation.layout.Box(foldPane) {
+                        androidx.compose.foundation.layout.Box(foldPane.then(behindTheList)) {
                             // annotate mode (cycle 71): the title is "Annotate" in place of the file name; the second line is the save status line under it ([RecoveryPanel]); the "Read-only" sign stays once there are changes (before that the second line says it)
                             val barTitle = if (annotating) com.tworabbitssoftware.foldmark.feature.viewer.annotateTopBarTitle() else name
                             val barChanges by (controller?.status ?: kotlinx.coroutines.flow.flowOf<com.tworabbitssoftware.foldmark.data.save.SaveStatus>(com.tworabbitssoftware.foldmark.data.save.SaveStatus.NoChanges)).collectAsStateWithLifecycle(initialValue = com.tworabbitssoftware.foldmark.data.save.SaveStatus.NoChanges)
@@ -476,10 +611,9 @@ class MainActivity : ComponentActivity() {
                                     // S-03: Undo, Redo and Done take the bar
                                     com.tworabbitssoftware.foldmark.feature.viewer.AnnotateTopActions(annotate, onOptions = if (windowClass.width != com.tworabbitssoftware.foldmark.feature.viewer.WidthClass.Compact) ({ app.toolOptions.open() }) else null)
                                   } else {
-                                    com.tworabbitssoftware.foldmark.feature.viewer.AnnotateButton(annotateState, onClick = { annotate.enter() }, onCheckAgain = { annotateScope.launch { annotate.refreshAnnotateAllowed() } })
                                     SearchButton(onClick = { search.open() })
                                     ContentsButton(open = viewerState.contentsOpen, onClick = { viewerState.contentsOpen = !viewerState.contentsOpen })
-                                    DocumentMenuButton(expanded = menuOpen, onExpandedChange = { menuOpen = it }, rows = documentMenuRows(app, WINDOW_KEY), zoom = zoom, textSize = textSizeSetting.takeIf { docKind == DocumentKind.Flowing })
+                                    DocumentMenuButton(expanded = menuOpen, onExpandedChange = { menuOpen = it }, rows = menuRows, zoom = zoom, textSize = textSizeSetting.takeIf { docKind == DocumentKind.Flowing }, pageColors = pageColorsSetting)
                                   }
                                 },
                             )
@@ -492,14 +626,14 @@ class MainActivity : ComponentActivity() {
                             com.tworabbitssoftware.foldmark.feature.recovery.annotateBarLine(tool, readOnly)
                         } else null
                         // with the top bar gone the status line starts below the status bar itself
-                        RecoveryPanel(session, controller, { viewerState.strokeInProgress }, annotating && !barsVisible, Modifier.padding(top = if (barsVisible) 0.dp else statusBarTop).then(if (barLine != null) Modifier.background(com.tworabbitssoftware.foldmark.ui.design.FoldmarkTheme.colors.bar, androidx.compose.ui.graphics.RectangleShape) else Modifier).clearOfSystemBars(WindowInsetsSides.Horizontal).then(foldPane), barLine)
+                        RecoveryPanel(session, controller, { viewerState.strokeInProgress }, annotating && !barsVisible, Modifier.padding(top = if (barsVisible) 0.dp else statusBarTop).then(if (barLine != null) Modifier.background(com.tworabbitssoftware.foldmark.ui.design.FoldmarkTheme.colors.bar, androidx.compose.ui.graphics.RectangleShape) else Modifier).clearOfSystemBars(WindowInsetsSides.Horizontal).then(foldPane).then(behindTheList), barLine)
                     }
                     // F-50 (WO-21): the notice about the kind of form (Adobe, can't be filled, scripts not run) and the hint "This document has a form", above the pages: the pages start below them, as under every
                     // notice (04, "Notices"). A notice of the viewer's own (read-only, repaired) comes first, and this one waits for it: never two notices at once.
                     val readOnlyReasonNow by session.readOnlyReason.collectAsStateWithLifecycle()
                     val wasRepairedNow by session.wasRepaired.collectAsStateWithLifecycle()
                     val viewerNoticeUp = (readOnlyReasonNow == com.tworabbitssoftware.foldmark.core.session.ReadOnlyReason.HeldBack && !awaitingAnswer && !viewerState.readOnlyNoteClosed) || (wasRepairedNow && !viewerState.repairedNoticeClosed)
-                    com.tworabbitssoftware.foldmark.feature.forms.FormsStrip(formsController, held = viewerNoticeUp, modifier = Modifier.clearOfSystemBars(WindowInsetsSides.Horizontal).then(foldPane))
+                    com.tworabbitssoftware.foldmark.feature.forms.FormsStrip(formsController, held = viewerNoticeUp, modifier = Modifier.clearOfSystemBars(WindowInsetsSides.Horizontal).then(foldPane).then(behindTheList))
                     // SH-02 (F-44): a sheet over the page on a Compact window, an aside beside it on a wider one; it follows the active tool and goes when that tool has no options
                     val toolOptions = app.toolOptions
                     val toolNow by app.activeTool.toolChanges.collectAsStateWithLifecycle()
@@ -526,14 +660,19 @@ class MainActivity : ComponentActivity() {
                         var areaTopOnScreen by remember { mutableFloatStateOf(0f) }
                         InkBackGestureBand(app.activeTool, Modifier.weight(1f).fillMaxSize().onSizeChanged { areaHeightPx = it.height }.onGloballyPositioned { areaOrigin = it.positionInRoot(); areaTopOnScreen = it.positionOnScreen().y }) {
                             val overlays = remember(app.pageOverlays, search, selection, ink, forms) { app.pageOverlays + search.overlay + selection.overlay + forms.overlay + ink }
+                            // the keep line (F-71, cycle keep-a-copy): a file that came through Open with or a share has no lasting access, so it offers to be kept until a copy of it is saved
+                            val noLastingAccess by produceState(false, session.id, moves) { value = withContext(Dispatchers.IO) { app.registry.entry(session.id)?.arrival == true } }
+                            // not on a document whose earlier changes are held back (04 "Earlier changes held back")
+                            val keepLine = if (noLastingAccess && readOnlyReasonNow != com.tworabbitssoftware.foldmark.core.session.ReadOnlyReason.HeldBack && controller != null) com.tworabbitssoftware.foldmark.feature.viewer.KeepLine(app.providerName(WINDOW_KEY)) { controller.onSaveACopy() } else null
                             ViewerScreen(
-                                session, viewerState, highlightTool = app.highlightTool, menuRows = documentMenuRows(app, WINDOW_KEY), textSize = textSizeSetting, officeNotices = officeNotices,
+                                session, viewerState, highlightTool = app.highlightTool, menuRows = menuRows, textSize = textSizeSetting, pageColors = pageColorsSetting, officeNotices = officeNotices, keepLine = keepLine,
                                 onCancelLoading = { app.closeDocument(WINDOW_KEY) },
                                 aboveSettled = settled,
                                 zoom = zoom,
                                 showMenuButton = !barsVisible && !windowClass.compactHeight && !search.open,
                                 overlays = overlays,
                                 annotate = annotate,
+                                modifier = behindTheList,
                             )
                             // F-50: the text editor over the field being filled in, the form bar above the keyboard, SH-10 and the short message
                             FormsLayer(formsController, session, viewerState)
@@ -541,18 +680,41 @@ class MainActivity : ComponentActivity() {
                             com.tworabbitssoftware.foldmark.feature.sign.SigningHost(
                                 app.signing, onManage = { app.settings.showSignatures(true); app.settings.open() }, Modifier.align(Alignment.BottomCenter),
                             )
+                            // the panels and, on a phone, the list of results cover the whole page area: the viewer draws no control under them
+                            SideEffect { viewerState.underSearchPanel = search.open && (!matchesShown || (!wide && search.resultsOpen)) }
                             if (search.open) {
                                 SearchPanels(search)
                                 if (!wide) {
                                     if (matchesShown && search.resultsOpen) SearchResultsList(search, compact = true, modifier = Modifier.fillMaxSize())
                                     // the list of results has its own header (the count, the way to close it): the bottom bar waits underneath
-                                    if (matchesShown && !search.resultsOpen) Box(Modifier.align(Alignment.BottomCenter)) { SearchResultsBar(search) }
+                                    if (matchesShown && !search.resultsOpen) {
+                                        // the viewer is told where the bar begins, so that "Back to page N" stands above it
+                                        DisposableEffect(viewerState) { onDispose { viewerState.resultsBarTopPx = Float.POSITIVE_INFINITY } }
+                                        Box(Modifier.align(Alignment.BottomCenter).onGloballyPositioned { viewerState.resultsBarTopPx = it.positionInRoot().y }) { SearchResultsBar(search) }
+                                    }
                                 }
                             }
                             // SH-07: the actions of the selection, docked to the edge away from it (above S-04's bottom bar when that is shown), over everything else
                             val context = androidx.compose.ui.platform.LocalContext.current
                             val actionScope = rememberCoroutineScope()
                             val standard = remember(readOnly, annotateAllowed, selection.copyAllowed, search, selection, session) { standardSelectionActions(context, actionScope, session, selection, search, app.highlightTool, readOnly, annotateRestricted = annotateAllowed == false, annotateUnknown = annotateAllowed == null) }
+                            // F-43 (cycle marks-in-reading): SH-07's "Change mark" when the selected word lies in a mark (the way to a mark that lies over a link): it selects that mark, with SH-06
+                            val selectedNow = selection.selected
+                            val markUnderWord by produceState<com.tworabbitssoftware.foldmark.core.model.AnnotationInfo?>(null, selectedNow?.parts?.firstOrNull()?.quads?.firstOrNull(), selectedNow?.parts?.firstOrNull()?.page) {
+                                val part = selectedNow?.parts?.firstOrNull { it.quads.isNotEmpty() }
+                                val q = part?.quads?.first()
+                                value = if (part == null || q == null || annotate.availability() == com.tworabbitssoftware.foldmark.feature.annotate.AnnotateAvailability.Hidden) null else try {
+                                    session.annotationsAt(part.page, (q.ulX + q.urX + q.llX + q.lrX) / 4f, (q.ulY + q.urY + q.llY + q.lrY) / 4f).firstOrNull()
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    null
+                                }
+                            }
+                            val changeMarkLabel = stringResource(R.string.selection_change_mark)
+                            val changeMark = markUnderWord?.let { mark ->
+                                listOf(com.tworabbitssoftware.foldmark.core.model.SelectionAction(com.tworabbitssoftware.foldmark.core.model.SelectionActionId.ChangeMark, changeMarkLabel, changeMarkLabel, enabled = true, disabledReason = null) { annotate.select(mark) })
+                            }.orEmpty()
                             if (selection.active) {
                                 val searchBar = if (search.open && !wide && matchesShown && !search.resultsOpen) 68.dp else 0.dp
                                 // The card keeps clear of the handles (the operator's intermittent "the selection cannot be changed", APK 30: a touch on a knob under the card was the card's). Where the handles
@@ -578,26 +740,36 @@ class MainActivity : ComponentActivity() {
                                 val topGap = topInsetPx + with(screenDensity) { 8.dp.roundToPx() }
                                 val bottomGap = bottomInsetPx + with(screenDensity) { (8.dp + 64.dp + searchBar).roundToPx() }
                                 var cardHeightPx by remember { mutableIntStateOf(0) }
+                                var oneRowHeightPx by remember { mutableIntStateOf(0) }
+                                // when a handle takes every docked place the card may use the page pill's room too, and where the whole card fits nowhere it is cut to one row or more and scrolls (the short strip between the search bar and the keyboard)
                                 val placementNow = chooseMenuPlacement(
                                     preferBottom = selection.menuAtBottom, handles = handleSpans, paneTop = paneTop, paneBottom = paneBottom, cardHeight = cardHeightPx,
                                     topGap = topGap, bottomGap = bottomGap, clearance = with(screenDensity) { 44.dp.toPx() },
+                                    lastBottomGap = bottomInsetPx + with(screenDensity) { (8.dp + searchBar).roundToPx() }, compactHeight = maxOf(with(screenDensity) { 64.dp.roundToPx() }, oneRowHeightPx),
                                 )
                                 var placement by remember { mutableStateOf<MenuPlacement>(placementNow) }
                                 if (!selection.dragging) placement = placementNow
                                 val here = placement
-                                val inPane = with(screenDensity) { Modifier.padding(start = paneStart.toDp(), end = paneEnd.toDp()) }
+                                // with S-04 open (the keyboard leaves a short strip) the card also keeps clear of the page scrubber's column at the window's end edge (K6); elsewhere it keeps its width. Not where the
+                                // pane ends before that edge (a half-open fold): the scrubber is not beside the card there
+                                val scrubberPx = if (search.open && paneEnd == 0) viewerState.scrubberColumnPx else 0
+                                val inPane = with(screenDensity) { Modifier.padding(start = paneStart.toDp(), end = maxOf(paneEnd, scrubberPx).toDp()) }
                                 val place = when (here) {
                                     MenuPlacement.Top -> Modifier.align(Alignment.TopCenter).then(inPane).clearOfSystemBars(WindowInsetsSides.Horizontal).padding(horizontal = 8.dp).padding(top = with(screenDensity) { menuTopOf(MenuPlacement.Top, paneTop, paneBottom, 0, topGap, bottomGap).toDp() })
                                     MenuPlacement.Bottom -> Modifier.align(Alignment.BottomCenter).then(inPane).clearOfSystemBars(WindowInsetsSides.Horizontal).padding(horizontal = 8.dp).padding(bottom = with(screenDensity) { (areaHeightPx - menuTopOf(MenuPlacement.Bottom, paneTop, paneBottom, 0, topGap, bottomGap)).toDp() })
-                                    is MenuPlacement.At -> Modifier.align(Alignment.TopStart).offset { IntOffset(0, here.topPx) }.fillMaxWidth().then(inPane).clearOfSystemBars(WindowInsetsSides.Horizontal).padding(horizontal = 8.dp).wrapContentWidth(Alignment.CenterHorizontally)
+                                    is MenuPlacement.At, is MenuPlacement.Compact -> Modifier.align(Alignment.TopStart).offset { IntOffset(0, menuTopOf(here, paneTop, paneBottom, 0, topGap, bottomGap)) }.fillMaxWidth().then(inPane).clearOfSystemBars(WindowInsetsSides.Horizontal).padding(horizontal = 8.dp).wrapContentWidth(Alignment.CenterHorizontally)
                                 }
                                 SelectionMenu(
                                     selection,
-                                    standard + app.selectionActions + com.tworabbitssoftware.foldmark.feature.annotate.markupSelectionActions(session, app.toolStyles, com.tworabbitssoftware.foldmark.feature.annotate.markupRowLabels(context), readOnly, annotateRestricted = annotateAllowed == false, annotateUnknown = annotateAllowed == null),
-                                    place.onSizeChanged { cardHeightPx = it.height },
+                                    standard + app.selectionActions + changeMark + com.tworabbitssoftware.foldmark.feature.annotate.markupSelectionActions(session, app.toolStyles, com.tworabbitssoftware.foldmark.feature.annotate.markupRowLabels(context), readOnly, annotateRestricted = annotateAllowed == false, annotateUnknown = annotateAllowed == null),
+                                    place,
+                                    maxHeight = (here as? MenuPlacement.Compact)?.let { with(screenDensity) { it.maxHeightPx.toDp() } },
+                                    onFullHeight = { cardHeightPx = it },
+                                    onOneRowHeight = { oneRowHeightPx = it },
                                 )
                             }
-                            if (annotating) {
+                            if (annotating || annotatedNow != null || annotateNotice != null) {
+                                // F-43 (cycle marks-in-reading): also in reading mode, for a mark selected by a tap, "Change mark" or "Marks on this page", and for its "Mark deleted" message
                                 // SH-06 (F-43): the selected annotation's actions, a card docked at the bottom; the notice (the scanned-page rectangle, a change that failed) above it. **The card keeps clear of the
                                 // annotation's corner knobs** (they are knobs like the text handles: a touch within the knob's area is the knob's), by the SAME placement function as SH-07's card: the bottom edge, else the top
                                 // one, else a place between the knobs. Where the knobs are is read from the viewer NOW (a scroll moves the card away from a knob that came under it).
@@ -630,7 +802,7 @@ class MainActivity : ComponentActivity() {
                                 val cardPlace = when (val here = cardPlacement) {
                                     MenuPlacement.Bottom -> Modifier.align(Alignment.BottomCenter).then(cardInPane).clearOfSystemBars(WindowInsetsSides.Horizontal)
                                     MenuPlacement.Top -> Modifier.align(Alignment.TopCenter).then(cardInPane).clearOfSystemBars(WindowInsetsSides.Horizontal).padding(top = with(cardDensity) { menuTopOf(MenuPlacement.Top, cardPaneTop, cardPaneBottom, cardHeightPx, cardTopGap, 0).toDp() })
-                                    is MenuPlacement.At -> Modifier.align(Alignment.TopStart).offset { IntOffset(0, here.topPx) }.fillMaxWidth().then(cardInPane).clearOfSystemBars(WindowInsetsSides.Horizontal).wrapContentWidth(Alignment.CenterHorizontally)
+                                    is MenuPlacement.At, is MenuPlacement.Compact -> Modifier.align(Alignment.TopStart).offset { IntOffset(0, menuTopOf(here, cardPaneTop, cardPaneBottom, cardHeightPx, cardTopGap, 0)) }.fillMaxWidth().then(cardInPane).clearOfSystemBars(WindowInsetsSides.Horizontal).wrapContentWidth(Alignment.CenterHorizontally)
                                 }
                                 // what the card takes at the bottom centre, for the pill's stack (the card and the notice above it are one column: [ViewerState.bottomReservePx])
                                 SideEffect { viewerState.bottomReservePx = if (annotatedNow != null) cardHeightPx else 0 }
@@ -639,7 +811,11 @@ class MainActivity : ComponentActivity() {
                                     // bottom edge; the pill stands above the navigation bar). It stands above that stack, as tall as it is drawn now (WO-24: the check found the pill partly covered, then the chip)
                                     val stackLift = if (annotatedNow == null && viewerState.bottomStackPx > 0) with(cardDensity) { viewerState.bottomStackPx.toDp() } + 4.dp else 0.dp
                                     com.tworabbitssoftware.foldmark.feature.viewer.AnnotateNoticeLine(annotate, Modifier.padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 8.dp + stackLift))
-                                    com.tworabbitssoftware.foldmark.feature.viewer.AnnotationActionsCard(annotate)
+                                    com.tworabbitssoftware.foldmark.feature.viewer.AnnotationActionsCard(
+                                        annotate,
+                                        availability = if (annotating) com.tworabbitssoftware.foldmark.feature.annotate.AnnotateAvailability.Available else annotateState,
+                                        onEditInAnnotateMode = if (annotating) null else ({ annotateScope.launch { annotate.editInAnnotateMode() } }),
+                                    )
                                 }
                             }
                             if (toolOptions.shown && !sidePanel) com.tworabbitssoftware.foldmark.feature.tooloptions.ToolOptionsSheet(toolOptions)
@@ -718,7 +894,12 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun RecoveryPanel(session: DocumentSession, controller: RecoveryController, holdLayout: () -> Boolean, hideLine: Boolean, modifier: Modifier = Modifier, annotateBar: com.tworabbitssoftware.foldmark.feature.recovery.AnnotateBarLine? = null) {
         val pickers = app.pickerRequests(WINDOW_KEY)
-        val copyPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(PdfMime.PDF)) { uri -> pickers.deliverCopy(uri?.toString()) }
+        // a copy of a file that is not a PDF is of its own type: the picker is asked for the type the request names (F-98, cycle keep-a-copy)
+        val copyPicker = rememberLauncherForActivityResult(
+            object : ActivityResultContracts.CreateDocument(PdfMime.PDF) {
+                override fun createIntent(context: android.content.Context, input: String): Intent = super.createIntent(context, input).setType(pickers.copyMimeType)
+            },
+        ) { uri -> pickers.deliverCopy(uri?.toString()) }
         val findPicker = rememberLauncherForActivityResult(PersistableOpenDocument()) { uri ->
             app.appScope.launch(Dispatchers.IO) {
                 if (uri != null) PersistableGrant.take(contentResolver, uri) // off the main thread
@@ -734,7 +915,8 @@ class MainActivity : ComponentActivity() {
         }
         // The file name comes from the registry (a disk read): never on the main thread.
         val fallback = stringResource(R.string.file_name_fallback)
-        val name by produceState(initialValue = fallback, session.id) { value = withContext(Dispatchers.IO) { app.registry.entry(session.id)?.displayName } ?: fallback }
+        val moves by app.documentMoves.collectAsStateWithLifecycle()
+        val name by produceState(initialValue = fallback, session.id, moves) { value = withContext(Dispatchers.IO) { app.registry.entry(session.id)?.displayName } ?: fallback }
         RecoveryHost(controller, fileName = name, modifier = modifier, hideWhenClean = true, share = app.share.controllerOf(WINDOW_KEY), holdLayout = holdLayout, annotateBar = annotateBar, hideLine = hideLine) // SH-05 Share is drawn here (WO-12)
     }
 

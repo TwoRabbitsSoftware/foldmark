@@ -112,9 +112,11 @@ class HangDump(private val afterMillis: Long = 120_000, private val idleLimitMil
                 it.isDaemon = true
                 it.start()
             }
+            // this phone's spin line (measured once per process, on the test thread, before the counter is installed: see spinLinePerSecond)
+            val spinLine = idleLimitMillis?.let { spinLinePerSecond() }
             // the count of waits that returned: installed before the test body, taken away after it
             val served = idleLimitMillis?.let { MainTasksServed.install() }
-            val idle = idleLimitMillis?.let { limit -> Thread({ watchIdle(description.methodName, limit, done, tripped, served!!) }, "idle-bound").also { it.isDaemon = true; it.start() } }
+            val idle = idleLimitMillis?.let { limit -> Thread({ watchIdle(description.methodName, limit, done, tripped, served!!, spinLine!!) }, "idle-bound").also { it.isDaemon = true; it.start() } }
             // after a trip: wait (once) until Espresso takes an idle wait again, so the stop does not spread to the next tests; the text says how long it took
             var cleanup: String? = null
             fun withCleanup(why: String): String = "$why ${cleanup ?: awaitEspressoFree().also { cleanup = it }}"
@@ -179,7 +181,7 @@ class HangDump(private val afterMillis: Long = 120_000, private val idleLimitMil
      * Looks every half second for a thread that is inside `Espresso.onIdle`, and judges it **once per [limit] ms of being there without a break** (the same thread seen inside on every look). Three cases:
      * - **no wait of it returned** ([MainTasksServed] counts the tasks the main thread ran for the test thread, which is when `Espresso.onIdle` returns): one wait that never ends, a blocked main thread or a window
      *   that does not draw. **Trips.**
-     * - **waits returned, but at least [SPIN_RETURNS_PER_SECOND] a second:** a **spin**. Compose's `waitForIdle` calls `Espresso.onIdle` again and again until Compose is idle; when it never is, every call
+     * - **waits returned, but at least [spinLine] a second** (this phone's line: [spinLinePerSecond]): a **spin**. Compose's `waitForIdle` calls `Espresso.onIdle` again and again until Compose is idle; when it never is, every call
      *   returns at once (about 2,800 a second on api29) and the call does not end, and the test's own `waitUntil` cannot time out because it is inside the condition (`OpeningInstrumentedTest`, 2026-11-27: 570,000
      *   waits that all returned in 300 s). **Trips.**
      * - **waits returned slowly** (a few hundred a second at most, as on a main thread that is busy in turns: the reviewer's NIT-1, a healthy test whose 3,638 waits all returned was stopped): the test is alive.
@@ -188,7 +190,7 @@ class HangDump(private val afterMillis: Long = 120_000, private val idleLimitMil
      *   (the reviewer's NIT-1 of rq-52cc2e20b6f1).
      * Only a test that polls `Espresso.onIdle` in a loop with no pause on a free main thread would look like the spin: no test does (`waitUntil` sleeps between its polls).
      */
-    private fun watchIdle(test: String, limit: Long, done: AtomicBoolean, tripped: AtomicReference<String?>, served: MainTasksServed) {
+    private fun watchIdle(test: String, limit: Long, done: AtomicBoolean, tripped: AtomicReference<String?>, served: MainTasksServed, spinLine: Double) {
         var since = 0L
         var servedAtSince = served.count()
         var runSince = 0L // where the thread was first seen inside without a break (a slow-but-alive window does not move it)
@@ -212,7 +214,7 @@ class HangDump(private val afterMillis: Long = 120_000, private val idleLimitMil
                     // a spin slower than the rate line (about 1,620 a second on API 37, less on a slower or busier phone) still adds up: the same call, seen on every look, with this many waits returned
                     val inRun = nowServed - servedAtRun
                     val slowSpin = inRun > slowSpinReturns
-                    if (!slowSpin && returned > 0 && perSecond < SPIN_RETURNS_PER_SECOND) {
+                    if (!slowSpin && returned > 0 && perSecond < spinLine) {
                         since = now // alive, only slow: start a new window
                         servedAtSince = nowServed
                         continue
@@ -236,8 +238,41 @@ class HangDump(private val afterMillis: Long = 120_000, private val idleLimitMil
     companion object {
         private const val TAG = "FOLDMARK-HANG"
 
-        /** From this many returned waits a second, a thread that never leaves `Espresso.onIdle` is spinning, not waiting (a busy main thread gives about 110 a second, a spin about 2,800). */
+        /**
+         * The FLOOR of the spin line: from this many returned waits a second, a thread that never leaves `Espresso.onIdle` is spinning, not waiting (on the emulators a busy main thread gives about 110 a second,
+         * a spin about 2,800 on api29 and 1,620 on API 37). Drawn on the emulators; a faster phone gets a higher line ([spinLinePerSecond]).
+         */
         private const val SPIN_RETURNS_PER_SECOND = 1000
+
+        /**
+         * **The spin line of THIS phone** (tk-b4cc88c04f57): the 1,000 line was drawn on the emulators, and a real Galaxy Z Fold8 returned about 1,030 waits a second on a main thread that was only busy in
+         * turns (450 ms of work, 50 ms free), and 3,800 a second in the slowed spin of the probe, so a healthy test there was stopped as a spin (Test Lab, 2026-12-02, matrix-1uavap00ur8ah). The line is now
+         * relative: once per process the rule lets a loop of idle waits run for 300 ms on a free main thread, and a spin is from [SPIN_SHARE_OF_FREE] of that rate, never under the emulators' 1,000. A busy main
+         * thread returns waits only in its free gaps (a tenth of the time in the busy probe, a fifth in the slowed spin), a real spin almost all the time, so the line sits between them on every phone. A
+         * measurement that fails (no instrumentation, Espresso busy) leaves the floor. The rule logs the rate and the line (FOLDMARK-HANG).
+         */
+        fun spinLinePerSecond(): Double = spinLine ?: synchronized(this) { spinLine ?: measureSpinLine().also { spinLine = it } }
+
+        @Volatile
+        private var spinLine: Double? = null
+
+        /** Of the free-thread spin rate, the share from which a thread that never leaves `Espresso.onIdle` is spinning: twice the slowed spin's share (a fifth), well under a real spin's (nearly all). */
+        private const val SPIN_SHARE_OF_FREE = 0.4
+
+        private fun measureSpinLine(): Double {
+            val free = runCatching {
+                val started = System.nanoTime()
+                var n = 0
+                while (System.nanoTime() - started < 300_000_000L) {
+                    Espresso.onIdle()
+                    n++
+                }
+                n * 1_000_000_000.0 / (System.nanoTime() - started)
+            }.getOrNull()
+            val line = maxOf(SPIN_RETURNS_PER_SECOND.toDouble(), (free ?: 0.0) * SPIN_SHARE_OF_FREE)
+            Log.i(TAG, "the spin line of this phone: ${free?.toInt() ?: "no measurement"} idle waits a second on a free main thread, so a spin is from ${line.toInt()} a second (the floor is $SPIN_RETURNS_PER_SECOND)")
+            return line
+        }
 
         /**
          * **A slower spin** (the reviewer's NIT-1, rq-b813f293ab3a): a spin ran about 1,620 returns a second on API 37, against the 1,000 line, and a slower or busier phone could fall under it and wait out the 300 s. So a thread seen inside

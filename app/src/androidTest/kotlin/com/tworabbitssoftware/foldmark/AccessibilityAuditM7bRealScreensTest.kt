@@ -84,6 +84,20 @@ class AccessibilityAuditM7bRealScreensTest {
 
     @Test fun realScreensInTheDarkAtTwoHundredPercentText() = runAll("dark 200%", dark = true, fontScale = 2f)
 
+    /**
+     * F-20: the same checks of the real screens (S-02, S-03, the selection menu, the handles, the search marks, SH-02) **on Night pages**: Foldmark's own marks keep their colours over a dark page, and their contrast is
+     * checked there. The page colours are put back to Normal after the run.
+     */
+    @Test fun realScreensWithNightPages() {
+        pageColorsAfterReset = com.tworabbitssoftware.foldmark.core.model.PageColors.Night
+        try {
+            runAll("night pages", dark = false, fontScale = 1f)
+        } finally {
+            pageColorsAfterReset = null
+            app().home.prefs.pageColors = com.tworabbitssoftware.foldmark.core.model.PageColors.Normal
+        }
+    }
+
     private companion object {
         const val TAG = "FOLDMARK-A11Y"
     }

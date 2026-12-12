@@ -47,7 +47,7 @@ They are marked **UNVERIFIED UNTIL HARDWARE**, each with an emulator subset the 
 OD-21 (DECIDED) uses real hardware before the first public release. The operator's Honor Magic V5
 is the available book foldable; a stylus and a flip phone are still not available.
 
-## MVP (30)
+## MVP (31)
 
 | ID | Feature | Why it is in the MVP |
 |---|---|---|
@@ -66,14 +66,14 @@ is the available book foldable; a stylus and a flip phone are still not availabl
 | F-31 | Select and copy text | People copy addresses, numbers and quotes. |
 | F-40 | Highlight, underline, strike-out, squiggly | The core of review (U3). |
 | F-41 | Freehand ink and eraser | Quick marks, and the base of drawn signatures. |
-| F-43 | Select, move, change, delete annotations | Without it, mistakes cannot be fixed. |
+| F-43 | Select, move, change, delete annotations | Without it, mistakes cannot be fixed. **Changing or removing a mark from reading mode** (was v1) is brought **before the closed test or its first update** (the operator, 2026-12-03; cycle marks-in-reading). |
 | F-44 | Tool options | Reviewers need a few colours and thicknesses. |
 | F-45 | Undo and redo | Editing without undo is unsafe. |
 | F-50 | Fill interactive forms | The form signer's (U1) main job. |
 | F-51 | Drawn signature | The form signer's (U1) main job. |
 | F-55 | Typed signature | Lets a TalkBack user, or someone who cannot draw, sign; small (MAJ-7). |
 | F-70 | Save | Edits are useless if they cannot be saved. |
-| F-71 | Save a copy | Needed for read-only and shared files, which open as copies [P §4.2]. |
+| F-71 | Save a copy | Needed for read-only and shared files, which open as copies [P §4.2]. **The keep line and Save a copy for every file type** (cycle keep-a-copy, the operator's request of 2026-12-06): in vc1 if built and reviewed before the testers are ready, otherwise the first update during the closed test. |
 | F-72 | Change protection and recovery | The app must never lose work. |
 | F-73 | Share | Sending the result back ends U1's and U3's job. |
 | F-80 | Settings | The few behaviours that differ between people (stylus mode, theme, recent files). |
@@ -81,6 +81,7 @@ is the available book foldable; a stylus and a flip phone are still not availabl
 | F-84 | Stylus | Ink with a stylus is unusable without palm handling [P §6.3]. Palm rejection quality, pressure and latency are unverified until hardware (OD-21). |
 | F-86 | Accessibility, Level 1 | Must be built in from the start; hard to add later [P §6.1]. |
 | F-87 | Help, about, licences and source code | The AGPL requires the source to be offered [E S41]; licence notices are required. |
+| F-99 | Keep the screen on while reading | The operator's choice (2026-12-02), for before the closed test: a small comfort for long documents, a window flag with no permission. Moved out of F-24 (v1). |
 
 ## v1 (29)
 
@@ -95,8 +96,8 @@ is the available book foldable; a stylus and a flip phone are still not availabl
 | F-13 | Page thumbnails | Comes with the page organiser grid. |
 | F-17 | Full-screen reading | Polish; reading works without it. |
 | F-18 | Page-by-page mode | A preference, not a need. |
-| F-19 | Two-page spread | The best use of the unfolded screen [P §3]; single pages work first. |
-| F-20 | Night and sepia page themes | Comfort; the app's dark theme covers the interface in the MVP. |
+| F-19 | Two-page spread | The best use of the unfolded screen [P §3]; single pages work first. **After production (the operator, 2026-12-02)**; specified in cycle side-by-side, three slices. |
+| F-20 | Night and sepia page themes | Comfort; the app's dark theme covers the interface in the MVP. **Dim and Night ship in vc1**, by the operator's decision of 2026-12-06 (they were to be the first closed-test update); Sepia and "Keep pictures natural in Night" stay v1. |
 | F-21 | Own bookmarks | Position memory (F-16) covers the main need. |
 | F-24 | Reading comfort options | Small helpers. |
 | F-42 | Text notes and comments | Needed for full review, after markup works. |
@@ -168,7 +169,7 @@ is the available book foldable; a stylus and a flip phone are still not availabl
 
 ## Counts
 
-MVP 30, v1 29, v2 21, later 13, when possible 1: 94 features in total. Also see "Not possible or not planned"
+MVP 31, v1 29, v2 21, later 13, when possible 1: 95 features in total (F-99 added in cycle keep-screen-on). Also see "Not possible or not planned"
 and "Retired feature numbers" at the end of [03-features.md](03-features.md).
 
 ## Comparison with strong PDF apps

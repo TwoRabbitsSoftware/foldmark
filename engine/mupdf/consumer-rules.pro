@@ -12,3 +12,8 @@
 -keep class com.tworabbitssoftware.foldmark.engine.mupdf.IEngineService { *; }
 -keep class com.tworabbitssoftware.foldmark.engine.mupdf.IEngineService$Stub { *; }
 -keep class com.tworabbitssoftware.foldmark.engine.mupdf.IEngineService$Stub$Proxy { *; }
+
+# The engine's own native library (libfoldmark_purge.so, tk-ae236818f2aa) finds NativeHeapPurge.purge by its JNI name (class and method): neither may be renamed.
+-keepclasseswithmembernames class com.tworabbitssoftware.foldmark.engine.mupdf.NativeHeapPurge {
+    native <methods>;
+}

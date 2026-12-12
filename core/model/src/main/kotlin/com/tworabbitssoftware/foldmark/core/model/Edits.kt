@@ -48,8 +48,11 @@ sealed interface EditOp {
      * **A form entry** (F-50, WO-21): the field [field] on [page] was set from [from] to [to] (a text, a check box's state, a radio button's export value, a choice: see [FormField.value]). **Its opposite is the
      * same operation the other way round**, so an entry replays, undoes and redoes like any edit (F-45) and needs no engine report to be undone. The engine refuses it (nothing is changed) when the field is
      * read-only, the text is longer than the field's limit or the value is not one of the field's choices. **Added by WO-21 (additions only).**
+     *
+     * [alsoOn] are the **other pages that hold a box of the same field** (K27): the engine draws every box of a field, so an entry changes their pictures too, and [pages] lists them so the viewer draws
+     * them again (undo and redo replay the same list, because [opposite] keeps it). Empty for a field with one box.
      */
-    data class SetField(val page: Int, val field: FormFieldId, val from: String, val to: String) : EditOp
+    data class SetField(val page: Int, val field: FormFieldId, val from: String, val to: String, val alsoOn: List<Int> = emptyList()) : EditOp
 
     /**
      * The annotation [id] on [page], object number [obj], was put back into the page's `/Annots` list at index [at] (its pop-up right after it); the opposite of [DeleteAnnotation]. If the list is
@@ -99,7 +102,7 @@ val EditOp.pages: List<Int>
         is EditOp.MoveAnnotation -> listOf(page)
         is EditOp.ResizeAnnotation -> listOf(page)
         is EditOp.RecolourAnnotation -> listOf(page)
-        is EditOp.SetField -> listOf(page)
+        is EditOp.SetField -> listOf(page) + alsoOn.filter { it != page }
         is EditOp.Unreadable -> emptyList()
     }
 
@@ -135,7 +138,7 @@ fun EditOp.opposite(found: AnnotationInfo? = null): EditOp? = when (this) {
     is EditOp.MoveAnnotation -> EditOp.MoveAnnotation(page, id, -dx, -dy)
     is EditOp.ResizeAnnotation -> EditOp.ResizeAnnotation(page, id, to, from)
     is EditOp.RecolourAnnotation -> EditOp.RecolourAnnotation(page, id, toArgb, fromArgb, toOpacity, fromOpacity)
-    is EditOp.SetField -> EditOp.SetField(page, field, to, from)
+    is EditOp.SetField -> EditOp.SetField(page, field, to, from, alsoOn)
     is EditOp.Unreadable -> null
 }
 

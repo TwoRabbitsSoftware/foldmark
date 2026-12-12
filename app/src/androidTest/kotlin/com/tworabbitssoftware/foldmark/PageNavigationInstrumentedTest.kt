@@ -24,8 +24,12 @@ import androidx.compose.ui.test.withKeyDown
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.tworabbitssoftware.foldmark.core.model.AnnotationId
+import com.tworabbitssoftware.foldmark.core.model.EditOp
+import com.tworabbitssoftware.foldmark.core.model.InkPoint
 import com.tworabbitssoftware.foldmark.core.session.DocumentSession
 import com.tworabbitssoftware.foldmark.core.session.SessionState
+import com.tworabbitssoftware.foldmark.feature.viewer.AnnotateTags
 import com.tworabbitssoftware.foldmark.feature.viewer.MenuTags
 import com.tworabbitssoftware.foldmark.feature.viewer.NavigationTags
 import com.tworabbitssoftware.foldmark.feature.viewer.ViewerTags
@@ -146,6 +150,47 @@ class PageNavigationInstrumentedTest {
         settledBounds(NavigationTags.GO_FIELD)
     }
 
+    /**
+     * At large text the jump buttons have a row of their own (04, SH-09), and on a phone on its side only the field and Go stay above the keyboard: the rest of the sheet is reached by dragging it. This drags
+     * the sheet's content with a real finger, beside its controls, until the whole of [tag] shows above the keyboard, as a person would, and fails when no drag brings it there. Below 130 % text it does
+     * nothing: every control asked for must be there without a drag.
+     */
+    private fun dragSheetUntilShown(tag: String) {
+        if (context.resources.configuration.fontScale < 1.3f) return
+        // the sheet is a window of its own: its keyboard inset, and where the keyboard's top is on the screen
+        fun keyboard(): Pair<Int, Int> {
+            val view = compose.onNodeWithTag(NavigationTags.GO_SHEET).fetchSemanticsNode().root as android.view.View
+            var height = 0
+            var top = 0
+            instrumentation.runOnMainSync {
+                height = androidx.core.view.ViewCompat.getRootWindowInsets(view)!!.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom
+                top = IntArray(2).also { view.rootView.getLocationOnScreen(it) }[1] + view.rootView.height - height
+            }
+            return height to top
+        }
+        fun keyboardTop() = keyboard().second
+        // the keyboard is reported up a moment before the sheet has made room for it: judged earlier, a button the keyboard is about to cover looks shown
+        waitFor("the sheet to make room for the keyboard") { keyboard().first > 0 }
+        settledBounds(tag)
+        fun shownWhole(): Boolean {
+            val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+            return node.boundsInRoot.height >= node.size.height - 1f && boundsOf(compose.onNodeWithTag(tag)).bottom <= keyboardTop()
+        }
+        repeat(6) {
+            if (shownWhole()) return
+            val above = keyboardTop()
+            // in the sheet's right margin, where no control stands; the keyboard's own first-time bubble ("See more features") stands at the left and takes a touch there
+            val x = boundsOf(compose.onNodeWithTag(NavigationTags.GO_SHEET)).right - 24
+            val (from, to) = if (boundsOf(compose.onNodeWithTag(tag)).bottom > above) above - 40 to above - 220 else above - 220 to above - 40
+            // not waited for in the shell: a blocking shell call stops the Compose clock, and the sheet then missed the drag
+            val fingerUp = System.currentTimeMillis() + 900
+            instrumentation.uiAutomation.executeShellCommand("input swipe $x $from $x $to 600").close()
+            waitFor("the finger to be up again") { System.currentTimeMillis() >= fingerUp }
+            settledBounds(tag)
+        }
+        assertTrue("$tag can be dragged to show whole above the keyboard (${boundsOf(compose.onNodeWithTag(tag))}, keyboard top ${keyboardTop()})", shownWhole())
+    }
+
     /** Taps a control of the sheet with a real touch once it is shown with a real height. */
     private fun tapShown(what: String, tag: String) {
         settledBounds(tag)
@@ -208,6 +253,29 @@ class PageNavigationInstrumentedTest {
     }
 
     // ---------------------------------------------------------------- SH-09 Go to page
+
+    /**
+     * K17: **the handle stands where the pages are, also when the page area has just changed height** (the drawing tools come or go, a line over the pages goes). The reading place is not stored at such a moment
+     * ("Reading place"), and a handle drawn from the stored place stood off until the next scroll. A scroll of two pixels, which stores the place again, must therefore not move it.
+     */
+    @Test fun theHandleStandsWhereThePagesAreAfterThePageAreaChangesHeight() {
+        withDocument(4) { _, _ ->
+            fun handleStaysPut(what: String) {
+                settledBounds(ViewerTags.LIST)
+                val before = settledBounds(NavigationTags.SCRUBBER).top
+                compose.onNodeWithTag(ViewerTags.LIST).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 2f) }
+                val after = settledBounds(NavigationTags.SCRUBBER).top
+                assertTrue("$what: a scroll of 2 px moved the handle by ${after - before} px (from $before): it did not stand where the pages are", kotlin.math.abs(after - before) <= 3)
+            }
+            handleStaysPut("as opened")
+            compose.enterAnnotateModeThroughTheMenu()
+            waitFor("the drawing tools") { present(AnnotateTags.TOOL_ROW) || present(AnnotateTags.RAIL) }
+            handleStaysPut("with the drawing tools")
+            shell("input keyevent KEYCODE_BACK")
+            waitFor("the drawing tools to go") { !present(AnnotateTags.TOOL_ROW) && !present(AnnotateTags.RAIL) }
+            handleStaysPut("with the drawing tools gone again")
+        }
+    }
 
     /** F-12: "Given 12 pages, when the user enters 15, then 'There's no page 15. This document has pages 1 to 12.' appears and the view does not move." */
     @Test fun anOutOfRangeNumberKeepsTheSheetOpenWithTheMessageAndTheViewDoesNotMove() {
@@ -445,6 +513,24 @@ class PageNavigationInstrumentedTest {
                         // didOverflowHeight is in again for First and Last page, which have two lines (the review rq-ef77ea98a5f2, MIN-1): a label that needs a third line is cut by the height, not by the width
                         layout.layoutInput.text.text == label && layout.lineCount <= limit && !ellipsized && !(limit == 2 && layout.didOverflowHeight) && inside,
                     )
+                    // narrow-360, finding A: no word is broken across two lines (a 360 dp phone showed "Firs|t" and "Bac|k to|pag|e 21")
+                    for (line in 0 until layout.lineCount) {
+                        val end = layout.getLineEnd(line, visibleEnd = true)
+                        assertTrue(
+                            "$label breaks a word at the end of line ${line + 1} of ${layout.lineCount} ('${label.substring(layout.getLineStart(line), end)}')",
+                            end >= label.length || label[end - 1] == ' ' || label[end] == ' ',
+                        )
+                    }
+                    val min = 48f * context.resources.displayMetrics.density - 1f
+                    assertTrue("$label's button is at least 48 dp high ($button)", button.height >= min)
+                }
+                // stacked (a narrow window): each button is as wide as the sheet's content
+                if (present(NavigationTags.GO_JUMPS_STACKED)) {
+                    val column = compose.onNodeWithTag(NavigationTags.GO_JUMPS_STACKED).fetchSemanticsNode().boundsInRoot
+                    for (tag in listOf(NavigationTags.GO_FIRST, NavigationTags.GO_BACK, NavigationTags.GO_LAST)) {
+                        val button = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+                        assertTrue("$tag is full width when the buttons are stacked ($button in $column)", button.width >= column.width - 2f)
+                    }
                 }
             }
         } finally {
@@ -461,9 +547,12 @@ class PageNavigationInstrumentedTest {
             openSheet()
             // typing brings the keyboard up; awaitKeyboard asserts that it came
             typeWithKeyboard(scenario, "15")
-            for ((what, tag) in listOf("the field" to NavigationTags.GO_FIELD, "Go" to NavigationTags.GO_BUTTON, "First page" to NavigationTags.GO_FIRST, "Last page" to NavigationTags.GO_LAST)) {
+            for ((what, tag) in listOf("the field" to NavigationTags.GO_FIELD, "Go" to NavigationTags.GO_BUTTON)) assertShownWithHeight("with the keyboard up, $what", tag)
+            for ((what, tag) in listOf("First page" to NavigationTags.GO_FIRST, "Last page" to NavigationTags.GO_LAST)) {
+                dragSheetUntilShown(tag)
                 assertShownWithHeight("with the keyboard up, $what", tag)
             }
+            dragSheetUntilShown(NavigationTags.GO_BUTTON)
             tapShown("the Go button", NavigationTags.GO_BUTTON)
             waitFor("the out-of-range message") { present(NavigationTags.GO_ERROR) }
             val message = "There's no page 15. This document has pages 1 to 12."
@@ -538,8 +627,10 @@ class PageNavigationInstrumentedTest {
         val x = list.centerX() - 150 // away from the scrubber and the screen edge
         repeat(120) {
             if (session.place.value.page >= target) return
-            // a slow drag up the page: the pages scroll with the finger and no fling carries them far
-            shell("input swipe $x ${list.bottom - 150} $x ${list.top + 150} 700")
+            // a slow drag up the page: the pages scroll with the finger and no fling carries them far. It starts above the page pill: at 200 % text the pill with a two-digit page ("10 / 60") is wide and
+            // tall enough to lie under a start lower down, and a drag that starts on it scrolls nothing
+            val from = minOf(list.bottom - 150, boundsOf(compose.onNodeWithTag(NavigationTags.PILL)).top - 100)
+            shell("input swipe $x $from $x ${list.top + 150} 700")
             Thread.sleep(300)
             compose.waitForIdle()
         }
@@ -729,6 +820,71 @@ class PageNavigationInstrumentedTest {
         }
     }
 
+    /** Scrolls a 4-page file in small steps until page 2 has just come to the middle of the pages: the place where a page area that gets smaller has page 1 in its middle. */
+    private fun readUntilPageTwoReachesTheMiddle(session: DocumentSession) {
+        settledBounds(ViewerTags.LIST)
+        repeat(200) {
+            // well past the gap between the two pages: the middle is on page 2 itself, not between them
+            if (session.place.value.let { it.page >= 1 && it.centerY > 0.02f }) return
+            compose.onNodeWithTag(ViewerTags.LIST).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 40f) }
+            compose.waitForIdle()
+        }
+        throw AssertionError("page 2 never came to the middle (place ${session.place.value})")
+    }
+
+    /** The number (1-based) of the page that is in the middle of the pages on the screen. */
+    private fun pageInTheMiddle(): Int {
+        val middle = settledBounds(ViewerTags.LIST).centerY()
+        // a page the list has made ready but not placed says it is at the list's top: only placed ones count
+        return 1 + (0..3).first {
+            present(ViewerTags.page(it)) && compose.onNodeWithTag(ViewerTags.page(it)).fetchSemanticsNode().layoutInfo.isPlaced &&
+                boundsOf(compose.onNodeWithTag(ViewerTags.page(it))).let { page -> middle >= page.top && middle < page.bottom }
+        }
+    }
+
+    private fun saidBy(tag: String): String = compose.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].joinToString(" ")
+
+    private fun openTheDrawingTools() {
+        compose.enterAnnotateModeThroughTheMenu()
+        waitFor("the drawing tools") { present(AnnotateTags.TOOL_ROW) || present(AnnotateTags.RAIL) }
+    }
+
+    @Test fun thePageNumberNamesThePageInTheMiddleAfterThePageAreaChangesHeight() {
+        withDocument(4) { _, session ->
+            fun namesTheMiddlePage(what: String) {
+                val page = pageInTheMiddle()
+                assertEquals("$what: the pill", "Page $page of 4. Go to page", saidBy(NavigationTags.PILL))
+                assertTrue("$what: the scroll handle says page $page: ${saidBy(NavigationTags.SCRUBBER)}", saidBy(NavigationTags.SCRUBBER).contains("page $page of 4"))
+            }
+            readUntilPageTwoReachesTheMiddle(session)
+            openTheDrawingTools()
+            namesTheMiddlePage("with the drawing tools")
+            val page = pageInTheMiddle()
+            openSheet()
+            settledBounds(NavigationTags.GO_FIELD)
+            compose.onNodeWithText("You are on page $page of 4").assertExists("Go to page says page $page")
+            shell("input keyevent KEYCODE_BACK")
+            waitFor("the sheet to close") { !present(NavigationTags.GO_FIELD) }
+            shell("input keyevent KEYCODE_BACK")
+            waitFor("the drawing tools to go") { !present(AnnotateTags.TOOL_ROW) && !present(AnnotateTags.RAIL) }
+            namesTheMiddlePage("with the drawing tools gone again")
+        }
+    }
+
+    @Test fun theMenuKeyListsTheMarksOfThePageInTheMiddle() {
+        withDocument(4) { _, session ->
+            val line = listOf(InkPoint(100f, 100f), InkPoint(300f, 120f))
+            compose.blockingWithClock { session.perform(EditOp.AddInk(0, listOf(line), 0xFF000000.toInt(), 2f, 1f, AnnotationId.newId())) }
+            readUntilPageTwoReachesTheMiddle(session)
+            openTheDrawingTools()
+            val page = pageInTheMiddle()
+            compose.onRoot().performKeyInput { pressKey(Key.Menu) }
+            // the one mark is on page 1: its list has it, the list of any other page says there is none
+            waitFor("the list of marks") { present(AnnotateTags.MARKS_LIST) || present(AnnotateTags.MARKS_NONE) }
+            assertEquals("the list from the Menu key is of page $page, in the middle of the screen", page == 1, present(AnnotateTags.MARKS_LIST))
+        }
+    }
+
     /**
      * NIT-1 of rq-02459f75b933: the effects that read the first page's shape (`estimateNow`) had no test. The first page's real size arrives AFTER the list is shown (the list starts with an A4 guess); here the
      * pages are tall (300 x 900 pt, three times as high as wide, not A4's 1.41), so a fit page worked out from the guess would be about twice too tall for the window. "Fit page" must make the whole page fit
@@ -784,9 +940,11 @@ class PageNavigationInstrumentedTest {
             val shownWithKeyboard = listOf("the Go button" to NavigationTags.GO_BUTTON, "First page" to NavigationTags.GO_FIRST, "Last page" to NavigationTags.GO_LAST) +
                 if (landscape) emptyList() else listOf("the sheet's Close" to NavigationTags.GO_CLOSE)
             for ((what, tag) in shownWithKeyboard) {
+                dragSheetUntilShown(tag)
                 assertShownWithHeight("$where$what", tag)
                 env.assertClear("$where$what", boundsOf(compose.onNodeWithTag(tag)), b, top = true)
             }
+            dragSheetUntilShown(NavigationTags.GO_BUTTON)
             tapShown("the Go button", NavigationTags.GO_BUTTON)
             waitFor("page 30") { session.place.value.page == 29 }
             waitFor("the jump-back control") { present(NavigationTags.JUMP_BACK) }

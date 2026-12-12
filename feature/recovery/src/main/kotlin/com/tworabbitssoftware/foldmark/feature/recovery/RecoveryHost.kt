@@ -55,6 +55,7 @@ fun RecoveryHost(
     val copyName = androidx.compose.ui.res.stringResource(R.string.copy_default_name)
     val status by controller.status.collectAsState(initial = SaveStatus.NoChanges)
     val dialog by controller.dialog.collectAsState()
+    val copySheet by controller.copySheet.collectAsState()
     val saveIsOff by controller.saveIsOff.collectAsState()
     val shareState by (share?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow<ShareState>(ShareState.Hidden) }).collectAsState()
 
@@ -69,6 +70,8 @@ fun RecoveryHost(
     }
     if (!hideLine) HeldSaveStatusLine(due, holding = holdLayout(), hideWhenClean = hideWhenClean && annotateBar == null, canSave = !saveIsOff, onSave = { controller.onSave() }, onResolve = { controller.onResolve() }, modifier = modifier, bar = annotateBar)
     if (share != null) ShareSheet(shareState, onShareWithChanges = share::shareWithChanges, onShareOriginal = share::shareOriginal, onDismiss = share::dismiss)
+    // the Save a copy sheet (F-71, cycle keep-a-copy)
+    SaveCopySheet(copySheet, onNameChange = controller::onCopyNameChanged, onChange = controller::onCopyChange, onSave = controller::onCopySave, onCancel = controller::onCopyCancel)
 
     when (val d = dialog) {
         RecoveryDialogState.None -> Unit
@@ -122,6 +125,7 @@ fun RecoveryHost(
         RecoveryDialogState.PutBack -> PutBackDialog(onSaveACopy = controller::onSaveACopy, onClose = controller::dismiss)
         is RecoveryDialogState.S1 -> S1Dialog(d.changes, onSaveACopy = controller::onSaveACopy, onNotNow = controller::dismiss)
         RecoveryDialogState.FindFileRefused -> FindFileRefusedDialog(onOk = controller::onFindFileRefusedOk)
+        is RecoveryDialogState.PlaceRefused -> PlaceRefusedDialog(d.problem, onOk = controller::onPlaceRefusedOk)
         RecoveryDialogState.RestoreFailed -> RestoreFailedDialog(
             onSaveACopy = controller::onSaveACopy,
             onTryAgain = { controller.onRestoreConfirmed() },

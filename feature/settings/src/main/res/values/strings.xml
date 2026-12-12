@@ -28,7 +28,14 @@
     <string name="settings_reading">Reading</string>
     <string name="settings_remember_position">Remember reading position</string>
     <string name="settings_remember_position_note">Open each file where you left off</string>
+    <string name="settings_keep_screen_on">Keep screen on while reading</string>
+    <string name="settings_keep_screen_on_note">The screen stays on while a document is open. Uses more battery.</string>
     <string name="settings_default_zoom">Default zoom for new documents</string>
+    <string name="settings_page_colours">Page colours</string>
+    <string name="settings_page_colours_note">Makes pages easier on the eyes in the dark. Your file doesn\'t change.</string>
+    <string name="settings_page_colours_normal">Normal</string>
+    <string name="settings_page_colours_dim">Dim</string>
+    <string name="settings_page_colours_night">Night</string>
     <string name="settings_zoom_fit_width">Fit width</string>
     <string name="settings_zoom_fit_page">Fit page</string>
     <string name="settings_ask_links">Ask before opening web links</string>

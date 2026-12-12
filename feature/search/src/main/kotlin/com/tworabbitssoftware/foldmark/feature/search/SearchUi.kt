@@ -9,7 +9,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -31,7 +34,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -47,6 +52,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -62,10 +68,12 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -73,7 +81,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tworabbitssoftware.foldmark.core.model.SearchOptions
 import com.tworabbitssoftware.foldmark.ui.design.FoldmarkTheme
+import com.tworabbitssoftware.foldmark.ui.design.HeldKeyboard
+import com.tworabbitssoftware.foldmark.ui.design.LocalRefreshInput
 import com.tworabbitssoftware.foldmark.ui.design.clearOfSystemBars
+import com.tworabbitssoftware.foldmark.ui.design.rememberKeyboardAcrossTurns
 import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Calendar
@@ -125,8 +136,9 @@ fun SearchButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 
 /**
  * S-04's top bar, which takes the place of the document's top bar while the search is open (04): the way out (Stop searching), the search box with its clear button, and the options button "Aa". The options
- * (Match case, Whole words) are a row of buttons under it while they are shown. The box takes the keyboard when S-04 opens.
+ * (Match case, Whole words) are a row of buttons under it while they are shown, two rows where one is too narrow. The box takes the keyboard when S-04 opens.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchTopBar(controller: SearchController, modifier: Modifier = Modifier) {
     val colors = FoldmarkTheme.colors
@@ -134,15 +146,20 @@ fun SearchTopBar(controller: SearchController, modifier: Modifier = Modifier) {
     val state = model.state
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val refreshInput = LocalRefreshInput.current
     var field by remember { mutableStateOf(TextFieldValue(state.query, TextRange(state.query.length))) }
     var focused by remember { mutableStateOf(false) }
     // the words can change from outside the box (a recent search, "Search for this", the clear button)
     LaunchedEffect(state.query) {
         if (field.text != state.query) field = TextFieldValue(state.query, TextRange(state.query.length))
     }
+    val across = rememberKeyboardAcrossTurns() // K10: a turn or a fold gives the keyboard back
+    var arriving by remember { mutableStateOf(true) }
     LaunchedEffect(controller.openCount) {
         focus.requestFocus()
-        keyboard?.show()
+        if (!arriving) across.release() // opened again
+        if (!across.held) keyboard?.show() // a keyboard put away before a turn stays away
+        arriving = false
     }
     val hint = stringResource(R.string.search_hint)
     val stop = stringResource(R.string.search_stop)
@@ -168,27 +185,31 @@ fun SearchTopBar(controller: SearchController, modifier: Modifier = Modifier) {
             ) {
                 Box(Modifier.weight(1f).padding(start = 16.dp), contentAlignment = Alignment.CenterStart) {
                     if (field.text.isEmpty()) Text(hint, color = colors.muted, fontSize = 16.sp, maxLines = 1, modifier = Modifier.clearAndSetSemantics { })
-                    BasicTextField(
-                        value = field,
-                        onValueChange = {
-                            field = it
-                            model.setQuery(it.text)
-                        },
-                        singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(color = colors.text, fontSize = 16.sp),
-                        cursorBrush = SolidColor(colors.accent),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = {
-                            model.submit()
-                            keyboard?.hide()
-                        }),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focus)
-                            .onFocusChanged { focused = it.isFocused }
-                            .semantics { contentDescription = hint }
-                            .testTag(SearchTags.FIELD),
-                    )
+                    HeldKeyboard(across) {
+                        BasicTextField(
+                            value = field,
+                            onValueChange = {
+                                field = it
+                                model.setQuery(it.text)
+                            },
+                            singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(color = colors.text, fontSize = 16.sp),
+                            cursorBrush = SolidColor(colors.accent),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = {
+                                refreshInput() // the keyboard's own action: the window never sees it (NFR-14)
+                                model.submit()
+                                keyboard?.hide()
+                            }),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focus)
+                                .then(across.modifier)
+                                .onFocusChanged { focused = it.isFocused }
+                                .semantics { contentDescription = hint }
+                                .testTag(SearchTags.FIELD),
+                        )
+                    }
                 }
                 if (field.text.isNotEmpty()) {
                     Box(
@@ -218,7 +239,11 @@ fun SearchTopBar(controller: SearchController, modifier: Modifier = Modifier) {
             ) { Text(stringResource(R.string.search_options_label), color = if (optionsOn) colors.accent else colors.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics { }) }
         }
         if (model.optionsShown) {
-            Row(Modifier.fillMaxWidth().clearOfSystemBars(WindowInsetsSides.Horizontal).padding(start = 16.dp, end = 16.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // the two switches stand side by side, and on two lines where both do not fit: each label stays whole (at 200 % text on a narrow phone "Whole words" read "Whole")
+            FlowRow(
+                Modifier.fillMaxWidth().clearOfSystemBars(WindowInsetsSides.Horizontal).padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 OptionChip(stringResource(R.string.search_match_case), state.options.matchCase, SearchTags.MATCH_CASE) { model.setOptions(state.options.copy(matchCase = it)) }
                 OptionChip(stringResource(R.string.search_whole_words), state.options.wholeWords, SearchTags.WHOLE_WORDS) { model.setOptions(state.options.copy(wholeWords = it)) }
             }
@@ -234,11 +259,11 @@ private fun OptionChip(label: String, on: Boolean, tag: String, onChange: (Boole
     Box(
         Modifier
             .minimumInteractiveComponentSize()
-            .height(40.dp)
+            .heightIn(min = 40.dp)
             .background(if (on) colors.soft else androidx.compose.ui.graphics.Color.Transparent, shape)
             .border(if (on) 2.dp else 1.dp, if (on) colors.accent else colors.outline, shape)
             .toggleable(value = on, role = Role.Checkbox, onValueChange = onChange)
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
             .testTag(tag),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = if (on) colors.accent else colors.text, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
@@ -264,32 +289,46 @@ fun SearchResultsBar(controller: SearchController, modifier: Modifier = Modifier
         Box(Modifier.fillMaxWidth().height(3.dp).background(colors.border).testTag(SearchTags.PROGRESS)) {
             if (state.searching) Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(colors.accent))
         }
-        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 48.dp)
-                    .clickable(role = Role.Button) {
-                        keyboard?.hide()
-                        controller.resultsOpen = !controller.resultsOpen
-                    }
-                    .padding(horizontal = 8.dp)
-                    .semantics { contentDescription = allResults }
-                    .testTag(SearchTags.ALL_RESULTS),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Canvas(Modifier.size(24.dp)) { list(colors.text) }
-                Text(allResults, color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clearAndSetSemantics { })
+        // The count is what the bar is for, and at a large text size on a narrow phone the words "All results" left it no room ("1 of" with the number cut off). Where the words do not fit beside the
+        // widest count this search can show, the button is its list picture alone: it keeps its spoken name, and the bar keeps its height (the selection's card is placed by it).
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val measurer = rememberTextMeasurer()
+            val total = formatted(state.hits.size)
+            val widest = stringResource(R.string.search_count, total, total)
+            val base = LocalTextStyle.current
+            val wordsFit = with(LocalDensity.current) {
+                val words = measurer.measure(allResults, base.merge(TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)), maxLines = 1).size.width
+                val count = if (state.hits.isEmpty()) 0 else measurer.measure(widest, base.merge(TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold)), maxLines = 1).size.width
+                // the row's own padding, the button's (padding, picture, gap), the count's padding and the two step buttons
+                words + count + (16 + 16 + 24 + 8 + 8 + 2 * 48).dp.roundToPx() <= constraints.maxWidth
             }
-            Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) { SearchStatus(controller) }
-            StepButton(previous, up = true, tag = SearchTags.PREVIOUS, enabled = state.hits.isNotEmpty()) {
-                keyboard?.hide()
-                controller.model.previous()
-            }
-            StepButton(next, up = false, tag = SearchTags.NEXT, enabled = state.hits.isNotEmpty()) {
-                keyboard?.hide()
-                controller.model.next()
+            Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .clickable(role = Role.Button) {
+                            keyboard?.hide()
+                            controller.resultsOpen = !controller.resultsOpen
+                        }
+                        .padding(horizontal = 8.dp)
+                        .semantics { contentDescription = allResults }
+                        .testTag(SearchTags.ALL_RESULTS),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Canvas(Modifier.size(24.dp)) { list(colors.text) }
+                    if (wordsFit) Text(allResults, color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clearAndSetSemantics { })
+                }
+                Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) { SearchStatus(controller) }
+                StepButton(previous, up = true, tag = SearchTags.PREVIOUS, enabled = state.hits.isNotEmpty()) {
+                    keyboard?.hide()
+                    controller.model.previous()
+                }
+                StepButton(next, up = false, tag = SearchTags.NEXT, enabled = state.hits.isNotEmpty()) {
+                    keyboard?.hide()
+                    controller.model.next()
+                }
             }
         }
     }
@@ -312,7 +351,8 @@ internal fun SearchStatus(controller: SearchController, modifier: Modifier = Mod
         modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.testTag(SearchTags.STATUS),
         horizontalAlignment = if (alignStart) Alignment.Start else Alignment.CenterHorizontally,
     ) {
-        if (first.isNotEmpty()) Text(first, color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        // never cut: where even the picture-only bar is too narrow for it (thousands of results at a large text size), it is drawn smaller
+        if (first.isNotEmpty()) Text(first, color = colors.text, autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 18.sp), fontWeight = FontWeight.Bold, maxLines = 1)
         if (second.isNotEmpty()) {
             Text(
                 second, color = colors.muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (alignStart) TextAlign.Start else TextAlign.Center,
@@ -408,6 +448,7 @@ private fun dayLabel(millis: Long): String {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NoResults(controller: SearchController) {
     val colors = FoldmarkTheme.colors
@@ -425,15 +466,17 @@ private fun NoResults(controller: SearchController) {
         state.options.matchCase -> stringResource(R.string.search_turn_off_case) to SearchOptions(matchCase = false, wholeWords = state.options.wholeWords)
         else -> null
     }
+    // all of it scrolls: at a large text size the room above the keyboard is shorter than the words and the two buttons, and a button under the keyboard cannot be reached
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(top = 48.dp).testTag(SearchTags.NO_RESULTS),
+        Modifier.fillMaxSize().testTag(SearchTags.NO_RESULTS).clearOfSystemBars().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 48.dp, bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(64.dp).background(colors.field, CircleShape), contentAlignment = Alignment.Center) { Canvas(Modifier.size(30.dp)) { magnifier(colors.muted) } }
         Text(stringResource(R.string.search_none_title, state.query.trim()), color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
         Text(body, color = colors.muted, fontSize = 16.sp, textAlign = TextAlign.Center)
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // side by side, or one under the other where both do not fit
+        FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (turnOff != null) {
                 Box(
                     Modifier

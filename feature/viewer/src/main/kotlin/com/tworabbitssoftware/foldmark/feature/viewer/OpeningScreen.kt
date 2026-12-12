@@ -19,11 +19,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -34,10 +38,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tworabbitssoftware.foldmark.core.model.PageColors
 import com.tworabbitssoftware.foldmark.ui.design.FoldmarkTheme
+import com.tworabbitssoftware.foldmark.ui.design.InkTheme
 import com.tworabbitssoftware.foldmark.ui.design.clearOfSystemBars
 import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** How long an opening runs before Cancel is offered (F-05, ESTIMATE). */
 const val CANCEL_AFTER_MILLIS = 2_000L
@@ -51,26 +58,34 @@ internal fun megabytes(bytes: Long): String = String.format(Locale.US, "%.1f", b
 /**
  * Loading, while the engine opens the file (S-02): the first-page placeholder, and a card with a progress bar. The engine reports no progress while it
  * opens, so the bar is indeterminate; **while a copy is made** ([copiedBytes] and [totalBytes]) it shows the size progress. **Cancel shows after 2 seconds.**
+ * With [pageColors] Dim or Night (F-20) the page to come, its grey lines and the room around it are shown in those colours, so no white page flashes before the document.
  */
 @Composable
-fun OpeningScreen(fileName: String, copiedBytes: Long?, totalBytes: Long?, onCancel: () -> Unit, providerName: String? = null) {
+fun OpeningScreen(fileName: String, copiedBytes: Long?, totalBytes: Long?, onCancel: () -> Unit, providerName: String? = null, pageColors: PageColors = PageColors.Normal) {
     val colors = FoldmarkTheme.colors
     val copying = copiedBytes != null && totalBytes != null && totalBytes > 0
-    Box(Modifier.fillMaxSize().background(colors.bg)) {
+    val around = pageColors.surround ?: colors.bg
+    // on a Dim or Night page the lines are a light page's grey seen through the same colours, whatever the app's theme
+    val line = if (pageColors == PageColors.Normal) colors.field else pageColors.shown(InkTheme.light.field)
+    // the framework's title bar lies over the top of the window (as for Home, Settings and Help): the screen's own header, with the file's name, starts below it
+    val barsBottom = rememberBarsBottomPx()
+    var screenTop by remember { mutableIntStateOf(0) }
+    val topInset = with(LocalDensity.current) { (barsBottom - screenTop).coerceAtLeast(0).toDp() }
+    Box(Modifier.fillMaxSize().background(around).onGloballyPositioned { screenTop = it.positionOnScreen().y.roundToInt() }) {
         Column(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxWidth().background(colors.bar).clearOfSystemBars(WindowInsetsSides.Horizontal).padding(start = 20.dp, top = 16.dp, bottom = 12.dp)) {
-                Text(fileName, color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Column(Modifier.fillMaxWidth().background(colors.bar).clearOfSystemBars(WindowInsetsSides.Horizontal).padding(start = 20.dp, top = topInset + 16.dp, bottom = 12.dp)) {
+                Text(fileName, color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag(OpeningTags.OPENING_NAME))
                 Text(
                     stringResource(if (copying) R.string.opening_status_copying else R.string.opening_status), color = colors.muted, fontSize = 13.sp,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
             // the first page, as grey lines while it is on its way (a dashed empty page while a copy is made, as in the design)
-            Box(Modifier.clearOfSystemBars(WindowInsetsSides.Horizontal).padding(12.dp).fillMaxWidth().height(520.dp).background(if (copying) colors.bg else colors.page)) {
+            Box(Modifier.clearOfSystemBars(WindowInsetsSides.Horizontal).padding(12.dp).fillMaxWidth().height(520.dp).testTag(OpeningTags.OPENING_PAGE).background(if (copying) around else pageColors.paper(colors.page))) {
                 if (!copying) {
                     Column(Modifier.padding(32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         for (width in listOf(0.35f, 0.5f, 1f, 0.97f, 1f, 0.7f, 1f, 0.85f)) {
-                            Box(Modifier.fillMaxWidth(width).height(10.dp).background(colors.field, RoundedCornerShape(4.dp)))
+                            Box(Modifier.fillMaxWidth(width).height(10.dp).background(line, RoundedCornerShape(4.dp)))
                         }
                     }
                 }

@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Every test run keeps the screen on while one of our Activities is in front: a dimmed screen swallows the next injected touch (see KeepTheScreenOnListener.kt)
+com.tworabbitssoftware.foldmark.KeepTheScreenOnListener

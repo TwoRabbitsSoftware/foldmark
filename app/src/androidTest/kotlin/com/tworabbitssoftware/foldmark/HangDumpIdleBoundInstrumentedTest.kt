@@ -133,7 +133,9 @@ class HangDumpIdleBoundInstrumentedTest {
         slow.set(false)
         Thread.sleep(500)
         android.util.Log.i("FOLDMARK-HANG-PROBE", "slow spin, 10 s bound: $returned idle waits returned (${returned * 1000L / took} a second), stopped after $took ms with: ${failure?.message?.take(300)}")
-        assertTrue("the rate was under the 1,000 line, which is the point of the probe (${returned * 1000L / took} a second)", returned * 1000L / took < 1000)
+        // under THIS phone's spin line (1,000 on the emulators; higher on a faster phone, tk-b4cc88c04f57): a spin the rate rule lets through, which is the point of the probe
+        val line = HangDump.spinLinePerSecond()
+        assertTrue("the rate was under this phone's spin line (${line.toInt()} a second), which is the point of the probe (${returned * 1000L / took} a second)", returned * 1000L / took < line)
         assertTrue("the slow spin failed (not passed, not retried): $failure", failure is AssertionError)
         assertTrue("the message says it was a slow spin: ${failure?.message}", failure?.message?.contains("a slow spin") == true && failure.message?.contains("not retried") == true)
         assertTrue("it was stopped long before the loop would have ended ($took ms)", took < 95_000)

@@ -20,6 +20,9 @@ object Fixtures {
     const val COPY_RESTRICTED = "copy-restricted.pdf"
     const val ACROFORM = "acroform.pdf"
     const val ANNOTATED = "annotated.pdf"
+
+    /** [ANNOTATED] with its marks, but the owner forbids changing annotations (F-43, cycle marks-in-reading: SH-06 in reading mode on a restricted file). */
+    const val ANNOTATED_RESTRICTED = "annotated-restricted.pdf"
     const val BROKEN_XREF = "broken-xref.pdf"
     const val TRUNCATED = "truncated.pdf"
     const val CJK = "cjk.pdf"
@@ -28,6 +31,33 @@ object Fixtures {
 
     /** WO-21 (F-50): every kind of field (text of 5 characters, multi-line, check box, two radio groups, drop-down with export values, editable drop-down, multi-select list, read-only text; page 2 holds `section.p2name`). */
     const val FORM_FIELDS = "form-fields.pdf"
+
+    /** A multi-select list whose choices sit on the parent field, shown in two boxes (K19). */
+    const val FORM_LIST_ON_PARENT = "form-list-parent.pdf"
+
+    /** The same list with its second box on a second page (K21). */
+    const val FORM_LIST_TWO_PAGES = "form-list-two-pages.pdf"
+
+    /** The same as [FORM_LIST_ON_PARENT] in a form that asks viewers to draw all fields themselves, /NeedAppearances (K22). */
+    const val FORM_LIST_NEED_APPEARANCES = "form-list-need-appearances.pdf"
+
+    /** A check box, a button group and a text field, each with a box on page 1 and one on page 2 (K24). */
+    const val FORM_TWO_PAGES = "form-two-pages.pdf"
+
+    /** Drop-downs and multi-select lists whose choices have a saved value and a name to show ([value name] pairs), on one page and on two pages (K26). */
+    const val FORM_CHOICE_NAMES = "form-choice-names.pdf"
+
+    /** [FORM_CHOICE_NAMES] with a choice made in each field and no drawing of it, in a form that asks viewers to draw all fields themselves, /NeedAppearances (K26). */
+    const val FORM_CHOICE_NAMES_NEED_APPEARANCES = "form-choice-names-need-appearances.pdf"
+
+    /** The same as [FORM_CHOICE_NAMES_NEED_APPEARANCES] without /NeedAppearances (K26). */
+    const val FORM_CHOICE_NAMES_PRESET = "form-choice-names-preset.pdf"
+
+    /** The same as [FORM_CHOICE_NAMES_PRESET] whose drop-down boxes come with a red drawing of the choice's name, as an author's tool draws them (K26). */
+    const val FORM_CHOICE_NAMES_AUTHORED = "form-choice-names-authored.pdf"
+
+    /** The same as [FORM_CHOICE_NAMES_AUTHORED] with /NeedAppearances (K26). */
+    const val FORM_CHOICE_NAMES_AUTHORED_NEED_APPEARANCES = "form-choice-names-authored-need-appearances.pdf"
 
     /**
      * WO-21 fix round 1 (F-04, F-50 cycle 70): `form-fields.pdf` with the author's restrictions put on by qpdf (AES-256, empty user password, owner `test-owner-pw`): [FORM_FIELDS_LOCKED] allows neither annotating nor filling forms

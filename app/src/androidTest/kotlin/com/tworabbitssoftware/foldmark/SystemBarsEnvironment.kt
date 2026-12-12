@@ -42,6 +42,9 @@ class SystemBarsEnvironment {
     private companion object {
         /** Read once, before any test of this process changed anything. */
         var initial: Settings? = null
+
+        /** From this smallest width (dp) the system shows a taskbar in place of the navigation bar. */
+        const val TASKBAR_DP = 600
     }
 
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
@@ -105,10 +108,12 @@ class SystemBarsEnvironment {
             val end = System.currentTimeMillis() + 20_000
             var last = ""
             var since = System.currentTimeMillis()
+            var smallestWidthDp = 0
             while (System.currentTimeMillis() < end) {
                 var sample = ""
                 var matches = false
                 scenario.onActivity { activity ->
+                    smallestWidthDp = activity.resources.configuration.smallestScreenWidthDp
                     val decor = activity.window.decorView
                     val root = decor.rootWindowInsets
                     if (root != null) {
@@ -130,6 +135,12 @@ class SystemBarsEnvironment {
                 }
                 if (matches && System.currentTimeMillis() - since >= 600) return
                 Thread.sleep(100)
+            }
+            // A window this wide (smallest width 600 dp or more) has a taskbar, which lives in the launcher, not a bar of three buttons. On `pdf-pixelfold` (Android 14) the launcher
+            // crashes at once when the overlay switches (Launcher3's hotseat sum divides by zero at this size) and stopping it does not help (tk-77b19f4bd66c), so the switch never
+            // shows. That says nothing about the app: the test is skipped with the reason. A narrower window keeps the failure.
+            if (nav == Nav.THREE_BUTTON && smallestWidthDp >= TASKBAR_DP) {
+                org.junit.Assume.assumeTrue("the taskbar never switched to three buttons on this image (smallest width $smallestWidthDp dp: a taskbar screen; not an app failure; navigation_mode=${navMode()}; the last insets: ${last.ifEmpty { "none" }})", false)
             }
             // not a silent fall-through: a test that goes on with the wrong navigation mode measures the wrong bars and passes for nothing
             throw AssertionError("a window never reported the $nav navigation bar within 20 s (navigation_mode=${navMode()}); the last insets it reported: ${last.ifEmpty { "none (the window had no insets yet)" }}")

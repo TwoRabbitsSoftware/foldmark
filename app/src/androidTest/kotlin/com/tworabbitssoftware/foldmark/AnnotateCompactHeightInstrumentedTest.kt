@@ -80,18 +80,17 @@ class AnnotateCompactHeightInstrumentedTest {
             assertTrue("the window is wider than high (${root.width} x ${root.height}): the sideways case", root.width > root.height)
             // a sideways window of the open fold is 852 dp tall: not this layout's case (the test is skipped there)
             org.junit.Assume.assumeTrue("the window is under 480 dp tall sideways (${root.height / density} dp)", root.height / density < 480f)
-            // S-02 first: the bars are off while reading in this class; they are brought with the viewer's own state (what a tap on the page does, which the viewer's tests cover), then Annotate is tapped for real
+            // S-02 first: the bars are off while reading in this class; they are brought with the viewer's own state (what a tap on the page does, which the viewer's tests cover), then Annotate is tapped for real, through the Document menu
             InstrumentationRegistry.getInstrumentation().runOnMainSync { app().viewerStates.peek(MAIN_WINDOW)!!.barsShownInCompactHeight = true }
             try {
-                compose.waitFor("the Annotate button, usable (the engine has said what the author allows)") { present(AnnotateTags.ENTER) && !compose.onNodeWithTag(AnnotateTags.ENTER).fetchSemanticsNode().config.contains(androidx.compose.ui.semantics.SemanticsProperties.StateDescription) }
+                compose.enterAnnotateModeThroughTheMenu(real = true)
             } catch (e: AssertionError) {
                 // what was on the screen, so a failed run says why
-                saveScreenshot("s03-compact-height-no-annotate-button")
+                saveScreenshot("s03-compact-height-no-annotate-row")
                 val tree = runCatching { compose.onRoot(useUnmergedTree = true).printToString(4000) }.getOrDefault("(no tree)")
                 tree.chunked(900).forEachIndexed { i, part -> android.util.Log.e("TREE", "$i: $part") }
                 throw AssertionError("${e.message}; the tree: ${tree.take(600)}", e)
             }
-            RealTouch.tap(compose.onNodeWithTag(AnnotateTags.ENTER).fetchSemanticsNode())
             compose.waitFor("the compact-height strips") { present(AnnotateTags.COMPACT_START) && present(AnnotateTags.COMPACT_END) }
             saveScreenshot("s03-compact-height-sideways")
             assertFalse("no top bar", present(NavigationTags.TOP_BAR))

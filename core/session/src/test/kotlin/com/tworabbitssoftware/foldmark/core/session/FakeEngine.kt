@@ -544,6 +544,11 @@ internal class FakeEngine(
         return store(handle).filter { it.page == page && x >= it.bounds.left && x <= it.bounds.right && y >= it.bounds.top && y <= it.bounds.bottom }.reversed().map { reported(handle, it) }
     }
 
+    override suspend fun annotationsOn(handle: DocumentHandle, page: Int): List<AnnotationInfo> {
+        checkHandle(handle)
+        return store(handle).filter { it.page == page }.map { reported(handle, it) }
+    }
+
     override suspend fun annotation(handle: DocumentHandle, id: AnnotationId): AnnotationInfo? {
         checkHandle(handle)
         return store(handle).firstOrNull { it.id == id }?.let { reported(handle, it) }

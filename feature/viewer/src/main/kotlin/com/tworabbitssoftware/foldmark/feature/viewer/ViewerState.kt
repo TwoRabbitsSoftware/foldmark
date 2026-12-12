@@ -31,6 +31,12 @@ class ViewerState(val cache: PictureCache) {
     /** The Office notice of [officeNoticeFor] was closed with OK. */
     var officeNoticeClosed by mutableStateOf(false)
 
+    /**
+     * F-20 "Page colours" **as shown for this document**: the setting, with Night shown as Dim for a picture file or a comic archive ([com.tworabbitssoftware.foldmark.core.model.PageColors.shownFor]). The app sets it;
+     * the pages, the ink stroke being drawn and the form editor read it. Display only.
+     */
+    var pageColors by mutableStateOf(com.tworabbitssoftware.foldmark.core.model.PageColors.Normal)
+
     /** The first picture of the document was drawn (or its first page failed): the card of a large file that is still loading is shown only until then, once. */
     var firstPictureDone by mutableStateOf(false)
 
@@ -57,11 +63,27 @@ class ViewerState(val cache: PictureCache) {
     /** The Document menu (SH-04) is open: kept with the window, so it stays open through a fold (06). */
     var menuOpen by mutableStateOf(false)
 
+    /** "Marks on this page" (F-43, cycle marks-in-reading) is open for this page, or null: set by the page's accessibility action and by Menu or Shift+F10. */
+    var marksListPage by mutableStateOf<Int?>(null)
+
     /**
      * Where a point of a page is in the page area, in pixels of that area (null while the page is not shown or the viewer is not on the screen). Set by the page list; **it reads the list's layout, so a
      * caller inside a composition is asked again when the page moves.** The selection's menu uses it to keep clear of the handles' knobs (the operator's intermittent handle report, 2026-11-22).
      */
     var pointInViewer: ((page: Int, xPt: Float, yPt: Float) -> androidx.compose.ui.geometry.Offset?)? by mutableStateOf(null)
+
+    /**
+     * The reading place as the page list has it on the screen now, or null while there is no list or the stored place is not yet put back. It reads the list's layout, so what asks is asked again when the page
+     * moves. Asked through [placeShown].
+     */
+    var placeOnScreen: (() -> Place?)? by mutableStateOf(null)
+
+    /**
+     * **Where the reader is, for what is shown or asked of "this page"** (the scrubber's handle, the page number, Go to page's "You are on", Contents' current entry, "Marks on this page"): what is on the
+     * screen, and [stored] while that cannot be told. The stored place is not written when only the page area changes height ("Reading place": the old scroll position seen through a new window is not where
+     * the reader is), so what was drawn from it stood off, or named the page before, until the next scroll (K17).
+     */
+    fun placeShown(stored: Place): Place = placeOnScreen?.invoke() ?: stored
 
     /** Where the page list's box starts in the window's root, in pixels (set by the page list; a state, so what reads [pointInRoot] is asked again when the list moves: a notice above the pages, a fold). */
     var listOriginInRoot by mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
@@ -93,11 +115,23 @@ class ViewerState(val cache: PictureCache) {
      */
     var bottomReservePx: Int by mutableIntStateOf(0)
 
+    /** How wide the page scrubber's column at the end edge is, in pixels; 0 while no scrubber stands there. With S-04 open the selection's card keeps it clear (K6: on a short window it lay on the scrubber's handle). */
+    var scrubberColumnPx: Int by mutableIntStateOf(0)
+
     /**
      * Where the top edge of the form bar (with its tick button, its message or its choice list) is in the window, in pixels; infinity when none stands there (WO-24 phase B). The pill's stack stands above it, so the
      * bar never lies on the pill or the "Back to page N" chip: [pillStackLiftPx] is how far the stack has to go up.
      */
     var bottomBarTopPx: Float by androidx.compose.runtime.mutableFloatStateOf(Float.POSITIVE_INFINITY)
+
+    /** Where the top edge of S-04's bottom bar is in the window, in pixels; infinity when none stands there. The bar covers the page pill's place, so the "Back to page N" chip stands above it, without the pill. */
+    var resultsBarTopPx: Float by androidx.compose.runtime.mutableFloatStateOf(Float.POSITIVE_INFINITY)
+
+    /**
+     * One of S-04's panels (the recent searches, "No results", no searchable text, a search that stopped) or its list of results lies over the whole page area. Nothing of the viewer floats there then (the page
+     * pill, "Back to page N", a notice, the scrubber), and the page list leaves the accessibility tree: nobody can see them, and a screen reader must not land on them.
+     */
+    var underSearchPanel: Boolean by androidx.compose.runtime.mutableStateOf(false)
 
     /** How tall that bar stack is, in pixels (0 when none): the field being filled in is centred in what it leaves, and the page list has this much more room at its end, so the last field can come out from under it. */
     var bottomBarCoverPx: Float by androidx.compose.runtime.mutableFloatStateOf(0f)
@@ -107,6 +141,9 @@ class ViewerState(val cache: PictureCache) {
      * fields of the document. The app never turns it on, so no text of a document reaches a log and none of those strings is built; only an instrumented test sets it.
      */
     @Volatile var diagnostics: Boolean = false
+
+    /** How often the viewer's composables are composed (a guard test reads it); debug and phoneTest builds only, the release build's R8 removes the calls. */
+    val recompositions = RecompositionProbe()
 
     /** What the page list says about its scroll now, for a log line of a test: set by the viewer only while [diagnostics] is on. */
     var scrollDebug: (() -> String)? = null
@@ -245,6 +282,12 @@ class ViewerState(val cache: PictureCache) {
     /** The short note a link raised ("This link type is not supported for your safety"), or null. */
     var linkNotice by mutableStateOf<LinkNotice?>(null)
 
+    /** The keep line was closed for this document (F-71, cycle keep-a-copy); it is back when the document is opened again. */
+    var keepLineClosed by mutableStateOf(false)
+
+    /** The message after a copy was saved ("Saved to Downloads as *name*"), or null. It goes by itself ([SavedCopyMessage]). */
+    var savedMessage by mutableStateOf<String?>(null)
+
     /**
      * What opens a link in another app. Null means the real thing ([openLinkInAnotherApp]); a test sets its own, so that it can see what would have been opened
      * without a browser coming up. It returns false when nothing could take the link.
@@ -258,6 +301,16 @@ class ViewerStates {
 
     fun getOrCreate(windowKey: String, screenWidthPx: Int, screenHeightPx: Int): ViewerState =
         states.computeIfAbsent(windowKey) { ViewerState(PictureCache(PictureCache.budgetBytes(screenWidthPx, screenHeightPx))) }
+            .also { state -> pendingMessages.remove(windowKey)?.let { state.savedMessage = it } }
+
+    /** Messages said before the state of the window they are for exists (a copy was saved and the copy is opening in its place): shown as soon as it does. */
+    private val pendingMessages = ConcurrentHashMap<String, String>()
+
+    /** Says [text] on the screen of [windowKey] ("Saved to Downloads as *name*"); kept until that window's state exists when it does not yet. */
+    fun say(windowKey: String, text: String) {
+        val state = states[windowKey]
+        if (state != null) state.savedMessage = text else pendingMessages[windowKey] = text
+    }
 
     fun peek(windowKey: String): ViewerState? = states[windowKey]
 

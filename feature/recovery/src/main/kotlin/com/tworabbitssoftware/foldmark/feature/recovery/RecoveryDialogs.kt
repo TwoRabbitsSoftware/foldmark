@@ -72,13 +72,16 @@ fun RecoveryDialog(
     // Read here, in the app's window, not inside the dialog's own window (whose size follows its content).
     val windowHeightDp = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
     val maxContent = (windowHeightDp - 120.dp).coerceIn(160.dp, 640.dp)
+    // The way out (INV-1: the way back is never hidden) is the last button when it is a plain one ("OK", "Cancel", "Not now"): it is FIXED under the rest and never scrolls away. On a phone
+    // held sideways (360 dp high) D-17's four buttons did not fit and its OK scrolled out of the dialog, under the navigation bar (tk-35fd466e3ad3, found on pdf-phone-360).
+    val wayOut = buttons.lastOrNull()?.takeIf { buttons.size > 1 && it.style == ButtonStyle.Text }
+    val choices = if (wayOut == null) buttons else buttons.dropLast(1)
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(20.dp), color = colors.bar, modifier = Modifier.testTag(tag)) {
             val textScroll = rememberScrollState()
             val buttonScroll = rememberScrollState()
-            // The buttons are the way out (INV-1: the way back is never hidden), so they get their height first and the title and the text scroll above them. Only when the
-            // buttons alone are taller than the window do they scroll too, and the first, safe one stays in view at the top of them. A fade at the bottom of a part that
-            // scrolls says that there is more.
+            // The way out gets its height first, then the other buttons, and the title and the text scroll above them. Only when the other buttons are taller than what is left
+            // do they scroll too, and the first, safe one stays in view at the top of them. A fade at the bottom of a part that scrolls says that there is more.
             Layout(
                 content = {
                     Column(
@@ -89,33 +92,40 @@ fun RecoveryDialog(
                         paragraphs.forEach { Text(it, color = colors.text, modifier = Modifier.testTag(RecoveryTags.DIALOG_BODY)) }
                     }
                     Column(Modifier.fadeWhenThereIsMore(buttonScroll, colors.bar).verticalScroll(buttonScroll), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        buttons.forEach { b ->
-                            val m = Modifier.fillMaxWidth().testTag(RecoveryTags.button(b.id))
-                            when (b.style) {
-                                ButtonStyle.Filled -> Button(b.onClick, m, enabled = b.enabled) { Text(b.label) }
-                                ButtonStyle.Tonal -> FilledTonalButton(b.onClick, m, enabled = b.enabled) { Text(b.label) }
-                                ButtonStyle.Outlined -> OutlinedButton(b.onClick, m, enabled = b.enabled) { Text(b.label) }
-                                ButtonStyle.Text -> TextButton(b.onClick, m, enabled = b.enabled) { Text(b.label) }
-                                ButtonStyle.Danger -> Button(b.onClick, m, enabled = b.enabled, colors = ButtonDefaults.buttonColors(containerColor = colors.danger)) { Text(b.label) }
-                            }
-                            // the reason a button is unavailable, right under it
-                            b.reason?.let { Text(it, color = colors.muted, modifier = Modifier.testTag(RecoveryTags.reason(b.id))) }
-                        }
+                        choices.forEach { DialogButtonOf(it) }
                     }
+                    Column(Modifier.padding(top = if (wayOut != null && choices.isNotEmpty()) 12.dp else 0.dp)) { wayOut?.let { DialogButtonOf(it) } }
                 },
                 modifier = Modifier.padding(20.dp),
             ) { measurables, constraints ->
                 val loose = constraints.copy(minWidth = 0, minHeight = 0)
                 val room = constraints.maxHeight.coerceAtMost(maxContent.roundToPx())
-                val buttonsPlaced = measurables[1].measure(loose.copy(maxHeight = (room - MIN_TEXT_HEIGHT.roundToPx()).coerceAtLeast(0)))
-                val textPlaced = measurables[0].measure(loose.copy(maxHeight = (room - buttonsPlaced.height).coerceAtLeast(0)))
-                layout(maxOf(textPlaced.width, buttonsPlaced.width), textPlaced.height + buttonsPlaced.height) {
+                val wayOutPlaced = measurables[2].measure(loose.copy(maxHeight = room))
+                val buttonsPlaced = measurables[1].measure(loose.copy(maxHeight = (room - wayOutPlaced.height - MIN_TEXT_HEIGHT.roundToPx()).coerceAtLeast(0)))
+                val textPlaced = measurables[0].measure(loose.copy(maxHeight = (room - wayOutPlaced.height - buttonsPlaced.height).coerceAtLeast(0)))
+                layout(maxOf(textPlaced.width, buttonsPlaced.width, wayOutPlaced.width), textPlaced.height + buttonsPlaced.height + wayOutPlaced.height) {
                     textPlaced.placeRelative(0, 0)
                     buttonsPlaced.placeRelative(0, textPlaced.height)
+                    wayOutPlaced.placeRelative(0, textPlaced.height + buttonsPlaced.height)
                 }
             }
         }
     }
+}
+
+/** One button of a [RecoveryDialog], full width, in its style, with the reason it is unavailable right under it. */
+@Composable
+private fun DialogButtonOf(b: DialogButton) {
+    val colors = FoldmarkTheme.colors
+    val m = Modifier.fillMaxWidth().testTag(RecoveryTags.button(b.id))
+    when (b.style) {
+        ButtonStyle.Filled -> Button(b.onClick, m, enabled = b.enabled) { Text(b.label) }
+        ButtonStyle.Tonal -> FilledTonalButton(b.onClick, m, enabled = b.enabled) { Text(b.label) }
+        ButtonStyle.Outlined -> OutlinedButton(b.onClick, m, enabled = b.enabled) { Text(b.label) }
+        ButtonStyle.Text -> TextButton(b.onClick, m, enabled = b.enabled) { Text(b.label) }
+        ButtonStyle.Danger -> Button(b.onClick, m, enabled = b.enabled, colors = ButtonDefaults.buttonColors(containerColor = colors.danger)) { Text(b.label) }
+    }
+    b.reason?.let { Text(it, color = colors.muted, modifier = Modifier.testTag(RecoveryTags.reason(b.id))) }
 }
 
 /** The least height the title and the text keep while the buttons are taller than the rest of the window. */
@@ -353,6 +363,18 @@ fun RecoverDialog(
         add(DialogButton("cancel", stringResource(R.string.cancel), ButtonStyle.Text, onCancel))
     }
     RecoveryDialog(stringResource(R.string.d03_title), listOf(body), buttons, onDismiss = onCancel, tag = "d03")
+}
+
+/** A "save as a copy" button's picker gave the document's own file, or one another document is working in: nothing was written. */
+@Composable
+fun PlaceRefusedDialog(problem: CopyProblem, onOk: () -> Unit) {
+    RecoveryDialog(
+        stringResource(R.string.save_copy_title),
+        listOf(stringResource(if (problem == CopyProblem.OwnFile) R.string.save_copy_own_file else R.string.save_copy_in_use)),
+        listOf(DialogButton("ok", stringResource(R.string.ok), ButtonStyle.Filled, onOk)),
+        onDismiss = onOk,
+        tag = "place-refused",
+    )
 }
 
 /** D-02 "Unsaved changes" when leaving a document. Save a copy only, for a file that cannot be saved over. While a save is pending, Discard drops only the edits made after Later. */

@@ -25,9 +25,12 @@ import com.tworabbitssoftware.foldmark.data.files.DocumentIdentity
 import com.tworabbitssoftware.foldmark.data.files.UriFdProvider
 import com.tworabbitssoftware.foldmark.data.save.workingCopyIsMissing
 import com.tworabbitssoftware.foldmark.data.files.DocumentOpener
+import com.tworabbitssoftware.foldmark.data.files.DownloadsStore
 import com.tworabbitssoftware.foldmark.data.files.FileRegistry
+import com.tworabbitssoftware.foldmark.data.files.isSameFile
 import com.tworabbitssoftware.foldmark.data.files.FileSource
 import com.tworabbitssoftware.foldmark.data.files.OpenOutcome
+import com.tworabbitssoftware.foldmark.data.files.PdfMime
 import com.tworabbitssoftware.foldmark.data.files.RegistryEntry
 import com.tworabbitssoftware.foldmark.data.files.ResolverTargetIo
 import com.tworabbitssoftware.foldmark.data.files.TargetIo
@@ -64,6 +67,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -134,10 +138,13 @@ class FoldmarkApp : Application() {
     /** How much room the phone has; a test can make it small. */
     @Volatile var freeSpace: FreeSpace = StatFsFreeSpace()
 
+    /** The phone's Downloads, written through the media store: where Save a copy puts a copy (F-71, cycle keep-a-copy). No permission. */
+    val downloads: DownloadsStore by lazy { DownloadsStore(contentResolver) }
+
     /** How long the read-back after a write waits for a provider that is still writing. */
     @Volatile var patience: Patience = Patience()
 
-    private var engineInstance: PdfEngine? = null
+    @Volatile private var engineInstance: PdfEngine? = null // read without the lock first ([engine], [highlightTool])
 
     /** The engine, made on first use with [engineFactory]. */
     val engine: PdfEngine
@@ -172,8 +179,23 @@ class FoldmarkApp : Application() {
         synchronized(this) { ledgersField = null }
     }
 
-    /** The one highlight of M1 (the tool the viewer offers on a long press). */
-    val highlightTool: HighlightTool by lazy { HighlightTool(engine) }
+    /**
+     * The one highlight of M1 (the tool the viewer offers on a long press), **for the engine the app has now**: it was made once with the first engine, and a test that swapped the engine ([resetEngine], the page
+     * colours tests that hold the pictures back) left it holding one that was shut down, so every later Highlight in the same run recorded no edit (found while night reading was brought into vc1,
+     * tk-f0b950741934: ControlsClearOfSystemBarsTest after PageColorsInstrumentedTest). The app's engine never changes outside the tests, so it is one tool for the app's life.
+     *
+     * Read at every composition of the reading screen, so the tool that is already made is answered without the Application's lock, as [engine] is; the lock is taken only to make one.
+     */
+    val highlightTool: HighlightTool
+        get() {
+            val current = engine
+            highlightToolOf?.let { (madeWith, tool) -> if (madeWith === current) return tool }
+            return synchronized(this) {
+                val now = engine
+                highlightToolOf?.takeIf { it.first === now }?.second ?: HighlightTool(now).also { highlightToolOf = now to it }
+            }
+        }
+    @Volatile private var highlightToolOf: Pair<PdfEngine, HighlightTool>? = null
 
     /**
      * The stylus setting as the app has it **now**: Home's store is replaced by a test's reset ([resetHome]) and the store keeps its settings in memory, so an object made once (the offer, which lives as
@@ -260,6 +282,14 @@ class FoldmarkApp : Application() {
     val help = HelpNavigation()
     val helpEnvironment: AppHelp by lazy { AppHelp(this) }
 
+    /** For tests: what a new process would hold. Home's list and settings are read from their files again; nothing is deleted. */
+    fun resetHomeKeepingItsFiles() {
+        synchronized(this) {
+            homeField?.close()
+            homeField = null
+        }
+    }
+
     /** Forgets Home's list, setting and pictures, and starts with an empty one (tests only). */
     fun resetHome() {
         synchronized(this) {
@@ -277,7 +307,7 @@ class FoldmarkApp : Application() {
     /** Everything the app keeps for documents (working copies, journals, backups, the registry) lives here, in the files folder, never the cache. */
     val appRoot: File by lazy { File(filesDir, "foldmark") }
     val registry: FileRegistry by lazy { FileRegistry(appRoot) }
-    val targetIo: TargetIo by lazy { ResolverTargetIo(contentResolver) }
+    val targetIo: TargetIo by lazy { ResolverTargetIo(contentResolver, packageName) }
     val opener: DocumentOpener by lazy { DocumentOpener(targetIo, registry, appRoot) }
 
     private val savers = ConcurrentHashMap<String, DocumentSaver>()
@@ -429,6 +459,21 @@ class FoldmarkApp : Application() {
                 },
                 // the Remove confirmations name the copy the user made by the name its provider gives it (04 D-17, F-70)
                 copyDisplayName = { address -> withContext(Dispatchers.IO) { targetIo.meta(address)?.displayName } },
+                // the Save a copy sheet (F-71, F-98; cycle keep-a-copy): what it offers, Change's picker, Downloads, and what happens once a copy is saved
+                copyPlan = { copyPlanOf(session, saver) },
+                pickCopyPlace = { name, mime -> pickerRequests(windowKey).pickCopyTarget(name, mime) },
+                // a copy is never written over the document's own file, nor over a file that another document with unfinished work uses
+                copyPlaceProblem = { address ->
+                    withContext(Dispatchers.IO) {
+                        when {
+                            isTheDocumentsOwnFile(session.id, saver, address) -> com.tworabbitssoftware.foldmark.feature.recovery.CopyProblem.OwnFile
+                            findFileBlocker(session.id, address) != null -> com.tworabbitssoftware.foldmark.feature.recovery.CopyProblem.InUse
+                            else -> null
+                        }
+                    }
+                },
+                downloads = downloads,
+                onCopySaved = { saved -> afterCopySaved(windowKey, session.id, saved) },
                 closeDocument = { closeDocument(windowKey) }, // D-03's Cancel: the draft is kept, nothing is opened
                 reopenFromFile = { reopenFromFile(windowKey, session.id) }, // D-03's Discard in the changed form: the file as it is now
             )
@@ -443,10 +488,105 @@ class FoldmarkApp : Application() {
     private fun reopenFromFile(windowKey: String, id: DocumentId) {
         appScope.launch {
             val entry = withContext(Dispatchers.IO) { registry.entry(id) } ?: return@launch
-            if (entry.arrival) return@launch
+            // a file from another app has only its private copy (nothing to reload), unless the address is already Foldmark's own file in Downloads (a copy not yet taken over)
+            val ownCopy = withContext(Dispatchers.IO) { DownloadsStore.isDownloadsAddress(entry.address) && targetIo.meta(entry.address)?.supportsWrite == true }
+            if (entry.arrival && !ownCopy) return@launch
             openDocument(windowKey, entry.address.toUri(), openedFromHome = isOpenedFromHome(windowKey), documentId = id)
         }
     }
+
+    /**
+     * What the Save a copy sheet offers for [session] (F-71, F-98; cycle keep-a-copy). **A PDF:** its own name when nothing was changed, F-71's default name ("name (copy).pdf") when the copy carries changes, as `application/pdf`.
+     * **Any other file type:** its own name (with its ending, given the one of its type when it has none) and the exact type it was recognised as, the one Share sends. While a save is pending (INV-1) the copy is written and nothing else changes.
+     * Read off the main thread.
+     */
+    private suspend fun copyPlanOf(session: com.tworabbitssoftware.foldmark.core.session.DocumentSession, saver: DocumentSaver): com.tworabbitssoftware.foldmark.feature.recovery.CopyPlan = withContext(Dispatchers.IO) {
+        val shown = registry.entry(session.id)?.displayName?.takeIf { it.isNotBlank() } ?: getString(R.string.file_name_fallback)
+        val format = session.format.value
+        val unsaved = try { session.edits.unsavedCount.value } catch (_: NotImplementedYet) { 0 }
+        val pending = saver.hasLeftoverJournal()
+        if (format == com.tworabbitssoftware.foldmark.core.model.DocumentFormat.Pdf) {
+            val changes = unsaved > 0 || pending
+            val name = if (changes) copyFileName(session.id) else if (shown.endsWith(".pdf", ignoreCase = true)) shown else "$shown.pdf"
+            com.tworabbitssoftware.foldmark.feature.recovery.CopyPlan(name, PdfMime.PDF, withChanges = unsaved > 0, becomesOpenDocument = !pending)
+        } else {
+            val working = session.workingCopy.value
+            val type = if (working != null) share.shareTypeOf(format, session.formatHint, shown, working) else com.tworabbitssoftware.foldmark.core.model.FileFormats.OCTET_STREAM
+            val formats = com.tworabbitssoftware.foldmark.core.model.FileFormats
+            val ending = formats.extensionForType(type)
+            val own = formats.extensionOf(shown)
+            val name = if (ending != null && (own == null || own !in formats.acceptedExtensions)) "$shown.$ending" else shown
+            com.tworabbitssoftware.foldmark.feature.recovery.CopyPlan(name, type, withChanges = false, becomesOpenDocument = !pending)
+        }
+    }
+
+    /**
+     * A copy was written and read back (F-71; cycle keep-a-copy). **It becomes the open document** ([moveToCopy]), and "Saved to Downloads as *name*" ("Saved as *name*" after Change) is said. While a save is pending
+     * ([SavedCopy.becomesOpenDocument] false) the copy is only written and said: nothing of the document changes (INV-1).
+     */
+    internal suspend fun afterCopySaved(windowKey: String, originalId: DocumentId, saved: com.tworabbitssoftware.foldmark.feature.recovery.SavedCopy) {
+        if (saved.becomesOpenDocument) moveToCopy(windowKey, originalId, saved)
+        val text = getString(if (saved.inDownloads) R.string.copy_saved_to_downloads else R.string.copy_saved_as, saved.displayName)
+        withContext(Dispatchers.Main) { viewerStates.say(windowKey, text) } // the screen's state is written on the main thread
+    }
+
+    /**
+     * The document moves to the copy, **in an order that a kill at any point survives** (review rq-cf86c8344dbc):
+     * 1. the address, the way Find file moves one ([relocateChecked]). The identity and "from another app" stay: the file it came from still finds this document, and Save still cannot write into another app's file;
+     * 2. Recent files, and the document a restart reopens, name the copy; **then** the identity and the name become the copy's, so the file it came from, opened again, is a document of its own and is never reloaded over this one;
+     * 3. the document takes the copy over as at the end of a Save ([DocumentSaver.adoptCopy]), and the registry keeps the copy's record;
+     * 4. **last:** it is no longer from another app (the keep line goes), and the access to the file it came from is let go.
+     * When step 3 takes nothing over, step 4 does not run: the document stays as it was, now at the copy, and can be saved as a copy again.
+     */
+    private suspend fun moveToCopy(windowKey: String, id: DocumentId, saved: com.tworabbitssoftware.foldmark.feature.recovery.SavedCopy) {
+        if (sessions.peek(windowKey)?.id != id) return
+        val saver = savers[windowKey] ?: return
+        val oldAddress = withContext(Dispatchers.IO) { registry.entry(id)?.address } ?: return
+        // 1 (refused only when another document with unfinished work has the picked file: Change checks that before it writes)
+        if (relocateChecked(windowKey, saved.address.toUri(), forCopy = true) != RelocateOutcome.Moved) return
+        // 2
+        withContext(Dispatchers.IO) { lastDocuments.save(windowKey, saved.address, fromHome = isOpenedFromHome(windowKey)) }
+        home.followCopy(id, saved.address)
+        // only after both name the copy: with the identity moved, an open of the file it came from finds no document of ours
+        updateEntry(id, "the copy's identity and name") { it.copy(identity = DocumentIdentity.of(saved.address), displayName = saved.displayName) }
+        displayNames[windowKey] = saved.displayName // the window says the copy's name from here, also when the take-over below takes nothing
+        movedFlow.update { it + 1 }
+        // 3
+        val record = saver.adoptCopy(saved.address) ?: return
+        withContext(Dispatchers.IO) {
+            try {
+                registry.entry(id)?.let { registry.put(it.copy(openRecord = record)) }
+            } catch (e: java.io.IOException) {
+                FailureLog.warn(TAG, "The copy's record could not be written into the registry", e) // the ledger holds it, and that one is compared first
+            }
+        }
+        // 4
+        updateEntry(id, "that it is no longer from another app") { it.copy(arrival = false) } // if this cannot be written it stays one, at the copy
+        home.followCopy(id, saved.address)
+        withContext(Dispatchers.IO) { if (oldAddress != saved.address) home.releaseIfNothingNames(oldAddress) }
+        providerNames.remove(windowKey)
+        movedFlow.update { it + 1 } // the keep line goes
+    }
+
+    /** Writes one change into the document's registry entry; a failure is logged ([what] says what was not written). */
+    private suspend fun updateEntry(id: DocumentId, what: String, change: (RegistryEntry) -> RegistryEntry) = withContext(Dispatchers.IO) {
+        try {
+            registry.entry(id)?.let { registry.put(change(it)) }
+        } catch (e: java.io.IOException) {
+            FailureLog.warn(TAG, "The registry could not take $what", e)
+        }
+    }
+
+    /**
+     * True when [picked] is the file the document works on: its current file, or the file a pending save writes into. Writing a copy there would be a Save without Save's journal and backup (review rq-30eddf19892f, MINOR-B).
+     */
+    private fun isTheDocumentsOwnFile(id: DocumentId, saver: DocumentSaver, picked: String): Boolean =
+        listOfNotNull(registry.entry(id)?.address, saver.journal()?.targetUri).distinct().any { targetIo.isSameFile(picked, it) }
+
+    private val movedFlow = MutableStateFlow(0)
+
+    /** Counts the times a document moved to another file (a saved copy): the screens read its name and whether it arrived from another app again. */
+    val documentMoves: StateFlow<Int> = movedFlow
 
     /** The name offered for a copy: the file's name without ".pdf", then " (copy).pdf". Read off the main thread. */
     private suspend fun copyFileName(id: DocumentId): String {
@@ -536,11 +676,14 @@ class FoldmarkApp : Application() {
         /** True when the file was picked on Home (D-04 then offers Pick another file; Back goes back to Home). */
         openedFromHome: Boolean = false,
         documentId: DocumentId? = null,
+        /** True for a file the person just picked with Foldmark's own picker (Open a file, Find file): it is no longer a file from another app. */
+        picked: Boolean = false,
     ): Job {
         // What the opening dialogs need to know: whether the file came from Home (D-04, and where Back goes) and whether this is a restore after Android closed the app (D-01).
         openedFromHomeWindows[windowKey] = openedFromHome
         openedFromAnotherAppWindows[windowKey] = arrival && !openedFromHome
         if (restoring) restoringWindows += windowKey else restoringWindows -= windowKey
+        val arrivingToken = arriving(windowKey).begin(restoring || !openedFromHome) // said before the open starts, so the screen's very next frame knows
         val job = launchForWindow(windowKey) {
             // WO-12 (F-02): not a content address, or one of Foldmark's OWN file provider (another app must not point Foldmark at its own shared files): the no-access
             // reason, nothing looked up, opened or read. The own-authority rule itself is AppShare.isOwnAddress. It stays the FIRST decision (the name lookup is after it).
@@ -622,7 +765,7 @@ class FoldmarkApp : Application() {
                 val opening = kotlin.coroutines.coroutineContext[Job]
                 val outcome = try {
                     withContext(Dispatchers.IO) {
-                        opener.open(address, isArrival, ledgerRecord, ledgerCopy, id = pickedId, onCopyProgress = { done, total ->
+                        opener.open(address, isArrival, ledgerRecord, ledgerCopy, id = pickedId, picked = picked, onCopyProgress = { done, total ->
                             opening?.ensureActive()
                             copyObserver(done, total) // a test seam: slows the copy so a real touch can cancel it
                             copyProgressFlow(windowKey).value = CopyProgress(done, total)
@@ -678,11 +821,13 @@ class FoldmarkApp : Application() {
                         // Replay at open is opt-in (technical-approach section 4, cycle 23; WO-11): only the return from recent apps after Android closed the app replays silently. A FRESH open
                         // holds the entries for D-03's question, read-only until it is answered; **never for a pending save** (D-17 is shown for that, and its entries replay as before).
                         val askBeforeReplay = !restoring && !saver.hasLeftoverJournal()
-                        val result = session.open(FileSource(plan.file!!), password = null, replayJournal = true, askBeforeReplay = askBeforeReplay, hint = hint)
+                        // a save that was cut between its mark and its swap is finished first: what it put into the file is never asked about (a restart finishes it after the open, below)
+                        val from = if (askBeforeReplay) saver.adoptBeforeOpen(plan) else plan
+                        val result = session.open(FileSource(from.file!!), password = null, replayJournal = true, askBeforeReplay = askBeforeReplay, hint = hint)
                         // What follows a successful open: the session learns where the working copy is, and the save logic finishes the open (an interrupted swap, leftovers).
                         suspend fun afterOpen() {
-                            session.attachWorkingCopy(plan.file!!)
-                            saver.finishOpen(plan)
+                            session.attachWorkingCopy(from.file!!)
+                            saver.finishOpen(from)
                             showD03IfAsked(windowKey, session, saver)
                             startAutoSave(windowKey, saver, session)
                         }
@@ -707,6 +852,7 @@ class FoldmarkApp : Application() {
             }
         }
         openJobs[windowKey] = job
+        job.invokeOnCompletion { arriving(windowKey).finish(arrivingToken) } // clears the flag only if no later open has begun
         return job
     }
 
@@ -806,7 +952,12 @@ class FoldmarkApp : Application() {
      *   removal; **its grant stays**, as the moved document uses the same address, cycle 40), so the moved document alone has the file. The file's own document is
      *   asked about even when its registry entry is lost (a ledger that holds edits counts), and every document moved there is looked at, not only the first.
      */
-    suspend fun relocateChecked(windowKey: String, uri: Uri): RelocateOutcome {
+    suspend fun relocateChecked(
+        windowKey: String,
+        uri: Uri,
+        /** The new place is a copy that was just saved (F-71): only the address moves here, and "from another app" stays until the document has taken the copy over ([moveToCopy]). */
+        forCopy: Boolean = false,
+    ): RelocateOutcome {
         if (!isAllowedOpenScheme(uri.scheme)) return RelocateOutcome.NotMoved
         val id = sessions.peek(windowKey)?.id ?: return RelocateOutcome.NotMoved
         val saver = savers[windowKey] ?: return RelocateOutcome.NotMoved
@@ -816,7 +967,7 @@ class FoldmarkApp : Application() {
         if (!saver.relocate(uri.toString())) return RelocateOutcome.NotMoved
         relocateHook() // a test seam: a kill between the journal's write and the registry's
         try {
-            withContext(Dispatchers.IO) { registry.put(entry.copy(address = uri.toString(), arrival = false)) }
+            withContext(Dispatchers.IO) { registry.put(entry.copy(address = uri.toString(), arrival = forCopy && entry.arrival)) }
         } catch (e: java.io.IOException) {
             // The registry could not be written (a full disk): the pending save goes back to its old address, so the two never disagree.
             FailureLog.warn(TAG, "Find file: the registry could not be written; the old address is kept", e)
@@ -828,7 +979,8 @@ class FoldmarkApp : Application() {
         for (other in others) home.retireClean(other, keepGrantOf = uri.toString())
         afterRetireHook() // a test seam: a kill right after the retirement
         // the access to the new place is the picker's to take; if it is not held (a provider that gives none), say so: the file still works for this run
-        if (!withContext(Dispatchers.IO) { home.persisted.take(uri.toString()) }) Log.w(TAG, "Find file: the new place has no lasting access (the provider gave none)")
+        // a file of Downloads that Foldmark made needs no grant: it is the app's own
+        if (!DownloadsStore.isDownloadsAddress(uri.toString()) && !withContext(Dispatchers.IO) { home.persisted.take(uri.toString()) }) Log.w(TAG, "Find file: the new place has no lasting access (the provider gave none)")
         return RelocateOutcome.Moved
     }
 
@@ -839,7 +991,7 @@ class FoldmarkApp : Application() {
     fun findFileBlocker(movingId: DocumentId, newAddress: String): DocumentId? {
         // The file's OWN document is asked about directly too (cycle 40, the reviewer's NIT-2): its ledger can hold edits while its registry entry is lost, and the
         // registry's list would not name it. Every document moved there is asked about as well, not only the first.
-        val own = DocumentIdentity.idOf(DocumentIdentity.of(newAddress))
+        val own = registry.ownIdFor(newAddress)
         return (registry.documentsFor(newAddress) + own).distinct().firstOrNull { it != movingId && home.isUnfinished(it) }
     }
 
@@ -934,6 +1086,14 @@ class FoldmarkApp : Application() {
     private val displayNames = ConcurrentHashMap<String, String>()
     private val providerNames = ConcurrentHashMap<String, String>()
     private val openJobs = ConcurrentHashMap<String, Job>()
+    private val arrivingOpens = ConcurrentHashMap<String, ArrivingOpens>()
+    private fun arriving(windowKey: String) = arrivingOpens.getOrPut(windowKey) { ArrivingOpens() }
+
+    /**
+     * True while a file that did not come from Home ("Open with", share, the return after Android closed the app) is on its way to the window. Until its document is there the window shows "Opening…", never Home: Home
+     * flashed up for a moment (about 0.1 s measured with "Open with"), a light screen on the way to a Night page.
+     */
+    fun arrivingOf(windowKey: String): StateFlow<Boolean> = arriving(windowKey).arriving
     private val openedFromAnotherAppWindows = ConcurrentHashMap<String, Boolean>()
     private val copyProgressFlows = ConcurrentHashMap<String, MutableStateFlow<CopyProgress?>>()
 

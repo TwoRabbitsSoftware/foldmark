@@ -30,7 +30,13 @@ object DeviceKind {
     private val allowed: Boolean get() = InstrumentationRegistry.getArguments().getString("allowSystemChanges") == "true"
 
     /** True on an emulator, or on a phone that was said to be the operator's own: the display, the fold and the rotation may be changed, and so put back by a test's `@After`. */
-    val mayChange: Boolean get() = isEmulator || allowed
+    val mayChange: Boolean get() = !pretendRealPhone && (isEmulator || allowed)
+
+    /**
+     * A TEST HOOK: while true, this device answers like a real phone in a lab ([mayChange] false, so every [assumeEmulator] skips). A check sets it to run a guarded class
+     * the way a lab phone runs it, on an emulator, and puts it back in a finally (SkippedTestsLeaveThePhoneTest, tk-468cb7458c18). [isEmulator] does not change.
+     */
+    @Volatile var pretendRealPhone: Boolean = false
 
     /** Skips the test (an assumption, not a failure) on a real phone: [why] says what the test would change. */
     fun assumeEmulator(why: String) {

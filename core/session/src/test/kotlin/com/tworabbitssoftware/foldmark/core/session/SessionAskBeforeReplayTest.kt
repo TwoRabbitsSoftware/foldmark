@@ -99,6 +99,63 @@ class SessionAskBeforeReplayTest {
         s.close()
     }
 
+    // ---------------------------------------------------------------- what a save already put into the file is not asked about (technical-approach section 4: never offered back)
+
+    /** How many highlights the document that is open now shows. */
+    private fun FakeEngine.shown(): Int = highlights[openDocuments.keys.single()].orEmpty().size
+
+    /** Entry 1 was saved (marked at Match) and the swap never came; entry 2, when there is one, was made after the save. */
+    private suspend fun cutAfterTheMark(entries: Int) = FakeLedger(initialEntries = entries).also { it.markSavedNotSwapped(1, com.tworabbitssoftware.foldmark.core.model.OpenRecord(1, null, "ab")) }
+
+    @Test fun `a fresh open after a save cut before the swap asks nothing and shows what was saved`() = runTest {
+        val engine = FakeEngine()
+        val s = session(engine, cutAfterTheMark(entries = 1)).withReplay(engine)
+        s.open(noFile, null, replayJournal = true, askBeforeReplay = true)
+        assertFalse("nothing is unsaved, so nothing is asked", s.awaitingAnswer.value)
+        assertFalse(s.readOnly.value)
+        assertEquals("what the save put into the file shows", 1, engine.shown())
+        s.close()
+    }
+
+    @Test fun `with an edit made after the save, only that one is held and asked about, and what was saved shows`() = runTest {
+        val engine = FakeEngine()
+        val s = session(engine, cutAfterTheMark(entries = 2)).withReplay(engine)
+        s.open(noFile, null, replayJournal = true, askBeforeReplay = true)
+        assertTrue(s.awaitingAnswer.value)
+        assertTrue(s.readOnly.value)
+        assertEquals("one change is asked about", 1, s.unreplayedCount.value)
+        assertEquals("the saved one shows already", 1, engine.shown())
+        assertTrue(s.restoreHeld() is OpenResult.Opened)
+        assertEquals("Restore shows both, each once", 2, engine.shown())
+        s.close()
+    }
+
+    @Test fun `discard then drops only the edit made after the save, and the document is editable with what was saved`() = runTest {
+        val engine = FakeEngine()
+        val ledger = cutAfterTheMark(entries = 2)
+        val s = session(engine, ledger).withReplay(engine)
+        s.open(noFile, null, replayJournal = true, askBeforeReplay = true)
+        s.discardUnsaved()
+        assertFalse(s.awaitingAnswer.value)
+        assertFalse("nothing is held any more", s.readOnly.value)
+        assertEquals(0, s.unreplayedCount.value)
+        assertEquals("the saved entry stays in the journal", listOf(1L), ledger.entriesAfterBase().map { it.seq })
+        assertEquals("and on the page", 1, engine.shown())
+        s.close()
+    }
+
+    @Test fun `an engine that restarts while the question is up shows the saved changes again, never the held one`() = runTest {
+        val engine = FakeEngine()
+        val s = session(engine, cutAfterTheMark(entries = 2)).withReplay(engine)
+        s.open(noFile, null, replayJournal = true, askBeforeReplay = true)
+        testScheduler.advanceUntilIdle()
+        engine.emitDied()
+        testScheduler.advanceUntilIdle()
+        assertTrue("still asking", s.awaitingAnswer.value)
+        assertEquals("the new document holds the saved entry only", 1, engine.shown())
+        s.close()
+    }
+
     @Test fun `a discard waits for an automatic save that is running, which does not make editing wait`() = runTest {
         val engine = FakeEngine()
         val s = session(engine, FakeLedger(initialEntries = 0))

@@ -221,6 +221,7 @@ questions are open and non-blocking (design-handoff §7).
 | F-84 Stylus | M4 |
 | F-86 Accessibility, Level 1 | M1 to M6 (per work order), M7 |
 | F-87 Help, about, licences and source code | M6 |
+| F-99 Keep the screen on while reading | M8 (a follow-up before the closed test, builder-1; cycle keep-screen-on) |
 
 ## 4. Two builder lanes and the module layout
 
@@ -490,7 +491,7 @@ operator's phone sessions (§10) covered.
 |---|---|---|
 | Stylus palm rejection and pressure (F-84); ink latency (NFR-08) | Needs a real stylus device (P6) | The operator has a stylus for the Magic V5 (session 2) |
 | Cover-screen survival (06, technical-approach §3) | `pdf-flip` has no cover screen, and the Magic V5 has no flip-style cover screen | Never in the MVP; stays unverified |
-| Absolute speed: first page, scroll and zoom smoothness, search, save and fold times (NFR-01 to NFR-07, NFR-09 to NFR-12) and battery (NFR-24) | Emulators give comparisons only | Partly, in session 2 (first page, fold, a large save) |
+| Absolute speed: first page, scroll and zoom smoothness, search, save and fold times (NFR-01 to NFR-07, NFR-09 to NFR-12), the refresh rate while the page moves (NFR-14) and battery (NFR-24) | Emulators give comparisons only | Partly, in session 2 (first page, fold, a large save) |
 | Real storage providers: Files, Downloads, Google Drive (NFR-31's "real providers UNKNOWN") | B1 and P3e use a fake provider | Session 1 |
 | Book posture and real split screen (06) | The emulator's book posture was not tested (P4), and split screen used a resized window | Session 1 |
 | The native-cache budget on a real phone (NFR-29, about 100 MB, ESTIMATE) | Measured on a 2 GB emulator | Session 2 |
@@ -908,6 +909,175 @@ rq-712c15942d35, and rq-169bab7894e4):**
   "Copying to this phone…" (04, Loading). **Its caller is WO-2's copier in `data/files`**, a
   follow-up for builder-2: it reports while it copies and passes null when the copy is over. Until
   then the copying card can't appear.
+
+**Spec changes, K3: a list's picks in other apps (`tk-df74e7a16e9c`; builder-1's `a9675dc3`, `tk-607c8d24795c`, batch 2e part 2b):**
+- F-50: the known limit "a list box's look in other apps" becomes what K3 does (`/I`, `/TI`, the appearance redrawn with
+  the picked rows shaded), with the limits left: an appearance that can't be shaded stays as it was, a file saved by an
+  earlier build keeps its old look until a pick changes, and other apps not tried beyond Poppler and Android's own
+  reader. The closed-test question and the listing's "Fill in forms" row say the same.
+- F-50, NIT-3 of rq-c4cd3c1becf4 (`tk-7af42f8e7ebe`): Foldmark's own page shows the shaded rows (the reviewer's hand
+  check), and "as Acrobat and pdf.js write it" loses "and pdf.js", which no check in batch 2e backs.
+
+**Spec changes, the operator's two menu changes in 03 (`tk-d6e7638a6309`; builder-1's `d2722213`, which changed 04):**
+- F-04: the file is asked again on a tap on the unavailable Annotate **row** of the Document menu (it was a button in the
+  top bar); F-43: "as the Annotate row"; F-20: no line of words says the page colours chosen (the chosen button shows
+  it), a screen reader announces it, and "(pictures: Dim)" is spoken only. The earlier change lists below keep
+  "the Annotate button": they are history.
+
+**Spec changes, NFR-22's wording and a jump during a window change (`tk-e40607be59b4`, the review rq-747b7ec0c137):**
+- 09 NFR-22: the background reading is about 10 s after the trim (NIT-2); the 200 MB both-processes line and the 200 MB
+  engine-peak line (houji 250 MB) are for a real phone with no measured line of its own; a measured phone has its own,
+  which can be tighter (the Galaxy A04's both-processes line 110 MB) or looser (the Galaxy Z Fold6's engine peak
+  500 MB) (MINOR-2).
+- 04 S-02: a jump asked while the window changes waits until the place is back, then runs; a newer one replaces it
+  (builder-3's `tk-700f94efd195`).
+
+**Spec changes, the search panels (`tk-1918aedf7c00`, builder-3's `e03624f9`, the review's NIT-1 of rq-acc3094f0bc9):**
+- 04 S-04: under a panel that covers the whole page area (the recent searches, "No results", the other panels, and the
+  list of results on a narrow window) the page-number button, "Back to page N" and the scrubber aren't shown; under the
+  results bar only the page-number button; they come back when nothing covers them, and a wide window's list beside the
+  page hides none; while a panel covers the page area nothing under it is reachable by a screen reader or a keyboard,
+  the page text, the link notice and "Saved as" included (`tk-737473b68114`; builder-3's `tk-378d0abb9683`, main
+  `20faf158`: the floating stack isn't drawn, a message waits until the panel goes, the page list leaves the
+  accessibility tree). S-02's page indicator and 06's compact-height list say so.
+- 09 NFR-22: how the background figure is judged (the lead's day 7 decision, builder-1's `MemoryBudgetInstrumentedTest`):
+  the settled reading after Home, the app's native + graphics less the purgeable GPU cache within 200 MB, and with the
+  engine's native memory within 200 MB on a real phone; the engine's peak line 200 MB, `houji` 250 MB.
+
+**Spec changes, menus round 3 (`tk-270ccc27958e`, builder-3's `87961a06`, merged as main `b42f4e70`):**
+- 04: the tall menus' 64 dp floor is built (one row of one line; a wrapped row is taller, and the rule stays "at least
+  one whole row"); SH-07's row is the first line's tallest action; S-04 at a large text size: "No results" scrolls
+  and its buttons stack, "Match case" and "Whole words" wrap and are never cut, "Back to page N" stands clear above
+  the search results bar; on a narrow window the page-number button isn't shown while that bar covers it (S-02's
+  page indicator and 06's compact-height list say so).
+
+**Spec changes, D-03 after a save cut after its mark (`tk-9a584c5e2407`; the lead's decision on the architect's answer
+`tk-3983eadc1fc8` to builder-1's finding, lesson `kn-e594e253a36d`; builder-1 builds it, `tk-6a0b8b19f38e`):**
+- technical-approach §4: any open, a fresh one too, holds and asks D-03 only for the entries after the latest of the
+  base mark, the saved mark and the "saved but not swapped" mark (rq-88573e753e87 MINOR-1: the set Discard drops); the
+  ones before it are adopted with the confirmed new version as a restart does (its pending file there, its checksum
+  matching the mark's record and no save journal left, NIT-1) or replayed silently onto the old base, not counted,
+  and leave no "Unsaved changes" mark on Home. 04 D-03's trigger says so; F-72 gets the acceptance line.
+
+**Spec changes, menus round 2 (`tk-43ed38656022`, builder-3's `72ede318`, merged as main `946d70ea`):**
+- 04 "What this means in practice": a tall menu (the Document menu, "More tools" on the slim annotate strip, the
+  "why can't I annotate" menu) is never taller than the visible screen less its margin, at least one whole row (the 64 dp
+  floor, `tk-6d194db09150`, is built in menus round 3), and scrolls; S-04: at a large text size "All results" shows only its list picture where the count has no room, and the count
+  is drawn smaller as a last resort, not cut; SH-07's shortest cut card is one whole row at the phone's text size (never
+  under 64 dp); 06's SH-07 row: "no other place", and the Compact-height cell's "one row, rest under 'more'" is gone.
+
+**Spec changes, cycle selection-menu-short (`tk-dc4a89396be6`, builder-3's fix `5d506e61`, `tk-6d1e9f642ae4`):**
+- 04 SH-07 "Where the card is": on a short window the card may use the page pill's room down to the search results bar;
+  when the whole card fits nowhere it is cut to the larger free space wholly above or below the selection, its rows scroll
+  with a scroll mark; the exception (the card stays at the edge away from the selection) only when not even one row fits;
+  a selection of several lines keeps "between the two handles"; As built (44, 8, 8 + 64 + the search bar, 64). 06's
+  SH-07 row says the same. SH-06 unchanged.
+
+**Spec changes, cycle refresh-rate (`tk-24537834d7a6` and `tk-41ad641f12fa`, the operator's report of 2026-12-07 from an Honor Magic V5):**
+- NFR-14 (new): while anything in the app moves (every scroll and fling, Settings first, Home, Help, the menus, the
+  sheets and the dialogs; the pages' drag, fling, zoom and free pan; a page turn or jump; a pen stroke; animations), ask
+  for the highest refresh rate of the screen the window is on; at rest ask for nothing, so a still page may drop low.
+  One place for the whole app: the activity window's `preferredRefreshRate` (Android 10 and later), set on a touch, on
+  consecutive frames drawn, or on any Compose scroll or fling in any window (one root `LocalOverscrollFactory`), and
+  cleared about 0.5 s after the last; Compose's `Modifier.preferredFrameRate` on Android 15 and later only if the
+  measurement needs it. Never declared a game; never above the user's limit; no permission; measured on a real 90 or
+  120 Hz phone and on the operator's Honor Magic V5, folded and open. NFR-05 points to it.
+- NFR-14, the brands (`tk-7db5d33ad275`, with the reviewer's half): the makers' automatic modes that hold unlisted apps
+  at 60 or 90 Hz are named, with the person's own "High" and per-app settings; no vendor SDK; builder-3's probe
+  measures the brands the test labs have.
+- NFR-14, the frames (`tk-264b9cbe25ff`): a high rate needs each frame in time: the median frame within 8.3 ms at 120 Hz,
+  at most 5 % over their deadline, during a page fling and a Settings fling (ESTIMATE); the probe records frame durations.
+- NFR-14, Help (`tk-5fc3277694cf`, the lead's call): the read topic's fifth item, "Smooth scrolling" (`help_read_5_h`,
+  `help_read_5`): choose the phone's highest refresh setting or raise Foldmark in its per-app list; no maker names, no menu
+  paths; it ships with NFR-14's build. 04 S-09 names it.
+- NFR-14, the review rq-ef25c0e4b5bb (GO, `tk-fb257db1fe73`): the inputs are the first touch down (moves only keep it),
+  key and mouse-wheel events, accessibility scrolls and reported scrolls of every scroll container and lazy list (one
+  root factory that wraps the platform's own overscroll); consecutive frames count only within about 2 s of the last input,
+  so an endless animation never keeps the request on by itself (checked: "Checking the saved file…" over a still page,
+  request at 0); the sheet or menu fallback is their own window's `preferredRefreshRate` on every version; the test APK's
+  diagnostic line "Refresh request: 120 Hz / off" (never in the AAB); the operator's steps in
+  `docs/testing/refresh-rate-operator.md`.
+- NFR-14, the review rq-756a07a7ccc5 (GO, `tk-102883f22966`): a key, or a mouse-wheel or scroll event (`ACTION_SCROLL`; a pen's
+  hover doesn't count); later moves that change position keep the request; the Checking check reads "from about 3 s after
+  the last input"; the operator's step 6 drops its Checking part (the instrumented check covers it); the diagnostic line
+  shows at the top of the screen, under the status bar (builder-2's build, `tk-3bacba2e18c5`: at the bottom the Contents sheet
+  would cover it).
+- NFR-14, the operator's request of 2026-12-10 (`tk-a845cd9dfafa`): the testers' APK no longer shows the diagnostic line;
+  it shows only when an instrumented test asks (`RefreshRateInstrumentedTest`); the operator's steps are retired; the
+  release guard against its words stays.
+
+**Spec changes, cycle keep-screen-on (`tk-42231ab45de9`, the operator's choice of 2026-12-02; builder-1 builds it):**
+- F-99 Keep the screen on while reading (MVP), moved out of F-24 (v1): a setting, off by default; the
+  window's keep-screen-on flag only while the viewer (S-02, S-03) is on screen; no permission (no
+  WAKE_LOCK); cleared on leaving the viewer or going to the background; seven acceptance lines;
+- 10's row is MVP / F-99 with its description; 02's MVP table has F-99 (MVP 31, 95 features);
+- "Open in another app" for read-only files: declined by the operator (03, "Not possible or not planned").
+
+**Spec changes, cycle free-pan (`tk-b41e3ca59570`, the operator's request of 2026-12-01; builder-1 builds it):**
+- F-11: a zoomed page follows the finger in any direction (no axis lock); a fling in both axes;
+  sideways stops at the page's edges while the up/down part carries on; not zoomed, up and down only;
+  selection handles, annotate mode (one finger draws, two fingers move the page), form fields, links,
+  TalkBack, the keyboard and the fold unchanged; six acceptance lines;
+- 04 S-02 and 07's gesture table say so; F-18 (v1): "pans to its edge before turning" is to work
+  with the free pan.
+
+**Spec changes, cycle keep-a-copy fix round (`tk-c360a257479f`, the lead's decisions and the review rq-47f663162d12):**
+- F-71: the `arrival` flag decides the keep line (no new stored field, no lasting grant taken for Open with or a share;
+  taking an offered grant is later work); the keep line is a lasting line, not a notice, and shows under the one current
+  notice (04 "Notices"); two rows at a large font size, nothing cut, a steady height; the close button "Hide this line";
+  the save status line stays; nothing on a held-back document; after saving, the entry moves to the copy with `arrival`
+  cleared (as Find file), Save writes into the Downloads copy, Recent says "Downloads", and after Change the picked
+  copy's grant is taken; the Document menu's Save a copy row is built in this cycle; four more acceptance lines, and
+  line 9's no-space case is the saver's space check;
+- 04: the Notices row, the keep line's row, "Earlier changes held back", SH-04; 05 flow 1b step 5.
+
+**Spec changes, cycle keep-a-copy (`tk-89d04ef18891`, the operator's request of 2026-12-06):**
+- F-71: the keep line "From *source* · Save a copy" for every Open with or share file until a copy is saved (the
+  `arrival` flag), in S-02 and in S-03 while its top bar shows; the Save a copy sheet (Downloads, Change,
+  Save); a PDF through F-71, any other type as its unchanged bytes from the working copy; the copy becomes the open
+  document and its Recent entry; "Saved to Downloads as *name*"; failures; no new permission; eleven acceptance lines;
+- F-98: Save a copy keeps the file itself; 04: the keep line's row, SH-04's Save a copy for every document; 05 flow 1b;
+  02's F-71 row.
+
+**Spec changes, cycle marks-in-reading (`tk-f7fe53e32238`, the operator's request of 2026-12-03; before the closed test or its first update):**
+- F-43: a tap on a mark in S-02 selects it with SH-06, without leaving reading mode (option A); the tap order (field,
+  link, mark, bars); a second tap selects the mark underneath; a long press still selects a word, and SH-07 adds
+  "Change mark"; drags unchanged; SH-06's actions as in S-03, plus "Edit in annotate mode" for movable marks; Delete's
+  message with Undo in S-02 (no permanent Undo button there); restrictions as in S-03; "Marks on this page" for
+  TalkBack, Switch Access and the keyboard (S-02 and S-03); thirteen acceptance lines;
+- 04 S-02, SH-06 and SH-07; 07's Tap and Long-press rows; 02's F-43 row;
+- round 2 (`tk-74adda670239`, review rq-a26dbd7aadb7; the operator chose A): every tap taker named, the double-tap kept
+  (the mark check in the viewer's own tap chain); held back and "Edit in annotate mode"'s availability; "Marks on this
+  page"'s keyboard, order, names, empty page and tool switch; leaving (fold, kill, a gone mark), the Delete key, the
+  stored colour under Night, the message's 6 s; seven more acceptance lines, the tests that change; 5 to 6 builder-days.
+
+**Spec changes, cycle side-by-side (`tk-f211a5cb8c34`, the operator's YES of 2026-12-02 for after production):**
+- F-19 rewritten against today's viewer: rows of two pages in the continuous scroll (one width, the row as tall as
+  its taller page, an 8 dp gutter widened over a separating hinge), Cover page alone, R2L from `/Direction /R2L`,
+  Automatic on the settled page area (840 x 480 on, below 816 off), fit width and fit page of the row, the pill "3-4
+  of 120", targets and the jump history by page, memory (pixels don't double; the page count does: measure, and the
+  guard), selection, search, markup, ink, forms and signatures on a row, the formats (flowing laid out to one page's
+  width), window changes, S-06 and an SH-04 row, TalkBack's order; 22 acceptance lines; 9 to 12 builder-days in
+  three slices;
+- 02's F-19 row, 10's two rows, 04 SH-04's Two pages row;
+- follow-up (`tk-4f945ebc15dd`, review rq-a50a283639a2 GO): touch to page by side moved into slice 1; the slices merge
+  hidden (default Off, the rows hidden) until slice 3, then the real-Fold session sets Automatic's default; the current
+  page's rule (a tap, selection or stroke counts until the row leaves the view or the zoom changes; bars-only taps
+  don't; zoomed, the page under the centre, the nearer page in the gutter), used by the place, signatures and the fold;
+  slice 3: the markup preview follows the drag across the gutter.
+
+**Spec changes, cycle night-reading (`tk-17cb8566cb87`, the operator's YES of 2026-12-02; builder-2 builds it on a branch, merged only after the closed-test bundle is cut):**
+- F-20: Dim and Night first (Sepia and "Keep pictures natural" stay v1): "Page colours", Normal / Dim / Night, Normal by
+  default and not following the dark theme; in Settings and in SH-04; one ColorMatrix at draw time (no second render, no
+  extra memory); overlays keep their colours; content-to-be (a live stroke, a signature being placed) is filtered too;
+  pictures and comics show Night as Dim; eleven acceptance lines, with a Night version of the viewer's screen checks;
+- F-19 (two pages side by side): chosen by the operator for after production; its spec is ordered during the closed test;
+- 10's Page colours row; 04 SH-04's Page colours row.
+
+**Spec changes, night reading in vc1 (`tk-f0b950741934`, the operator's decision of 2026-12-06):**
+- F-20's Dim and Night ship in **vc1**, not as the first closed-test update: the night-reading branch is merged
+  before the closed-test bundle is cut (02's F-20 row, 03's F-20, 04 SH-04's Page colours, 08's marks on pages,
+  10's Page colours). Sepia and "Keep pictures natural in Night" stay v1. The entry above keeps the plan as it was then.
 
 **Spec changes, cycle 72 round 5 (`tk-96fc2e063d5d`, the lead's decision (a) in rq-ea1228d47cd5):**
 - F-43: after a kill or a Restore, the replayed Delete re-reads the deleted mark's `/T` from the

@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,10 +20,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -80,6 +84,8 @@ data class FormBarState(
 /**
  * The form bar (F-50, design frame FormBar): **Previous field**, the field's label over "Field 2 of 6", **Next field** and **Done**. It sits above the keyboard (the viewer places it); every button is
  * at least 48 dp. A button that has nowhere to go is shown dimmed and does nothing (it stays in the tab order, so a screen reader says it is unavailable).
+ *
+ * @param fieldFocus asks the field's name and place in the bar to take the focus (a keyboard comes back to it when the pick list closes).
  */
 @Composable
 fun FormBar(
@@ -88,6 +94,7 @@ fun FormBar(
     onNext: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    fieldFocus: FocusRequester = remember { FocusRequester() },
 ) {
     val colors = FoldmarkTheme.colors
     val formLabel = stringResource(R.string.form_bar_label)
@@ -107,7 +114,9 @@ fun FormBar(
                 .weight(1f)
                 .heightIn(min = 48.dp)
                 .padding(horizontal = 8.dp)
-                .testTag(FormTags.POSITION),
+                .testTag(FormTags.POSITION)
+                .focusRequester(fieldFocus)
+                .focusable(),
             verticalArrangement = Arrangement.Center,
         ) {
             Text(state.label, color = colors.text, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

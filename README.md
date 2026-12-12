@@ -20,7 +20,11 @@ Made by Two Rabbits Software.
 ## Build it
 
 You need **JDK 21** and the **Android SDK** with platform 37 (`ANDROID_HOME` set to it; the app is
-compiled against API 37 and targets 36). Then, from the repository:
+compiled against API 37 and targets 36), and in that SDK the **NDK 29.0.14206865**, which builds the
+engine's own small native library (`engine/mupdf/src/main/jni`). Install the NDK with the SDK's command-line
+tools, `sdkmanager "ndk;29.0.14206865"` (newer tools: `android sdk install ndk/29.0.14206865`), or in
+Android Studio's SDK Manager (SDK Tools, "NDK (Side by side)", with "Show Package Details"). Then, from the
+repository:
 
 ```
 ./gradlew assembleDebug          (.\gradlew assembleDebug in PowerShell)

@@ -32,10 +32,10 @@ class TypedSignatureTest {
         val latinExtended = "ČčĆćĐđŠšŽž"
         assertTrue("Dancing Script has č ć đ š ž and capitals", has(styles.getValue(TypeStyle.DancingScript), latinExtended))
         assertTrue("Caveat has them too", has(styles.getValue(TypeStyle.Caveat), latinExtended))
-        assertTrue("and Cyrillic", has(styles.getValue(TypeStyle.Caveat), "Милош Жарковић"))
+        assertTrue("and Cyrillic", has(styles.getValue(TypeStyle.Caveat), "Жабаљ Ћићевац"))
         assertFalse("Dancing Script has no Cyrillic", has(styles.getValue(TypeStyle.DancingScript), "Ж"))
         for (c in "ČčĆćĐđ") assertFalse("Homemade Apple lacks $c (the spec: it lacks č, ć, đ and their capitals)", styles.getValue(TypeStyle.HomemadeApple).has(c.code))
-        assertTrue("Open Sans has Latin, Greek and Cyrillic", has(openSans, "Čačak Καλαμάτα Милош"))
+        assertTrue("Open Sans has Latin, Greek and Cyrillic", has(openSans, "Čačak Καλαμάτα Шабац"))
         assertFalse("and no Chinese", openSans.has('丽'.code))
     }
 
@@ -59,7 +59,7 @@ class TypedSignatureTest {
     }
 
     @Test fun anAsciiNameIsAvailableInEveryStyle() {
-        val a = analyse("Marko Jovanovic")
+        val a = analyse("Valjevo Jagodina")
         assertTrue(a.offers.all { it.available })
         assertTrue(a.canPlace)
         assertEquals(TypeStyle.DancingScript, a.selected)
@@ -96,7 +96,7 @@ class TypedSignatureTest {
     }
 
     @Test fun aCyrillicNameIsAvailableInCaveatOnlyAndTheSelectionGoesThere() {
-        val a = analyse("Милош Јовановић")
+        val a = analyse("Јагодина Ћићевац")
         assertEquals(listOf(false, true, false), a.offers.map { it.available })
         assertEquals(TypeStyle.Caveat, a.selected)
         assertTrue(a.offers.single { it.style == TypeStyle.DancingScript }.missing.isNotEmpty())

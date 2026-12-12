@@ -69,6 +69,23 @@ class FormNavigationTest {
         assertEquals(4, FormNavigation.order(filled).size)
     }
 
+    @Test fun `a field with boxes on two pages is one field, at its first box, filled when any of its boxes says so`() {
+        // the engine lists such a field once for each page, with the same id; a radio group's page knows only its own buttons
+        val boxes = listOf(
+            field("size", FormFieldKind.Radio, FormFields.OFF),
+            field("name"),
+            field("size", FormFieldKind.Radio, "large", page = 1),
+            field("town", value = "Šabac", page = 1),
+            field("name", page = 1),
+        )
+        val order = FormNavigation.order(boxes)
+        assertEquals(listOf("size", "name", "town"), order.map { it.id.value })
+        assertEquals(listOf(0, 0, 1), order.map { it.page })
+        assertEquals("large", order.first().value)
+        assertEquals(2, FormNavigation.filledCount(boxes))
+        assertEquals("name", FormNavigation.next(order, FormFieldId("size"))?.id?.value)
+    }
+
     @Test fun `the bar's state knows where it is`() {
         val first = FormBarState("Name", 1, 3)
         assertFalse(first.canPrevious)

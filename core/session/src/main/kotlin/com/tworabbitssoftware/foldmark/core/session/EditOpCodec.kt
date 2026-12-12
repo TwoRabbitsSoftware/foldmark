@@ -21,7 +21,7 @@ internal object EditOpCodec {
         is EditOp.AddMarkup -> listOf("M", op.page.toString(), op.kind.ordinal.toString(), op.colorArgb.toString(), op.opacity.toString(), op.id.value, quadsText(op.quads)) + createdText(op.createdAtMillis)
         is EditOp.AddInk -> listOf("I", op.page.toString(), op.colorArgb.toString(), op.thicknessPt.toString(), op.opacity.toString(), op.id.value, strokesText(op.strokes)) + createdText(op.createdAtMillis)
         is EditOp.AddTypedSignature -> listOf("T", op.page.toString(), rectText(op.rect), op.colorArgb.toString(), op.style.key, op.id.value, hexOf(op.text))
-        is EditOp.SetField -> listOf("F", op.page.toString(), hexOf(op.field.value), optHex(op.from), optHex(op.to))
+        is EditOp.SetField -> listOf("F", op.page.toString(), hexOf(op.field.value), optHex(op.from), optHex(op.to)) + (if (op.alsoOn.isEmpty()) emptyList() else listOf(op.alsoOn.joinToString(",")))
         is EditOp.DeleteAnnotation -> listOf("D", op.page.toString(), op.id.value, op.obj.toString(), op.at.toString())
         is EditOp.RestoreAnnotation -> listOf("P", op.page.toString(), op.id.value, op.obj.toString(), op.at.toString())
         is EditOp.MoveAnnotation -> listOf("V", op.page.toString(), op.id.value, op.dx.toString(), op.dy.toString())
@@ -37,7 +37,7 @@ internal object EditOpCodec {
             "M" -> if (f.size == 7 || f.size == 8) EditOp.AddMarkup(f[1].toInt(), MarkupKind.entries[f[2].toInt()], quadsOf(f[6]), f[3].toInt(), f[4].toFloat(), AnnotationId(f[5]), createdOf(f, 7)) else null
             "I" -> if (f.size == 7 || f.size == 8) EditOp.AddInk(f[1].toInt(), strokesOf(f[6]), f[2].toInt(), f[3].toFloat(), f[4].toFloat(), AnnotationId(f[5]), createdOf(f, 7)) else null
             "T" -> if (f.size == 7) EditOp.AddTypedSignature(f[1].toInt(), rectOf(f[2]), unhex(f[6]), TypeStyle.of(f[4]) ?: return null, f[3].toInt(), AnnotationId(f[5])) else null
-            "F" -> if (f.size == 5) EditOp.SetField(f[1].toInt(), FormFieldId(unhex(f[2])), unOptHex(f[3]), unOptHex(f[4])) else null
+            "F" -> if (f.size == 5 || f.size == 6) EditOp.SetField(f[1].toInt(), FormFieldId(unhex(f[2])), unOptHex(f[3]), unOptHex(f[4]), if (f.size == 6) f[5].split(',').map { it.toInt() } else emptyList()) else null
             "D" -> if (f.size == 5) EditOp.DeleteAnnotation(f[1].toInt(), AnnotationId(f[2]), f[3].toInt(), f[4].toInt()) else null
             "P" -> if (f.size == 5) EditOp.RestoreAnnotation(f[1].toInt(), AnnotationId(f[2]), f[3].toInt(), f[4].toInt()) else null
             "V" -> if (f.size == 5) EditOp.MoveAnnotation(f[1].toInt(), AnnotationId(f[2]), f[3].toFloat(), f[4].toFloat()) else null

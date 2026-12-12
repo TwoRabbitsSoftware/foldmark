@@ -3,6 +3,7 @@
 package com.tworabbitssoftware.foldmark.feature.recovery
 
 import com.tworabbitssoftware.foldmark.core.session.DocumentSession
+import com.tworabbitssoftware.foldmark.data.files.DownloadsStore
 import com.tworabbitssoftware.foldmark.core.session.ReadOnlyReason
 import com.tworabbitssoftware.foldmark.data.save.CopyReason
 import com.tworabbitssoftware.foldmark.data.save.DocumentSaver
@@ -57,6 +58,9 @@ sealed interface RecoveryDialogState {
      * (Restore as a copy only) when the file changed elsewhere since or the app cannot tell. Never for a pending save: D-17 is.
      */
     data class Recover(val changes: Int, val madeMillis: Long, val form: RecoverForm) : RecoveryDialogState
+
+    /** A "save as a copy" button's picker gave a file that must not be written over: nothing was written, and OK goes [back] to what was asked. */
+    data class PlaceRefused(val problem: CopyProblem, val back: RecoveryDialogState) : RecoveryDialogState
 }
 
 /** The two forms of D-03: Restore over the document, or (the file changed elsewhere, or the app cannot tell) only Restore as a copy. */
@@ -88,9 +92,31 @@ class RecoveryController(
      * app's version shows (the old working copy is the version the draft was made on). Not called in the Restore form: there the file is the same one.
      */
     private val reopenFromFile: () -> Unit = {},
+    /**
+     * What the Save a copy sheet shows (F-71, cycle keep-a-copy): the name, the type and whether the copy becomes the open document. Null (a test's controller): Save a copy asks the system picker at once, as it did.
+     * Read off the main thread.
+     */
+    private val copyPlan: (suspend () -> CopyPlan)? = null,
+    /** The system "Save as" picker for **Change**, told the name and the type to offer; the address of the new file, or null (cancelled). Null: [pickCopyTarget] is used. */
+    private val pickCopyPlace: (suspend (name: String, mimeType: String) -> String?)? = null,
+    /** Why a copy must not be written to the picked place (the document's own file, or another document's unfinished work), or null when it may. */
+    private val copyPlaceProblem: suspend (address: String) -> CopyProblem? = { null },
+    /** Downloads, through the media store: where the sheet's Save writes. Null: the sheet has no Downloads (a test's controller) and Save is the picker's. */
+    private val downloads: DownloadsStore? = null,
+    /** A copy was written and read back: the app opens it as the document, puts it in the original's place in Recent files, and says "Saved to Downloads as *name*". */
+    private val onCopySaved: suspend (SavedCopy) -> Unit = {},
 ) {
     private val dialogFlow = MutableStateFlow<RecoveryDialogState>(RecoveryDialogState.None)
     val dialog: StateFlow<RecoveryDialogState> = dialogFlow.asStateFlow()
+
+    private val sheetFlow = MutableStateFlow<CopySheet>(CopySheet.Hidden)
+
+    /** The Save a copy sheet (F-71); hidden unless Save a copy was tapped. */
+    val copySheet: StateFlow<CopySheet> = sheetFlow.asStateFlow()
+
+    /** The dialog Save a copy was tapped from; it comes back when the sheet is cancelled (D-02's question stays asked, D-17 stays reachable). */
+    private var dialogBeforeSheet: RecoveryDialogState = RecoveryDialogState.None
+    @Volatile private var copying = false
 
     /** The save status line. */
     val status: Flow<SaveStatus> get() = saver.status
@@ -144,16 +170,131 @@ class RecoveryController(
     @Volatile var lastCopyAddress: String? = null
         private set
 
-    /** Save a copy…, from any dialog: asks where, writes the new file only, deletes nothing. */
+    /**
+     * Save a copy…, from any dialog, the Document menu or the keep line: **opens the Save a copy sheet** (the name, "Saves to Downloads" with Change, Save, Cancel). Writes the new file only, deletes nothing.
+     * Without a [copyPlan] (a test's controller) it asks the system picker at once, as it did.
+     */
     fun onSaveACopy() {
-        scope.launch {
-            val target = pickCopyTarget() ?: return@launch
-            val outcome = saver.saveACopy(target)
-            if (outcome == SaveOutcome.CopySaved) lastCopyAddress = target
-            handle(outcome)
-            // in "can't tell" the dialog comes back, now with Remove
-            if (outcome == SaveOutcome.CopySaved && saver.journalUnreadable()) onResolve()
+        val plan = copyPlan
+        if (plan == null) {
+            scope.launch {
+                val target = pickCopyTarget() ?: return@launch
+                val outcome = saver.saveACopy(target)
+                if (outcome == SaveOutcome.CopySaved) lastCopyAddress = target
+                handle(outcome)
+                // in "can't tell" the dialog comes back, now with Remove
+                if (outcome == SaveOutcome.CopySaved && saver.journalUnreadable()) onResolve()
+            }
+            return
         }
+        if (copying || sheetFlow.value is CopySheet.Open) return
+        scope.launch {
+            val now = plan()
+            dialogBeforeSheet = dialogFlow.value
+            show(RecoveryDialogState.None) // D-05 and the other dialogs give way to the sheet; Cancel brings the dialog back
+            sheetFlow.value = CopySheet.Open(now, now.fileName)
+        }
+    }
+
+    /** The name field of the sheet changed. */
+    fun onCopyNameChanged(name: String) {
+        val now = sheetFlow.value as? CopySheet.Open ?: return
+        if (now.saving) return
+        sheetFlow.value = now.copy(name = name, problem = null)
+    }
+
+    /** Cancel (also Back and a tap outside the sheet): nothing is written, and the dialog it came from comes back. Not while a copy is being written. */
+    fun onCopyCancel() {
+        if (sheetFlow.value !is CopySheet.Open || copying) return
+        sheetFlow.value = CopySheet.Hidden
+        show(dialogBeforeSheet)
+        dialogBeforeSheet = RecoveryDialogState.None
+    }
+
+    /** Save: the copy goes to Downloads under the name in the field. */
+    fun onCopySave() {
+        val now = sheetFlow.value as? CopySheet.Open ?: return
+        if (copying) return
+        val store = downloads
+        if (store == null) {
+            onCopyChange() // a controller with no Downloads: the picker is the place
+            return
+        }
+        scope.launch { performCopy(now, place = null, store = store) }
+    }
+
+    /**
+     * Change: the system save picker (X-02). When it gives a place the copy is written there at once (the person has just chosen the place and the name); when it is cancelled nothing happens and the sheet stays.
+     */
+    fun onCopyChange() {
+        val now = sheetFlow.value as? CopySheet.Open ?: return
+        if (copying) return
+        scope.launch {
+            val asked = DownloadsStore.cleanName(now.name, now.plan.fileName)
+            val picked = if (pickCopyPlace != null) pickCopyPlace.invoke(asked, now.plan.mimeType) else pickCopyTarget()
+            if (picked == null) return@launch // cancelled: nothing is written and the sheet stays
+            // the system picker lets a person confirm overwriting: the document's own file and another document's unfinished work are refused before a byte is written
+            val problem = copyPlaceProblem(picked)
+            if (problem != null) {
+                (sheetFlow.value as? CopySheet.Open)?.let { sheetFlow.value = it.copy(saving = false, problem = problem) }
+                return@launch
+            }
+            performCopy(sheetFlow.value as? CopySheet.Open ?: return@launch, place = picked, store = null)
+        }
+    }
+
+    /**
+     * Writes the copy and reads it back ([DocumentSaver.saveACopy]). [place] null: a new file in Downloads named as the field says, pending until it is read back, deleted again when it fails. On success the sheet goes and
+     * [onCopySaved] hands the copy to the app; on a failure the sheet stays with its problem, and **the open document is as it was**.
+     */
+    private suspend fun performCopy(sheet: CopySheet.Open, place: String?, store: DownloadsStore?) {
+        if (copying) return
+        copying = true
+        sheetFlow.value = sheet.copy(saving = true, problem = null)
+        try {
+            val askedName = DownloadsStore.cleanName(sheet.name, sheet.plan.fileName)
+            val address: String = place ?: try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store!!.create(askedName, sheet.plan.mimeType) }
+            } catch (e: java.io.IOException) {
+                sheetFlow.value = sheet.copy(saving = false, problem = CopyProblem.CantWrite)
+                return
+            }
+            val outcome = saver.saveACopy(address, mayBecomeTheFile = sheet.plan.becomesOpenDocument)
+            if (outcome != SaveOutcome.CopySaved) {
+                if (place == null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store!!.discard(address) }
+                sheetFlow.value = sheet.copy(saving = false, problem = problemOf(outcome))
+                return
+            }
+            var shown = askedName
+            if (place == null) {
+                try {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        store!!.publish(address)
+                        shown = store.nameOf(address) ?: askedName
+                    }
+                } catch (e: java.io.IOException) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store!!.discard(address) }
+                    sheetFlow.value = sheet.copy(saving = false, problem = CopyProblem.CantWrite)
+                    return
+                }
+            } else {
+                shown = nameOfCopy(address)?.trim('“', '”') ?: askedName
+            }
+            lastCopyAddress = address
+            sheetFlow.value = CopySheet.Hidden
+            dialogBeforeSheet = RecoveryDialogState.None
+            val stays = saver.hasLeftoverJournal() // a pending save (or one that can't be read): the copy is written and the original stays open (INV-1)
+            if (saver.journalUnreadable()) onResolve()
+            onCopySaved(SavedCopy(address, shown, inDownloads = place == null, becomesOpenDocument = sheet.plan.becomesOpenDocument && !stays))
+        } finally {
+            copying = false
+        }
+    }
+
+    private fun problemOf(outcome: SaveOutcome): CopyProblem = when (outcome) {
+        is SaveOutcome.LowStorage -> CopyProblem.NoSpace
+        is SaveOutcome.Failed -> if (outcome.reason == FailReason.NoSpace) CopyProblem.NoSpace else CopyProblem.CantWrite
+        else -> CopyProblem.CantWrite
     }
 
     // ---------------------------------------------------------------- D-17
@@ -220,9 +361,21 @@ class RecoveryController(
     /** OK on the refusal: back to D-17, where Find file and the other choices are still offered. */
     fun onFindFileRefusedOk() = onResolve()
 
+    /** True when the place a "save as a copy" button picked must not be written to: the reason is shown, over the dialog it was picked from, and nothing is written. */
+    private suspend fun refused(target: String): Boolean {
+        val problem = copyPlaceProblem(target) ?: return false
+        show(RecoveryDialogState.PlaceRefused(problem, back = dialogFlow.value))
+        return true
+    }
+
+    fun onPlaceRefusedOk() {
+        (dialogFlow.value as? RecoveryDialogState.PlaceRefused)?.let { show(it.back) }
+    }
+
     fun onSaveNewVersionAsCopy() {
         scope.launch {
             val target = pickCopyTarget() ?: return@launch
+            if (refused(target)) return@launch
             val outcome = saver.saveNewVersionAsCopy(target)
             if (outcome == SaveOutcome.CopySaved) lastCopyAddress = target
             handle(outcome)
@@ -233,6 +386,7 @@ class RecoveryController(
     fun onSaveOldVersionAsCopy() {
         scope.launch {
             val target = pickCopyTarget() ?: return@launch
+            if (refused(target)) return@launch
             val outcome = saver.saveOldVersionAsCopy(target)
             handle(outcome)
             if (outcome == SaveOutcome.CopySaved) onResolve()
@@ -296,6 +450,7 @@ class RecoveryController(
     fun onRestoreAsCopy() {
         scope.launch {
             val target = pickCopyTarget() ?: return@launch // cancelled: D-03 stays
+            if (refused(target)) return@launch
             show(RecoveryDialogState.None)
             session.restoreHeld()
             val outcome = saver.saveACopy(target)

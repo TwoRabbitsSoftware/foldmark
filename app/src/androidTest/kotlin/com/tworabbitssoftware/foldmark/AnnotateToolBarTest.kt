@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -25,18 +27,22 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.tworabbitssoftware.foldmark.core.model.DocumentId
+import com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId
 import com.tworabbitssoftware.foldmark.core.model.InMemoryToolStyles
 import com.tworabbitssoftware.foldmark.core.model.SimpleActiveTool
 import com.tworabbitssoftware.foldmark.core.model.ToolKind
 import com.tworabbitssoftware.foldmark.core.session.DocumentSession
 import com.tworabbitssoftware.foldmark.feature.annotate.AnnotateController
 import com.tworabbitssoftware.foldmark.feature.annotate.AnnotateAvailability
-import com.tworabbitssoftware.foldmark.feature.viewer.AnnotateButton
 import com.tworabbitssoftware.foldmark.feature.viewer.AnnotateCompactEnd
 import com.tworabbitssoftware.foldmark.feature.viewer.AnnotateCompactStart
 import com.tworabbitssoftware.foldmark.feature.viewer.AnnotateTags
 import com.tworabbitssoftware.foldmark.feature.viewer.AnnotateToolBar
 import com.tworabbitssoftware.foldmark.feature.viewer.AnnotateToolRail
+import com.tworabbitssoftware.foldmark.feature.viewer.DocumentMenuButton
+import com.tworabbitssoftware.foldmark.feature.viewer.MenuTags
+import com.tworabbitssoftware.foldmark.feature.viewer.ZoomState
+import com.tworabbitssoftware.foldmark.feature.viewer.annotateMenuRow
 import com.tworabbitssoftware.foldmark.ui.design.FoldmarkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -278,41 +284,78 @@ class AnnotateToolBarTest {
     @Test fun inAWindow900DpWideAnd420DpTallTheCompactHeightStripsHoldEverythingInsideIt() = compactHeightLayoutIn(900, 420)
 
     /**
-     * **The Annotate button's states** (04 S-03, cycle 64): usable for a file that can be annotated (also a read-only one); **unavailable with its reason** when earlier changes are held back or the author restricts
-     * changes (spoken, and shown when it is tapped; a tap does not enter annotate mode); **not shown** for another file type.
+     * **The Annotate row's states** (04 S-03, cycle 64; in the Document menu since the operator's change of 2026-12-09): usable for a file that can be annotated (also a read-only one), and a touch enters and closes the
+     * menu; **unavailable with its reason on a second line** when earlier changes are held back or the author restricts changes (spoken too; a touch does not enter); **checking**, before the engine has said what the
+     * author allows: unavailable with no reason, and a touch asks again and keeps the menu open (so the reason, or the way in, shows without opening the menu again); **no row** for another file type.
      */
-    @Test fun theAnnotateButtonIsUsableUnavailableWithItsReasonOrNotShownByTheStateOfTheFile() {
+    @Test fun theAnnotateRowIsUsableUnavailableWithItsReasonCheckingOrAbsentByTheStateOfTheFile() {
+        assertEquals("the tag the other tests use", ANNOTATE_ROW, MenuTags.row(DocumentMenuRowId.Annotate))
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val state = androidx.compose.runtime.mutableStateOf(AnnotateAvailability.Available)
         var entered = 0
-        compose.setContent { FoldmarkTheme { Box { AnnotateButton(state.value, onClick = { entered++ }) } } }
+        var checked = 0
+        compose.setContent {
+            FoldmarkTheme {
+                Box {
+                    var expanded by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    DocumentMenuButton(
+                        expanded = expanded, onExpandedChange = { expanded = it }, zoom = ZoomState(),
+                        rows = listOfNotNull(annotateMenuRow(context, state.value, onEnter = { entered++ }, onCheckAgain = { checked++ })),
+                    )
+                }
+            }
+        }
+        fun menuOpen() = compose.onAllNodes(hasTestTag(MenuTags.MENU)).fetchSemanticsNodes().isNotEmpty()
+        fun open() {
+            if (!menuOpen()) compose.onNodeWithTag(MenuTags.BUTTON).performClick()
+            compose.waitForIdle()
+        }
+        fun row() = compose.onNodeWithTag(ANNOTATE_ROW).fetchSemanticsNode()
+        fun spoken() = row().config[SemanticsProperties.ContentDescription].joinToString()
+        // usable: plain "Annotate", a touch enters and the menu closes
+        open()
+        assertFalse("usable: not disabled", row().config.contains(SemanticsProperties.Disabled))
+        assertEquals("usable: read as Annotate", "Annotate", spoken())
+        compose.onNodeWithTag(ANNOTATE_ROW).performClick()
         compose.waitForIdle()
-        assertFalse("usable: no state description", compose.onNodeWithTag(AnnotateTags.ENTER).fetchSemanticsNode().config.contains(SemanticsProperties.StateDescription))
-        compose.onNodeWithTag(AnnotateTags.ENTER).performClick()
-        assertEquals("a tap enters", 1, entered)
-        // until the engine has answered: unavailable, with NO reason, and a tap does nothing (it fails closed)
+        assertEquals("a touch enters", 1, entered)
+        assertFalse("and the menu closes", menuOpen())
+        // checking: unavailable, no reason; a touch asks again, does not enter, and the menu stays open
         compose.runOnIdle { state.value = AnnotateAvailability.Checking }
+        open()
+        assertEquals("checking: spoken as unavailable, with no reason", "Annotate, Unavailable", spoken())
+        assertTrue("checking: no reason is shown", compose.onAllNodes(androidx.compose.ui.test.hasText("author", substring = true)).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag(ANNOTATE_ROW).performClick()
         compose.waitForIdle()
-        assertEquals("Checking: unavailable", "Unavailable", compose.onNodeWithTag(AnnotateTags.ENTER).fetchSemanticsNode().config[SemanticsProperties.StateDescription])
-        compose.onNodeWithTag(AnnotateTags.ENTER).performClick()
-        compose.waitForIdle()
-        assertEquals("Checking: a tap does not enter", 1, entered)
-        assertTrue("Checking: no reason is shown", compose.onAllNodes(hasTestTag(AnnotateTags.ENTER_REASON)).fetchSemanticsNodes().isEmpty())
+        assertEquals("checking: a touch asks again", 1, checked)
+        assertEquals("checking: and does not enter", 1, entered)
+        assertTrue("checking: the menu stays open", menuOpen())
+        // the engine says no: the reason is shown on the row (the menu is still open), spoken, and a touch does nothing
         for ((availability, reason) in listOf(
             AnnotateAvailability.HeldBack to "Earlier unsaved changes can't be shown on this file",
             AnnotateAvailability.Restricted to "The author of this document does not allow changes to it",
         )) {
             compose.runOnIdle { state.value = availability }
             compose.waitForIdle()
-            assertEquals("$availability: the reason is spoken", reason, compose.onNodeWithTag(AnnotateTags.ENTER).fetchSemanticsNode().config[SemanticsProperties.StateDescription])
-            compose.onNodeWithTag(AnnotateTags.ENTER).performClick()
-            compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasText(reason)).fetchSemanticsNodes().isNotEmpty() }
-            assertEquals("$availability: a tap shows the reason and does not enter", 1, entered)
-            compose.onNodeWithTag(AnnotateTags.ENTER).performClick() // closes it again
+            assertTrue("$availability: unavailable", row().config.contains(SemanticsProperties.Disabled))
+            assertEquals("$availability: the reason is spoken", "Annotate, Unavailable. $reason", spoken())
+            assertTrue("$availability: the reason is shown on the row", compose.onAllNodes(androidx.compose.ui.test.hasText(reason)).fetchSemanticsNodes().isNotEmpty())
+            compose.onNodeWithTag(ANNOTATE_ROW).performClick()
             compose.waitForIdle()
+            assertEquals("$availability: a touch does not enter", 1, entered)
+            assertEquals("$availability: and does not ask again", 1, checked)
         }
+        // asked again and the engine says yes: the row is usable in the same open menu
+        compose.runOnIdle { state.value = AnnotateAvailability.Checking }
+        compose.waitForIdle()
+        compose.onNodeWithTag(ANNOTATE_ROW).performClick()
+        compose.runOnIdle { state.value = AnnotateAvailability.Available }
+        compose.waitForIdle()
+        assertEquals("read as Annotate once the engine said yes", "Annotate", spoken())
+        // another file type: no row
         compose.runOnIdle { state.value = AnnotateAvailability.Hidden }
         compose.waitForIdle()
-        assertTrue("another file type: the button is not shown", compose.onAllNodes(hasTestTag(AnnotateTags.ENTER)).fetchSemanticsNodes().isEmpty())
+        assertTrue("another file type: no Annotate row", compose.onAllNodes(hasTestTag(ANNOTATE_ROW)).fetchSemanticsNodes().isEmpty())
     }
 
     private fun androidx.compose.ui.test.junit4.ComposeTestRule.density(): Float {

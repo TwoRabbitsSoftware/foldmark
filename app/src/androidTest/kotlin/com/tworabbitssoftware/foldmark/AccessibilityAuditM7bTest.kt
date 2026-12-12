@@ -295,6 +295,33 @@ class AccessibilityAuditM7bTest {
 
     @Test fun shareSheetPreparing() = audit("SH-05 Share (preparing)") { ShareSheet(ShareState.Preparing, noop, noop, noop) }
 
+    // F-71 (cycle keep-a-copy): the Save a copy sheet in its states and the keep line, in the four looks
+    private val aCopyPlan = com.tworabbitssoftware.foldmark.feature.recovery.CopyPlan("Lease agreement (copy).pdf", "application/pdf", withChanges = true, becomesOpenDocument = true)
+
+    @Test fun saveACopySheet() = audit("Save a copy sheet") {
+        com.tworabbitssoftware.foldmark.feature.recovery.SaveCopySheet(com.tworabbitssoftware.foldmark.feature.recovery.CopySheet.Open(aCopyPlan, aCopyPlan.fileName), {}, noop, noop, noop)
+    }
+
+    @Test fun saveACopySheetSaving() = audit("Save a copy sheet (saving)") {
+        com.tworabbitssoftware.foldmark.feature.recovery.SaveCopySheet(com.tworabbitssoftware.foldmark.feature.recovery.CopySheet.Open(aCopyPlan, aCopyPlan.fileName, saving = true), {}, noop, noop, noop)
+    }
+
+    @Test fun saveACopySheetNoSpace() = audit("Save a copy sheet (not enough space)") {
+        com.tworabbitssoftware.foldmark.feature.recovery.SaveCopySheet(
+            com.tworabbitssoftware.foldmark.feature.recovery.CopySheet.Open(aCopyPlan, aCopyPlan.fileName, problem = com.tworabbitssoftware.foldmark.feature.recovery.CopyProblem.NoSpace), {}, noop, noop, noop,
+        )
+    }
+
+    @Test fun saveACopySheetCantWrite() = audit("Save a copy sheet (can't be written to)") {
+        com.tworabbitssoftware.foldmark.feature.recovery.SaveCopySheet(
+            com.tworabbitssoftware.foldmark.feature.recovery.CopySheet.Open(aCopyPlan, aCopyPlan.fileName, problem = com.tworabbitssoftware.foldmark.feature.recovery.CopyProblem.CantWrite), {}, noop, noop, noop,
+        )
+    }
+
+    @Test fun keepLine() = audit("the keep line") { com.tworabbitssoftware.foldmark.feature.viewer.KeepLineBar(com.tworabbitssoftware.foldmark.feature.viewer.KeepLine("Gmail") {}, onClose = {}) }
+
+    @Test fun keepLineFromAnotherApp() = audit("the keep line (no name)") { com.tworabbitssoftware.foldmark.feature.viewer.KeepLineBar(com.tworabbitssoftware.foldmark.feature.viewer.KeepLine(null) {}, onClose = {}) }
+
     // ---------------------------------------------------------------- F-50 forms (feature/forms; the reviewer's NIT-2 in rq-bf7e0427c004): the bar, the hint, SH-10 and D-12
 
     private val formOptions = listOf(
@@ -334,6 +361,7 @@ class AccessibilityAuditM7bTest {
 
     private class NoActions : com.tworabbitssoftware.foldmark.feature.settings.SettingsActions {
         override fun setRememberPosition(on: Boolean) {}
+        override fun setKeepScreenOn(on: Boolean) {}
         override fun setDefaultZoom(zoom: com.tworabbitssoftware.foldmark.core.model.DefaultZoom) {}
         override fun setAskBeforeLinks(on: Boolean) {}
         override suspend fun deleteSavedSignatures() = true

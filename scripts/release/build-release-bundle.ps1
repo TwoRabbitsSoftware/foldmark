@@ -15,8 +15,10 @@
 #   3. checks the bundle (each check stops the script with its reason):
 #        - bundletool validate, and bundletool dump manifest: the application id, versionCode (the one asked for), versionName, targetSdk (36 or more), the permissions (no INTERNET,
 #          none but AndroidX Core's own-package signature permission DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION), not debuggable;
-#        - every .so in it is a 64-bit library of arm64-v8a or x86_64 whose LOAD segments are aligned to 16 KB (p_align 0x4000 or more; the same offset and address modulo the alignment);
-#        - the debug-only diagnostic tags (FOLDMARK-HANDLE, FOLDMARK-LAYOUT, FOLDMARK-ANNOTATE, FOLDMARK-FORMS) are in no class of it (R8 removes the Log.i calls of the release build);
+#        - every .so in it is a 64-bit library of arm64-v8a or x86_64 whose LOAD segments are aligned to 16 KB (p_align 0x4000 or more; the same offset and address modulo the alignment),
+#          and is stripped (no .debug_info section: that would carry the build computer's paths);
+#        - the debug-only diagnostic tags (FOLDMARK-HANDLE, FOLDMARK-LAYOUT, FOLDMARK-ANNOTATE, FOLDMARK-FORMS, FOLDMARK-RECOMPOSE) are in no class of it (R8 removes the Log.i calls of the release build, and the calls of the viewer's recomposition counter);
+#        - the words "Refresh request" are in no class and no resource table of it: the test APK's on-screen line (NFR-14, app\src\diagnostic) is never in the store build;
 #        - it is signed (jarsigner verifies it) and not with the debug key;
 #   4. prints the SHA-256 of the bundle (and writes it next to it).
 
@@ -131,6 +133,8 @@ function Test-Bundle([string]$aab, [int]$expectedVersionCode) {
                 if ($seg.Align -lt 16384) { throw ("{0}: a LOAD segment is aligned to {1} bytes, not 16384 (0x4000) or more" -f $lib.FullName, $seg.Align) }
                 if (($seg.Offset % $seg.Align) -ne ($seg.Vaddr % $seg.Align)) { throw "$($lib.FullName): a LOAD segment's file offset and address differ modulo its alignment" }
             }
+            # stripped: an unstripped library carries its debug information, and with it the paths of the computer that built it (tk-ae236818f2aa: the engine's own library, when the app knew no NDK)
+            if ([System.Text.Encoding]::ASCII.GetString($bytes).Contains('.debug_info')) { throw "$($lib.FullName): not stripped (it has a .debug_info section)" }
             Say ("   {0}: {1} LOAD segments, alignment {2}" -f $lib.FullName, $loads.Count, ((($loads | ForEach-Object { '0x{0:x}' -f $_.Align }) | Select-Object -Unique) -join '/'))
         }
 
@@ -138,12 +142,20 @@ function Test-Bundle([string]$aab, [int]$expectedVersionCode) {
         $latin = [System.Text.Encoding]::GetEncoding(28591)
         $dexes = @($zip.Entries | Where-Object { $_.FullName -match '/dex/[^/]+\.dex$' })
         if ($dexes.Count -eq 0) { throw 'no classes.dex in the bundle' }
-        $tags = @('FOLDMARK-HANDLE', 'FOLDMARK-LAYOUT', 'FOLDMARK-ANNOTATE', 'FOLDMARK-FORMS')
+        $tags = @('FOLDMARK-HANDLE', 'FOLDMARK-LAYOUT', 'FOLDMARK-ANNOTATE', 'FOLDMARK-FORMS', 'FOLDMARK-RECOMPOSE')
         foreach ($dex in $dexes) {
             $text = $latin.GetString((Read-Entry $dex))
-            foreach ($tag in $tags) { if ($text.Contains($tag)) { throw "$($dex.FullName) holds the diagnostic tag ${tag}: R8 did not remove the Log.i calls of the release build" } }
+            foreach ($tag in $tags) { if ($text.Contains($tag)) { throw "$($dex.FullName) holds the diagnostic tag ${tag}: R8 did not remove the Log.i calls (or the recomposition counter's calls) of the release build" } }
+            if ($text.Contains('Refresh request')) { throw "$($dex.FullName) holds the words 'Refresh request': the test APK's on-screen line is in this bundle; the release build must compile the empty one (app\src\release), never app\src\diagnostic" }
         }
         Say "   none of $($tags -join ', ') in $($dexes.Count) dex file(s)"
+        # and not as a string resource either, should the line's words ever move there
+        $tables = @($zip.Entries | Where-Object { $_.FullName -match '(^|/)resources\.(pb|arsc)$' })
+        if ($tables.Count -eq 0) { throw 'no resource table in the bundle' }
+        foreach ($table in $tables) {
+            if ($latin.GetString((Read-Entry $table)).Contains('Refresh request')) { throw "$($table.FullName) holds the words 'Refresh request': the test APK's on-screen line is in this bundle's resources" }
+        }
+        Say "   the words 'Refresh request' (the test APK's on-screen line) in none of them, nor in $($tables.Count) resource table(s)"
     } finally { $zip.Dispose() }
 
     Say '--- signature'

@@ -16,6 +16,12 @@
     <string name="viewer_highlight_failed">The highlight could not be added</string>
     <string name="viewer_document_menu">Document menu</string>
     <string name="viewer_zoom">Zoom</string>
+    <string name="viewer_page_colours">Page colours</string>
+    <string name="viewer_page_colours_normal">Normal</string>
+    <string name="viewer_page_colours_dim">Dim</string>
+    <string name="viewer_page_colours_night">Night</string>
+    <string name="viewer_page_colours_announcement">Page colours: %1$s</string>
+    <string name="viewer_page_colours_pictures_dim">(pictures: Dim)</string>
     <!-- SH-04's Text size row, for a flowing file (F-98) -->
     <string name="viewer_text_size">Text size</string>
     <string name="viewer_text_size_smaller">Smaller text</string>
@@ -39,6 +45,12 @@
     <!-- The zoom as a share of the page width, shown and announced after every zoom step (SH-04). -->
     <string name="viewer_zoom_percent">%1$d%% of fit width</string>
     <!-- Shown when the journal of earlier unsaved changes cannot be put into the file (for example, it has fewer pages now): the document is read-only. -->
+    <!-- The keep line (F-71, cycle keep-a-copy) -->
+    <string name="keep_line_from">From %1$s</string>
+    <string name="keep_line_from_another_app">From another app</string>
+    <string name="keep_line_save">Save a copy</string>
+    <string name="keep_line_save_spoken">Save a copy to this phone</string>
+    <string name="keep_line_close">Hide this line</string>
     <string name="viewer_read_only">Earlier unsaved changes can\'t be shown on this file.</string>
     <!-- A page that cannot be drawn (design S-02, "page failed"). -->
     <string name="viewer_page_failed_title">Page %1$s can\'t be shown</string>
@@ -205,4 +217,15 @@
     <string name="annotation_colour_choice">%1$s, %2$s</string>
     <string name="annotation_close">Close</string>
     <string name="annotation_deleted">Mark deleted</string>
+    <!-- F-43, cycle marks-in-reading: SH-06 in reading mode, and "Marks on this page" -->
+    <string name="annotation_edit_in_annotate_mode">Edit in annotate mode</string>
+    <string name="marks_on_this_page">Marks on this page</string>
+    <string name="marks_none">No marks on this page</string>
+    <string name="mark_name_kind_colour">%1$s, %2$s</string>
+    <string name="mark_name_with_words">%1$s: %2$s</string>
+    <string name="mark_kind_signature">Signature</string>
+    <string name="mark_kind_note">Note</string>
+    <string name="mark_kind_stamp">Stamp</string>
+    <string name="mark_kind_text_box">Text box</string>
+    <string name="mark_kind_shape">Shape</string>
 </resources>

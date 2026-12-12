@@ -144,11 +144,27 @@ class FileRegistry(private val root: File) {
      * ([allMovedTo], every one of them). One document per file means this is normally zero or one; Find file looks at it before it moves another document onto the file.
      */
     fun documentsFor(address: String): List<DocumentId> {
-        val own = DocumentIdentity.idOf(DocumentIdentity.of(address))
+        val own = ownIdFor(address)
         val found = ArrayList<DocumentId>()
         if (entry(own) != null || DocumentDirs.of(root, own).journalFile.exists()) found += own
         for (moved in allMovedTo(address)) if (moved != own) found += moved
         return found
+    }
+
+    /**
+     * The id the address itself gives. A document that **became another file** (Save a copy, F-71: its entry's identity is the copy's now) no longer stands for the file it came from:
+     * opening that file again is a new document under the next id, and the copy keeps its own. A document that Find file moved keeps its identity, so it still answers to its first address.
+     */
+    fun ownIdFor(address: String): DocumentId {
+        val identity = DocumentIdentity.of(address)
+        var id = DocumentIdentity.idOf(identity)
+        var next = 1
+        while (true) {
+            val known = entry(id) ?: return id
+            // another file's identity AND another file's address: this document left (a copy saved over the same place keeps both)
+            if (known.identity == identity || DocumentIdentity.of(known.address) == identity) return id
+            id = DocumentIdentity.idOf("$identity#${next++}")
+        }
     }
 
     /** Retires an entry: its small file goes (nothing else of the document's: a clean document has no unsaved changes and no pending save to keep). */
@@ -157,8 +173,8 @@ class FileRegistry(private val root: File) {
     /** True when an entry FILE for [id] is there, readable or not: an unreadable one still names its folder (cycle 41), so the folder is kept. */
     fun hasEntryFile(id: DocumentId): Boolean = File(dir, "${id.value}.kv").exists()
 
-    /** The id to open [address] under: the document moved there, else the id the address gives (one id per file). */
-    fun idFor(address: String): DocumentId = movedTo(address) ?: DocumentIdentity.idOf(DocumentIdentity.of(address))
+    /** The id to open [address] under: the document moved there, else the id the address gives (one id per file; see [ownIdFor]). */
+    fun idFor(address: String): DocumentId = movedTo(address) ?: ownIdFor(address)
 
     @Throws(IOException::class)
     fun put(entry: RegistryEntry) {

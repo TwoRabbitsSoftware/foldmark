@@ -25,6 +25,7 @@ import com.tworabbitssoftware.foldmark.testing.fakeprovider.TestPdf
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -144,7 +145,17 @@ class BinderBudgetInstrumentedTest {
         withDocument(TestPdf.build(pages = 3, outline = outline)) { _ ->
             instrumentation.runOnMainSync { app().viewerStates.peek(MAIN_WINDOW)!!.contentsOpen = true }
             waitFor("the cut-short line") { present(ContentsTags.CUT_SHORT) }
-            compose.onNodeWithText("This list is cut short: the document has more entries than the phone can show.").assertIsDisplayed()
+            // The line is not in the list's scrolling (it is a line of its own under the list), so it must come on the screen by itself; the panel or the sheet can still be coming in when
+            // the line first exists, so this waits for it (up to 10 s) instead of looking once. It was looked at once and was off the screen on a Galaxy Z Fold8 (Test Lab, 2026-12-03,
+            // tk-468cb7458c18). A line that never comes on the screen still fails, saying where it was and how big the window is.
+            val line = compose.onNodeWithText("This list is cut short: the document has more entries than the phone can show.")
+            val onScreen = runCatching { compose.waitUntil(10_000) { runCatching { line.assertIsDisplayed() }.isSuccess } }.isSuccess
+            // the message is built only on a failure, and it cannot throw: on a phone the contents is a sheet, a second root, and onRoot() (exactly one root) would throw (review rq-41f9684f7d62, MIN-1)
+            if (!onScreen) {
+                val at = runCatching { line.fetchSemanticsNode().boundsInRoot.toString() }.getOrElse { "not found (${it.message})" }
+                val metrics = context.resources.displayMetrics
+                fail("the cut-short line never came on the screen in 10 s (it is at $at; the display is ${metrics.widthPixels} x ${metrics.heightPixels} px)")
+            }
             assertTrue("it is not the 'no contents' line", !present(ContentsTags.EMPTY))
         }
     }

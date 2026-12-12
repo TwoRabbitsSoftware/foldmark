@@ -8,7 +8,7 @@
 # It runs `gradlew check` (unit tests and Android Lint) and `gradlew assembleDebug`, then checks the debug APK and the sources:
 #   1. only the arm64-v8a and x86_64 native libraries are inside;
 #   2. the native libraries are 16 KB aligned (zipalign -c -P 16);
-#   3. the manifest has no INTERNET and no storage permission (OD-07);
+#   3. the manifest has no INTERNET, no storage permission (OD-07) and no WAKE_LOCK (F-99: keep the screen on by the window's flag only);
 #   4. Gradle's dependency verification is on and pins the MuPDF package;
 #   5. PDF JavaScript is never enabled (check M9): the call that turns scripts on appears nowhere in the source, and the one
 #      file that opens documents turns scripts off;
@@ -17,7 +17,8 @@
 #   8. every library of the debug, phoneTest and Release builds has the licence its own POM names (scripts\quality\check-library-licences.ps1, F-87);
 #   9. the fonts built into MuPDF are the fonts the licence screen lists (scripts\quality\check-mupdf-fonts.ps1); a font file with no licence row cannot get past the build (scripts\quality\font-scan-cases.ps1).
 #  10. the release build for Play (scripts\release\release-bundle-cases.ps1): without FOLDMARK_RELEASE_SIGNING it is not built and not signed with the debug key; with a throwaway key the bundle passes
-#      bundletool validate, the manifest (the id, no INTERNET, targetSdk 36 or more), the 16 KB alignment of every library, no diagnostic log tag, and a signature that is not the debug key.
+#      bundletool validate, the manifest (the id, no INTERNET, targetSdk 36 or more), the 16 KB alignment of every library, no diagnostic log tag, not the test APK's "Refresh request" line, and a signature
+#      that is not the debug key.
 # Exit code 0 only when every step passed. Instrumented tests are a separate step (see the work order): they need an emulator.
 
 param([switch]$SkipGradle)
@@ -101,7 +102,7 @@ if (-not $SkipGradle) {
     }
 
     # The release build for Play (docs\release\README.md), without a phone and with no real key: it stops without the key, and a release bundle made with a throwaway key passes the checks.
-    Step 'the release build: no key, no bundle; a bundle with a throwaway key passes bundletool, the manifest (no INTERNET, targetSdk 36+), the 16 KB check, the log tags and the signature (scripts\release\release-bundle-cases.ps1)' {
+    Step 'the release build: no key, no bundle; a bundle with a throwaway key passes bundletool, the manifest (no INTERNET, targetSdk 36+), the 16 KB check, the log tags, no "Refresh request" line and the signature (scripts\release\release-bundle-cases.ps1)' {
         & (Join-Path $PSScriptRoot '..\release\release-bundle-cases.ps1')
         if ($LASTEXITCODE -ne 0) { throw "$LASTEXITCODE release-build case(s) did not do what they should (see the lines above)" }
     }
@@ -123,6 +124,23 @@ function Check-Apk([string]$label, [string]$folder) {
         if (($abis -join ',') -ne 'arm64-v8a,x86_64') { throw "expected exactly arm64-v8a and x86_64, found: $($abis -join ', ')" }
     }
 
+    Step "the $label native libraries are stripped (no debug information, which would carry the build computer's paths)" {
+        if (-not $apk) { throw "no $label APK" }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = [System.IO.Compression.ZipFile]::OpenRead($apk.FullName)
+        try {
+            $unstripped = @()
+            $libs = @($zip.Entries | Where-Object { $_.FullName -like 'lib/*/*.so' })
+            foreach ($lib in $libs) {
+                $stream = $lib.Open(); $copy = New-Object System.IO.MemoryStream
+                try { $stream.CopyTo($copy) } finally { $stream.Dispose() }
+                if ([System.Text.Encoding]::ASCII.GetString($copy.ToArray()).Contains('.debug_info')) { $unstripped += $lib.FullName }
+            }
+        } finally { $zip.Dispose() }
+        Write-Host "   $($libs.Count) libraries read"
+        if ($unstripped.Count -gt 0) { throw "not stripped (a .debug_info section): $($unstripped -join ', '); is the app's ndkVersion the NDK in the team's SDK?" }
+    }
+
     Step "the $label native libraries are 16 KB aligned (zipalign -c -P 16)" {
         if (-not $apk) { throw "no $label APK" }
         $zipalign = Android-Tool 'zipalign.exe'
@@ -132,12 +150,12 @@ function Check-Apk([string]$label, [string]$folder) {
         Write-Host "   $($out | Select-Object -Last 1)"
     }
 
-    Step "the $label manifest has no INTERNET and no storage permission" {
+    Step "the $label manifest has no INTERNET, no storage permission and no WAKE_LOCK" {
         if (-not $apk) { throw "no $label APK" }
         $aapt2 = Android-Tool 'aapt2.exe'
         $perms = & $aapt2 dump permissions $apk.FullName 2>&1 | Where-Object { $_ -match 'permission' }
         $perms | ForEach-Object { Write-Host "   $_" }
-        $banned = $perms | Where-Object { $_ -match "android\.permission\.(INTERNET|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_MEDIA_\w+|ACCESS_NETWORK_STATE)" }
+        $banned = $perms | Where-Object { $_ -match "android\.permission\.(INTERNET|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_MEDIA_\w+|ACCESS_NETWORK_STATE|WAKE_LOCK)" }
         if ($banned) { throw "forbidden permission: $($banned -join '; ')" }
     }
 }
@@ -264,8 +282,10 @@ Step 'the real-phone run script refuses an emulator and a phone that has the app
 }
 
 Step 'every source file starts with the SPDX licence line' {
-    $files = Get-ChildItem $root -Recurse -Include '*.kt', '*.kts', '*.aidl', '*.ps1', '*.java' |
-        Where-Object { $_.FullName -notmatch '\\(build|\.gradle|\.git)\\' -and $_.FullName -notmatch '\\gradle\\wrapper\\' }
+    # the app's own native code (engine/mupdf/src/main/jni) too: its C and ndk-build files under a src folder (docs\ keeps logs of other projects' makefiles, which are not ours)
+    $files = Get-ChildItem $root -Recurse -Include '*.kt', '*.kts', '*.aidl', '*.ps1', '*.java', '*.c', '*.h', '*.mk' |
+        Where-Object { $_.FullName -notmatch '\\(build|\.gradle|\.git|\.cxx)\\' -and $_.FullName -notmatch '\\gradle\\wrapper\\' } |
+        Where-Object { $_.Extension -notin '.c', '.h', '.mk' -or $_.FullName -match '\\src\\' }
     $missing = @()
     foreach ($f in $files) {
         $first = Get-Content $f.FullName -TotalCount 3 | Out-String

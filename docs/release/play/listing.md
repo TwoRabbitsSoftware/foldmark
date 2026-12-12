@@ -23,7 +23,7 @@ the name, and this name has none.
 
 > Foldmark is a small, free, open-source PDF reader and editor for Android: under 10 MB to download, no internet access, and it runs on 64-bit phones with Android 10 and newer. Read, search, highlight, underline, draw, sign and fill in forms.
 >
-> Open a PDF from Foldmark itself, from your email or from your file manager, and read it the way you like: zoom, jump through the contents, go to a page, and come back to where you were. Search the whole document and see the matches marked on each page. Select text to copy it.
+> Open a PDF from Foldmark itself, from your email or from your file manager, and read it the way you like: zoom, jump through the contents, go to a page, and come back to where you were. Search the whole document and see the matches marked on each page. Select text to copy it. For reading in the dark, switch the pages to Dim or Night; your file doesn't change. You can also keep the screen on while you read.
 >
 > Mark up as you read:
 > • Highlight, underline or strike out text, or mark it with a squiggly line.
@@ -32,11 +32,11 @@ the name, and this name has none.
 > • Sign a document with a drawn or a typed signature.
 > • Fill in PDF forms: text fields, check boxes, radio buttons and lists.
 >
-> Your work is safe. Your changes are kept on the phone as you make them, so your work comes back if the phone restarts or the app is closed. Save into the original file, or save a copy, and Foldmark checks the saved file before it tells you it is saved.
+> Your work is safe. Your changes are kept on the phone as you make them, so your work comes back if the phone restarts or the app is closed. Save into the original file, or save a copy in your Downloads folder or a place you pick, and Foldmark checks the saved file before it tells you it is saved. A file opened from another app can be kept on your phone the same way.
 >
 > Works well on foldables and tablets too: the tools sit beside the page on a big screen, and your place stays put when you fold or turn the phone.
 >
-> More than PDF. E-books without copy protection (EPUB, FB2, MOBI), text and Markdown files, web pages saved as files, Word, Excel and PowerPoint files, comic archives and pictures open to read only. Office files are shown with an approximate layout.
+> More than PDF. E-books without copy protection (EPUB, FB2, MOBI), text and Markdown files, web pages saved as files, Word, Excel and PowerPoint files, comic archives and pictures open to read only. Office files are shown with an approximate layout. Save a copy keeps any of them on your phone, unchanged.
 >
 > Private by design:
 > • No internet access at all: the app has no permission to use the internet, so it cannot send anything over the internet.
@@ -53,13 +53,16 @@ the name, and this name has none.
 >
 > Made by Two Rabbits Software.
 
-About 2,100 characters, well under 4,000.
+About 2,400 characters, well under 4,000.
 
 **Before you paste it, check these:**
 - **The source link** must work **before the first closed-test build reaches testers**: everyone who receives the app must be able to get its source, for that version (AGPL section 6; OD-18, OD-20). Tag the commit each test build is made from.
 - **"64-bit phones"** must still be true of the release build: only arm64-v8a and x86_64 are shipped.
 - **The permissions:** check the release bundle's own merged manifest before upload (`bundletool dump manifest`, or `check.ps1`'s manifest step on the release variant). A library can add a permission there. The claims table below was checked on the bundle `foldmark-0.9.0-1-c01c5c67.aab`; check again for every new bundle.
 - **"Under 10 MB to download"** was measured on that bundle (8.9 MB on a 64-bit phone). Measure again if a bundle grows (`bundletool get-size total`).
+- **Dim and Night:** keep that sentence only if the release build has the "Page colours" setting
+  (F-20, night reading). Never say that photos keep their colours in Night, and don't name Sepia or
+  "Keep pictures natural": those come later (v1).
 - **The other file types:** keep the paragraph only if the release build still opens them. The listing names no language, because letters come from the phone's own fonts.
 
 ## Coming: not in the listing yet
@@ -68,6 +71,7 @@ About 2,100 characters, well under 4,000.
 |---|---|---|
 | Printing, page organising, notes, shapes, text boxes | Planned for v1, not built | Their release |
 | Covering text, and redaction | Planned for v2, not built | Their release |
+| Sepia pages, and photos kept natural in Night | Planned for v1 (F-20), not built yet | Their release |
 
 **Never claim:** "fast on old phones" or "any phone" (OD-33: speed on a low-end phone is not measured,
 and 32-bit phones can't install it), "every language", or "secure" or "encrypted" storage.
@@ -87,14 +91,19 @@ place name, never a person's name, in any document.
 5. **Search:** a word searched, with the matches marked and "3 of 12".
 6. **Home:** the recent files, with page pictures, and one EPUB with its badge.
 7. **Your work is safe:** the save status "Saved just now", or the recover dialog after a restart.
+8. **Reading in the dark (optional):** a text page in **Night** (light text on a dark page), with a
+   yellow highlight still showing. Use a page of text, not a photo: Night shows photos in a PDF like
+   negatives. `StoreScreenshotsInstrumentedTest` doesn't take this shot yet: a `phone-08-night` test
+   is still to be added.
 
-**Open foldable or tablet (landscape), optional but recommended:**
-8. The open fold in book posture: the page on one half, Contents on the other.
-9. Annotate mode on the open fold, with the tool rail beside the page.
+**Open foldable or tablet (landscape), optional but recommended:** these go in Play's tablet
+screenshots (7-inch or 10-inch), not with the phone shots.
+1. The open fold in book posture: the page on one half, Contents on the other.
+2. Annotate mode on the open fold, with the tool rail beside the page.
 
 **Optional captions** (short, on a plain band above each shot): "Read anywhere", "Highlight and
 underline", "Draw with a pen or stylus", "Sign documents", "Search every page", "Your files stay on your
-phone", "Light on older phones".
+phone", "Light on older phones", "Read in the dark".
 
 ## Feature graphic (1024 × 500 px)
 
@@ -133,5 +142,8 @@ away from the edges, because Play may crop them.
 | Under 10 MB to download | `bundletool get-size total` on the bundle's APK set: **8,918,595 bytes** on a 64-bit phone (arm64-v8a, Android 10, 420 dpi), 8.92 to 9.14 MB over every Android version, ABI and language. Play's own figure may differ a little; installed, the app takes more (its native library is stored uncompressed) |
 | Files stay on the phone | No internet permission; `allowBackup="false"`, and `data_extraction_rules.xml` and `backup_rules.xml` exclude everything from cloud backup and device transfer |
 | Foldables and tablets: the tools beside the page on a big screen; the place kept on a fold or a turn | Merged in `aee978e6`: annotate mode's tool rail beside the page on a wide window (04, S-03), and the place and the work kept through a fold, an unfold or a turn (06; `FoldContinuityInstrumentedTest`). Only these two are claimed: nothing is said of a half-folded posture |
+| Dim or Night pages for reading in the dark; the file doesn't change | Merged in `36eef4ec` (F-20's Dim and Night, moved into vc1 by the operator on 2026-12-06), after `aee978e6`: **this row isn't on the bundle `foldmark-0.9.0-1-c01c5c67.aab`** and must be checked on the vc1 bundle, like the other rows. Checked against F-20: display only; the file never changes; Night inverts photos in a PDF, so no claim about photos |
+| Save a copy in Downloads or a picked place, for every file type; a file from another app kept on the phone | **Not on `aee978e6`:** Save a copy (F-71, cycle keep-a-copy) merged in `a6df8cd6` and round 2 `ffcce122`; checked against the code of the 2c trial `b40a0f03` (tk-69391345fcd9): Downloads is written through the media store (`data/files/DownloadsStore.kt`, `MediaStore.Downloads`), which needs no permission for the app's own files on Android 10 and later, and no manifest changed since `aee978e6`. Check on the vc1 bundle's manifest, like the other rows |
+| Keep the screen on while you read | **Not on `aee978e6`:** F-99 merged in `7f85033a`: the window's keep-screen-on flag while the viewer shows, no `WAKE_LOCK` (`check.ps1` refuses it). Check on the vc1 bundle, like the other rows |
 | Highlight, draw, sign, search, save, recover, other file types | Merged: WO-18 (annotate), WO-20 (ink), WO-22 and WO-23 (signatures), search, WO-2 and WO-3 (save and recover), WO-27 to WO-29 (other file types) |
-| Fill in forms | Merged: WO-21 (forms: text fields, check boxes, radio buttons, drop-downs and lists) and its accessibility audit (WO-24 phase B), on `aee978e6`. A known limit: a list where several choices can be picked keeps them in the file, but other PDF apps may not show them (F-50's limits) |
+| Fill in forms | Merged: WO-21 (forms: text fields, check boxes, radio buttons, drop-downs and lists) and its accessibility audit (WO-24 phase B), on `aee978e6`. A list where several choices can be picked: from batch 2e part 2b (K3) the saved file holds the picks and a picture with the picked rows shaded, so other PDF apps show them. The limit left: a list whose saved picture isn't one Foldmark can redraw keeps it, and an app that only draws the picture shows nothing picked there (F-50's limits) |

@@ -143,3 +143,4 @@ Terms you will meet in this specification, in plain words.
 | **[P §n]** | A section in [research/platform-and-foldables.md](research/platform-and-foldables.md). |
 | **OD-xx** | A decision, in [11-open-decisions.md](11-open-decisions.md). |
 | **MVP / v1 / v2 / later** | The tier of a feature (see [02-scope-tiers.md](02-scope-tiers.md)). |
+| **vc1** | The first release to the closed test (version code 1). |

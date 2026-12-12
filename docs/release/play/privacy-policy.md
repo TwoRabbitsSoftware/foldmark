@@ -33,7 +33,7 @@ in Settings, and uninstalling Foldmark removes all of it.
 
 Foldmark opens only the files you choose, through Android's own file picker or from another app.
 It reads and changes them on your phone. When you save, the changes go into the file you chose, or
-into a copy you choose.
+into a copy: in your Downloads folder, or a place you pick.
 
 ## When something leaves the phone
 

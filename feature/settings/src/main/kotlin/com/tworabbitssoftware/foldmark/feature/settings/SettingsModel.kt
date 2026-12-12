@@ -5,12 +5,17 @@ package com.tworabbitssoftware.foldmark.feature.settings
 import com.tworabbitssoftware.foldmark.core.model.ColourMode
 import com.tworabbitssoftware.foldmark.core.model.ColourTheme
 import com.tworabbitssoftware.foldmark.core.model.DefaultZoom
+import com.tworabbitssoftware.foldmark.core.model.PageColors
 
 /** What S-06 shows (10-settings, F-80): every MVP setting's current value, and the small summaries of the two actions that touch files. */
 data class SettingsState(
     val rememberPosition: Boolean = true,
     val defaultZoom: DefaultZoom = DefaultZoom.FitWidth,
     val askBeforeLinks: Boolean = true,
+    /** "Page colours" (F-20; Normal by default): how the pages are shown, on screen only. The same setting as SH-04's row. */
+    val pageColors: PageColors = PageColors.Normal,
+    /** "Keep screen on while reading" (F-99; off by default): while the viewer is shown, the window does not let the screen time out. */
+    val keepScreenOn: Boolean = false,
     /** How many saved signatures and initials are kept (F-51; up to five in all): the row "Saved signatures" says so. */
     val savedSignatures: Int = 0,
     val savedInitials: Int = 0,
@@ -74,6 +79,10 @@ interface SettingsActions {
     fun setRememberPosition(on: Boolean)
     fun setDefaultZoom(zoom: DefaultZoom)
     fun setAskBeforeLinks(on: Boolean)
+
+    /** "Page colours" (F-20). The default does nothing, for a stand-in that has no such setting. */
+    fun setPageColors(colors: PageColors) {}
+    fun setKeepScreenOn(on: Boolean)
     /** Keeps the author name (the app cleans it: one line, at most 100 characters; blank means no author). */
     fun setAuthorName(text: String)
     fun setDrawWithStylusOnly(on: Boolean)
@@ -111,6 +120,7 @@ object SettingsTags {
 
     const val REMEMBER_POSITION = "settings-row-remember-position"
     const val ASK_LINKS = "settings-row-ask-links"
+    const val KEEP_SCREEN_ON = "settings-row-keep-screen-on"
     const val SIGNATURES = "settings-row-saved-signatures"
     const val DELETE_SIGNATURES = "settings-row-delete-signatures"
     const val DELETE_SIGNATURES_DIALOG = "settings-delete-signatures-dialog"

@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -23,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,7 +34,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -41,17 +55,24 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tworabbitssoftware.foldmark.core.model.FormField
 import com.tworabbitssoftware.foldmark.ui.design.FoldmarkTheme
+import com.tworabbitssoftware.foldmark.ui.design.HeldKeyboard
+import com.tworabbitssoftware.foldmark.ui.design.KeyboardAcrossTurns
+import com.tworabbitssoftware.foldmark.ui.design.rememberKeyboardAcrossTurns
 
 /**
  * The choice list (SH-10, design frame FormChoice) for a drop-down or a list: the field's label, "Field 3 of 6 · choose one" (or "choose any"), **Close**, one row of at least 52 dp for each option with a
  * radio mark (one choice) or a check mark (several), for an editable drop-down the row "Or type your own", and **Done**.
  *
  * It is the panel only: the viewer puts it at the bottom of the window (or beside the page in a wide one) and shows it for as long as the field is the one being filled.
+ *
+ * **With a keyboard** it takes the focus as it opens and keeps it: Tab and Shift+Tab go round its own controls, the arrows do not leave it, and Escape is Close.
  *
  * @param onChosen a row was tapped: the value the field should get now ([ChoiceModel.afterTap]); the caller makes the entry and passes the field again with the new value.
  * @param onTyped the text the person typed in "Or type your own" (an editable drop-down), when they finish it with the keyboard's Done.
@@ -71,13 +92,58 @@ fun ChoiceSheet(
 ) {
     val colors = FoldmarkTheme.colors
     var typing by rememberSaveable(field.id.value) { mutableStateOf(false) }
+    // what was typed as one's own answer and not yet entered, kept through a turn or a fold with the cursor (06): here, not in the list's own row, which forgot it
+    var typed by rememberSaveable(field.id.value, stateSaver = TextFieldValue.Saver) {
+        val kept = if (ChoiceModel.isSelected(field, field.value) || field.options.any { it.value == field.value }) "" else field.value
+        mutableStateOf(TextFieldValue(kept, TextRange(kept.length)))
+    }
+    val across = rememberKeyboardAcrossTurns() // K10: a turn or a fold gives the keyboard back
+    // a sheet built again while the own answer was being typed shows that row again, however short the list now is
+    val list = rememberLazyListState()
+    val wasTyping = remember(field.id.value) { typing }
+    LaunchedEffect(field.id.value) { if (wasTyping) list.scrollToItem(field.options.size) }
+    val sheetFocus = remember { FocusRequester() }
+    val closeFocus = remember { FocusRequester() }
+    val doneFocus = remember { FocusRequester() }
+    var onSheet by remember { mutableStateOf(false) }
+    var onCloseButton by remember { mutableStateOf(false) }
+    var onDoneButton by remember { mutableStateOf(false) }
+    // The sheet itself can hold the focus also after a touch (a row cannot): so a key that comes next goes to the list, not to what is behind it. A sheet built again after a turn leaves the focus to the own
+    // answer when that is where it was (K10 gives it back, with its keyboard): both are inside the list, and the keys are kept in it either way.
+    LaunchedEffect(field.id) { if (!(wasTyping && across.takesFocusBack)) runCatching { sheetFocus.requestFocus() } }
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
             .background(colors.bar)
             .border(BorderStroke(1.dp, colors.border), RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-            .testTag(FormTags.SHEET),
+            .testTag(FormTags.SHEET)
+            .onPreviewKeyEvent { event ->
+                val down = event.type == KeyEventType.KeyDown
+                when (event.key) {
+                    // both halves are taken, so that Android makes no Back of an Escape (Back would end the filling in as well)
+                    Key.Escape -> {
+                        if (!down) onClose()
+                        true
+                    }
+                    Key.Tab -> {
+                        // round the ends: before the first control is Done, after Done is Close; in between Compose's own order
+                        val round = when {
+                            event.isShiftPressed && (onCloseButton || onSheet) -> doneFocus
+                            !event.isShiftPressed && onDoneButton -> closeFocus
+                            else -> null
+                        }
+                        if (round != null && down) round.requestFocus()
+                        round != null
+                    }
+                    else -> false
+                }
+            }
+            .focusRequester(sheetFocus)
+            .onFocusChanged { onSheet = it.isFocused }
+            // moving on from key to key does not leave the list; a field asking for the focus (a search opened by touch) still gets it
+            .focusProperties { onExit = { if (requestedFocusDirection in MOVES) cancelFocusChange() } }
+            .focusable(),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 8.dp),
@@ -91,9 +157,12 @@ fun ChoiceSheet(
                 }
                 Text(hint, color = colors.muted)
             }
-            TextButton48(stringResource(R.string.choice_close), FormTags.SHEET_CLOSE, colors.text, onClose)
+            TextButton48(
+                stringResource(R.string.choice_close), FormTags.SHEET_CLOSE, colors.text, onClose,
+                modifier = Modifier.focusRequester(closeFocus).onFocusChanged { onCloseButton = it.isFocused },
+            )
         }
-        LazyColumn(modifier = Modifier.weight(1f, fill = false).heightIn(max = 360.dp)) {
+        LazyColumn(state = list, modifier = Modifier.weight(1f, fill = false).heightIn(max = 360.dp)) {
             items(field.options, key = { it.value }) { option ->
                 OptionRow(
                     label = option.label,
@@ -109,7 +178,7 @@ fun ChoiceSheet(
             if (ChoiceModel.canTypeOwn(field)) {
                 item(key = "own") {
                     if (typing) {
-                        OwnAnswer(field, onTyped = { onTyped(it) })
+                        OwnAnswer(typed, onType = { typed = it }, across, onTyped = { onTyped(it) })
                     } else {
                         Row(
                             modifier = Modifier
@@ -127,10 +196,16 @@ fun ChoiceSheet(
             }
         }
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), horizontalArrangement = Arrangement.End) {
-            TextButton48(stringResource(R.string.choice_done), FormTags.SHEET_DONE, colors.accent, onDone)
+            TextButton48(
+                stringResource(R.string.choice_done), FormTags.SHEET_DONE, colors.accent, onDone,
+                modifier = Modifier.focusRequester(doneFocus).onFocusChanged { onDoneButton = it.isFocused },
+            )
         }
     }
 }
+
+/** The ways a key moves the focus. */
+private val MOVES = setOf(FocusDirection.Next, FocusDirection.Previous, FocusDirection.Up, FocusDirection.Down, FocusDirection.Left, FocusDirection.Right)
 
 @Composable
 private fun OptionRow(label: String, selected: Boolean, several: Boolean, tag: String, onClick: () -> Unit) {
@@ -173,9 +248,8 @@ private fun Mark(selected: Boolean, several: Boolean) {
 }
 
 @Composable
-private fun OwnAnswer(field: FormField, onTyped: (String) -> Unit) {
+private fun OwnAnswer(typed: TextFieldValue, onType: (TextFieldValue) -> Unit, across: KeyboardAcrossTurns, onTyped: (String) -> Unit) {
     val colors = FoldmarkTheme.colors
-    var text by remember(field.id.value) { mutableStateOf(if (ChoiceModel.isSelected(field, field.value) || field.options.any { it.value == field.value }) "" else field.value) }
     val hint = stringResource(R.string.choice_type_own_hint)
     Box(
         modifier = Modifier
@@ -186,24 +260,26 @@ private fun OwnAnswer(field: FormField, onTyped: (String) -> Unit) {
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        BasicTextField(
-            value = text,
-            onValueChange = { text = it },
-            singleLine = true,
-            textStyle = androidx.compose.material3.MaterialTheme.typography.bodyLarge.copy(color = colors.text),
-            cursorBrush = SolidColor(colors.accent),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { if (text.isNotEmpty()) onTyped(text) }),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(FormTags.SHEET_OWN_INPUT).semantics { contentDescription = hint },
-        )
+        HeldKeyboard(across) {
+            BasicTextField(
+                value = typed,
+                onValueChange = onType,
+                singleLine = true,
+                textStyle = androidx.compose.material3.MaterialTheme.typography.bodyLarge.copy(color = colors.text),
+                cursorBrush = SolidColor(colors.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (typed.text.isNotEmpty()) onTyped(typed.text) }),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).then(across.modifier).testTag(FormTags.SHEET_OWN_INPUT).semantics { contentDescription = hint },
+            )
+        }
     }
 }
 
 /** A text button of at least 48 dp. */
 @Composable
-internal fun TextButton48(text: String, tag: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit, state: String? = null) {
+internal fun TextButton48(text: String, tag: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit, modifier: Modifier = Modifier, state: String? = null) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(24.dp))
             .clickable(role = Role.Button, onClick = onClick)

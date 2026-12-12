@@ -5,18 +5,30 @@ package com.tworabbitssoftware.foldmark
 import android.content.Context
 import android.util.Log
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.tworabbitssoftware.foldmark.core.model.SelectionActionId
 import com.tworabbitssoftware.foldmark.core.session.DocumentSession
+import com.tworabbitssoftware.foldmark.feature.search.SearchController
+import com.tworabbitssoftware.foldmark.feature.search.SearchTags
 import com.tworabbitssoftware.foldmark.feature.search.SelectionController
 import com.tworabbitssoftware.foldmark.feature.search.SelectionTags
 import com.tworabbitssoftware.foldmark.feature.viewer.MenuTags
 import com.tworabbitssoftware.foldmark.feature.viewer.ViewerTags
 import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -75,17 +87,17 @@ class SelectionHandlesIntermittentRealTouchInstrumentedTest {
         thread.join()
     }
 
-    private fun longPressOn(session: DocumentSession, word: String, page: Int = 0, nth: Int = 0) {
-        val at = compose.wordRect(session, word, page, nth).centre
-        val p = compose.screenPointOf(session, page, at.x, at.y)
+    /** A long press on [word] (its middle), or on the point [at] of the screen when given (a point of the word that is not under another control). */
+    private fun longPressOn(session: DocumentSession, word: String, page: Int = 0, nth: Int = 0, at: Offset? = null) {
+        val p = at ?: compose.wordRect(session, word, page, nth).centre.let { compose.screenPointOf(session, page, it.x, it.y) }
         val end = System.currentTimeMillis() + 1_900
         InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("input swipe ${p.x.toInt()} ${p.y.toInt()} ${p.x.toInt()} ${p.y.toInt()} 1500").close()
         compose.waitFor("the finger to be up again") { System.currentTimeMillis() >= end }
     }
 
-    private fun selectionOfWord(session: DocumentSession, word: String, page: Int = 0, nth: Int = 0): SelectionController {
+    private fun selectionOfWord(session: DocumentSession, word: String, page: Int = 0, nth: Int = 0, at: Offset? = null): SelectionController {
         val selection = selectionOf(session)
-        longPressOn(session, word, page, nth)
+        longPressOn(session, word, page, nth, at)
         compose.waitFor("the selection of $word") { selection.selection?.text == word }
         compose.waitFor("the menu") { compose.present(SelectionTags.MENU) }
         Thread.sleep(700)
@@ -234,9 +246,13 @@ class SelectionHandlesIntermittentRealTouchInstrumentedTest {
      * happens when reading on.
      */
     @Test fun h8_theEndKnobOfALineThatRunsToTheMarginUnderThePageScrubber() {
-        // 40 lines on every page, each running to the right margin and ending in its own word ("ZQ1" ... "ZQ40"): one of them has its knob level with the scrubber's handle, wherever the handle is
+        // 40 lines on every page, each running to the right margin and ending in its own long word ("KraljevoNisCacakUbZQ1" ... "ZQ40"): one of them has its knob level with the scrubber's handle,
+        // wherever the handle is. The word is long so that its start lies left of the scrubber's handle also in a 360 dp window, where the end of a short word lies under the handle and a long press
+        // there is the scrubber's (OPPO A38 and OnePlus Nord CE 3 Lite in Test Lab, 2026-12-04: "Timed out waiting for the selection of ZQ3"; tk-a1e81814824e). "Ub" makes up for the three spaces
+        // the word took in: without it the line ended 12 pt short and its knob was left of the scrubber's handle on pdf-phone (411 dp), so the test skipped there
+        fun last(line: Int) = "KraljevoNisCacakUbZQ$line"
         val raw: (Int) -> String = { _ ->
-            "BT /F1 14 Tf 18 TL 12 820 Td " + (1..40).joinToString(" T* ") { "(Cacak Cuprija Djurdjevdan Sabac Zabalj Ljig Valjevo Uzice Kraljevo Nis Cacak ZQ$it) Tj" } + " ET"
+            "BT /F1 14 Tf 18 TL 12 820 Td " + (1..40).joinToString(" T* ") { "(Cacak Cuprija Djurdjevdan Sabac Zabalj Ljig Valjevo Uzice ${last(it)}) Tj" } + " ET"
         }
         compose.withOpenDocument(context, SearchSelectSupport.small(6, width = 595, height = 842, fontPt = 14, raw = raw) { "x" }) { session ->
             // the middle of the page at the middle of the window: its 40 lines are all around the scrubber's handle
@@ -249,7 +265,7 @@ class SelectionHandlesIntermittentRealTouchInstrumentedTest {
             var best = 1
             var bestDistance = Float.MAX_VALUE
             for (line in 1..40) {
-                val r = compose.wordRect(session, "ZQ$line", page = 2)
+                val r = compose.wordRect(session, last(line), page = 2)
                 val p = compose.screenPointOf(session, 2, r.right, r.bottom)
                 val d = kotlin.math.abs(p.y + 8f * density - (handle.top + handle.bottom) / 2f)
                 if (d < bestDistance) {
@@ -257,7 +273,16 @@ class SelectionHandlesIntermittentRealTouchInstrumentedTest {
                     bestDistance = d
                 }
             }
-            val selection = selectionOfWord(session, "ZQ$best", page = 2)
+            // the long press lands on the part of the word that is left of the scrubber's handle (a touch in the handle's box is the scrubber's); none in this window: skip, saying so
+            val word = compose.wordRect(session, last(best), page = 2)
+            val wordStart = compose.screenPointOf(session, 2, word.left, word.centre.y)
+            val wordEnd = compose.screenPointOf(session, 2, word.right, word.centre.y)
+            val margin = 4f * density
+            val pressRight = if (wordStart.y >= handle.top - margin && wordStart.y <= handle.bottom + margin) minOf(wordEnd.x, handle.left - margin) else wordEnd.x
+            org.junit.Assume.assumeTrue(
+                "no point of ${last(best)} lies left of the scrubber's handle $handle in this window (the word runs from x=${wordStart.x.toInt()} to ${wordEnd.x.toInt()})", pressRight - wordStart.x >= margin,
+            )
+            val selection = selectionOfWord(session, last(best), page = 2, at = Offset((wordStart.x + pressRight) / 2f, wordStart.y))
             val knobNow = knob(session, selection, start = false)
             val h = scrubberBox()!!
             val covered = h.contains(knobNow)
@@ -283,19 +308,144 @@ class SelectionHandlesIntermittentRealTouchInstrumentedTest {
         }
     }
 
+    /**
+     * The search open with the keyboard up leaves the page area a short strip: on a Galaxy S9 (360 x 740 dp) the selection's card was drawn over the selected word and both handles, so neither could be
+     * dragged (Test Lab, 2026-12-07; reproduced at 360 x 760 dp). The word is near the top of the strip here: the card must be clear of it and of both knobs, and the end handle must still be taken.
+     */
     @Test fun h6_withTheSearchOpenAndItsMarksOnThePage() {
         compose.withOpenDocument(context, doc(3)) { session ->
-            val search = searchOf(session)
-            InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                search.open()
-                search.model.setQuery("Sabac")
-            }
-            compose.waitFor("the search marks") { search.model.state.hits.isNotEmpty() && !search.model.state.searching }
-            Thread.sleep(800)
-            val selection = selectionOfWord(session, "Cuprija")
+            searchFor(session, "Sabac")
+            val selection = selectionOfWordAtRest(session, "Cuprija")
+            saveScreenshot("h6-card-near-the-top")
+            assertTheCardIsClearOfTheSelection(session, selection, "with the search open, the word near the top")
             val (grew, what) = grabAndStretch(session, selection, startHandle = false, dxDp = 60f)
             report("H6: with the search open the handle was ${if (grew) "TAKEN" else "NOT taken"}: $what")
             assertTrue("with the search open the end handle was not taken: $what", grew)
+        }
+    }
+
+    /**
+     * The same strip with the word in its middle (the word on page 2, centred with the viewer's own call, the one the search uses): on a short screen the whole card fits neither above nor below it, so the card is cut to the room
+     * there is and scrolls. It must still be clear of the word and both knobs, the end handle must be taken, and the last action must still be reached.
+     */
+    @Test fun h6b_withTheSearchOpenAndTheWordInTheMiddleOfWhatIsLeft() {
+        compose.withOpenDocument(context, doc(3)) { session ->
+            searchFor(session, "Sabac")
+            val word = compose.wordRect(session, "Cuprija", page = 1)
+            compose.blockingWithClock { app().viewerStates.peek(MAIN_WINDOW)!!.centerOn(session, 1, word.left, word.top, word.right, word.bottom) }
+            val selection = selectionOfWordAtRest(session, "Cuprija", page = 1)
+            saveScreenshot("h6b-card-word-in-the-middle")
+            assertTheCardIsClearOfTheSelection(session, selection, "with the search open, the word in the middle")
+            // read before the card is scrolled: whether it was cut, and that its first action is whole in it (a row is taller at a large text size)
+            val cut = rowsAreCut()
+            val rows = compose.onNodeWithTag(SelectionTags.MENU).fetchSemanticsNode().boundsInRoot
+            val first = compose.onNodeWithTag(SelectionTags.action(SelectionActionId.Copy)).fetchSemanticsNode()
+            assertTrue("the first action is whole in the card: ${first.size.height} px of it, ${first.boundsInRoot.height} px in view", first.boundsInRoot.height >= first.size.height - 1 && first.boundsInRoot.bottom <= rows.bottom + 1)
+            compose.onNodeWithTag(SelectionTags.action(SelectionActionId.SelectAllOnPage)).performScrollIfItScrolls().assertIsDisplayed()
+            val (grew, what) = grabAndStretch(session, selection, startHandle = false, dxDp = 60f)
+            report("H6b: the word in the middle, the handle was ${if (grew) "TAKEN" else "NOT taken"}: $what")
+            assertTrue("with the search open and the word in the middle the end handle was not taken: $what", grew)
+            // and the card IS cut here, or this test said nothing about the cut: on a phone up to 800 dp tall the whole card cannot fit; a taller screen has room for it and the cut is not exercised there
+            val height = context.resources.configuration.screenHeightDp
+            if (height <= 800) assertTrue("on a screen $height dp tall the card is cut and its rows scroll", cut)
+            else assumeTrue("the whole card fits on this screen ($height dp tall): the cut card is not exercised here", cut)
+        }
+    }
+
+    /**
+     * K6 (day 8, h6b's picture on the S9): the card, docked above the word, reached the window's end edge and lay on part of the page scrubber's handle. The card keeps the scrubber's column clear, and the
+     * search's own previous and next buttons, and every one of its rows can still be reached.
+     */
+    @Test fun h6c_theCardKeepsClearOfThePageScrubberAndTheSearchButtons() {
+        compose.withOpenDocument(context, doc(3)) { session ->
+            searchFor(session, "Sabac")
+            val word = compose.wordRect(session, "Cuprija", page = 1)
+            compose.blockingWithClock { app().viewerStates.peek(MAIN_WINDOW)!!.centerOn(session, 1, word.left, word.top, word.right, word.bottom) }
+            selectionOfWordAtRest(session, "Cuprija", page = 1)
+            saveScreenshot("h6c-card-and-scrubber")
+            // the tagged node is the card's rows; the card itself is 8 dp wider on every side
+            val rows = menuBox() ?: throw AssertionError("there is no card")
+            val card = Box(rows.left - 8f * density, rows.top - 8f * density, rows.right + 8f * density, rows.bottom + 8f * density)
+            val handle = scrubberBox() ?: throw AssertionError("there is no page scrubber: nothing for the card to keep clear of")
+            fun at(b: Box) = "(${b.left.toInt()},${b.top.toInt()})-(${b.right.toInt()},${b.bottom.toInt()})"
+            assertTrue("the card ${at(card)} reaches into the page scrubber's column (its handle ${at(handle)})", card.right <= handle.left + 1f || card.left >= handle.right - 1f)
+            for (tag in listOf(SearchTags.PREVIOUS, SearchTags.NEXT)) {
+                val button = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+                val meets = button.right > card.left && button.left < card.right && button.bottom > card.top && button.top < card.bottom
+                assertTrue("the card ${at(card)} lies on the search's button $tag at $button", !meets)
+            }
+            val shown = SelectionActionId.entries.filter { compose.onAllNodesWithTag(SelectionTags.action(it)).fetchSemanticsNodes().isNotEmpty() }
+            assertTrue("the card has its actions: $shown", SelectionActionId.Copy in shown && SelectionActionId.SelectAllOnPage in shown)
+            for (action in shown) compose.onNodeWithTag(SelectionTags.action(action)).performScrollIfItScrolls().assertIsDisplayed()
+        }
+    }
+
+    /** Whether the card's rows have something to scroll to: the card was cut. */
+    private fun rowsAreCut(): Boolean = compose.onAllNodes(hasAnyAncestor(hasTestTag(SelectionTags.MENU)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true)
+        .fetchSemanticsNodes().any { it.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0f }
+
+    private fun SemanticsNodeInteraction.performScrollIfItScrolls(): SemanticsNodeInteraction = also { runCatching { it.performScrollTo() } }
+
+    private fun searchFor(session: DocumentSession, query: String): SearchController {
+        val search = searchOf(session)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            search.open()
+            search.model.setQuery(query)
+        }
+        compose.waitFor("the search marks") { search.model.state.hits.isNotEmpty() && !search.model.state.searching }
+        Thread.sleep(800)
+        return search
+    }
+
+    /**
+     * Long-presses [word] once it is still: with the search just opened the keyboard comes up and the match is brought into view, and a finger aimed at where the word was selects nothing (day 6's one try on
+     * `pdf-phone-360`). The press is made again if it was lost (it selects the same word if it did land).
+     */
+    private fun selectionOfWordAtRest(session: DocumentSession, word: String, page: Int = 0): SelectionController {
+        val selection = selectionOf(session)
+        val rect = compose.wordRect(session, word, page)
+        fun point() = compose.screenPointOf(session, page, rect.centre.x, rect.centre.y)
+        compose.waitFor("page ${page + 1} to be on the screen") { runCatching { point() }.isSuccess }
+        var last = point()
+        var still = 0
+        val end = System.currentTimeMillis() + 15_000
+        while (still < 3 && System.currentTimeMillis() < end) {
+            Thread.sleep(300)
+            compose.waitForIdle()
+            val now = point()
+            still = if ((now - last).getDistance() < 1f) still + 1 else 0
+            last = now
+        }
+        TouchRetry.until(compose, "a long press on $word", waitMillis = 6_000, touch = {
+            val p = point()
+            longPressOn(session, word, page, at = p)
+            "at ${p.x.toInt()},${p.y.toInt()}"
+        }, effect = { selection.selection?.text == word })
+        compose.waitFor("the menu") { compose.present(SelectionTags.MENU) }
+        Thread.sleep(700)
+        return selection
+    }
+
+    /** SH-07's card meets neither handle's knob (a circle of 8 dp under its line) nor any line of the selected text, as they are on the screen now. */
+    private fun assertTheCardIsClearOfTheSelection(session: DocumentSession, selection: SelectionController, where: String) {
+        // the tagged node is the card's rows; the card itself is 8 dp wider on every side
+        val rows = menuBox() ?: throw AssertionError("$where: there is no card")
+        val card = Box(rows.left - 8f * density, rows.top - 8f * density, rows.right + 8f * density, rows.bottom + 8f * density)
+        fun meets(left: Float, top: Float, right: Float, bottom: Float) = right > card.left && left < card.right && bottom > card.top && top < card.bottom
+        val radius = 8f * density
+        for (start in listOf(true, false)) {
+            val k = knob(session, selection, start)
+            assertTrue("$where: the card $card meets the ${if (start) "start" else "end"} knob at (${k.x.toInt()},${k.y.toInt()})", !meets(k.x - radius, k.y - radius, k.x + radius, k.y + radius))
+        }
+        for (part in selection.selection!!.parts) {
+            for (q in part.quads) {
+                val corners = listOf(q.ulX to q.ulY, q.urX to q.urY, q.llX to q.llY, q.lrX to q.lrY).map { (x, y) -> compose.screenPointOf(session, part.page, x, y) }
+                val left = corners.minOf { it.x }
+                val top = corners.minOf { it.y }
+                val right = corners.maxOf { it.x }
+                val bottom = corners.maxOf { it.y }
+                assertTrue("$where: the card $card lies on the selected text (${left.toInt()},${top.toInt()})-(${right.toInt()},${bottom.toInt()})", !meets(left, top, right, bottom))
+            }
         }
     }
 

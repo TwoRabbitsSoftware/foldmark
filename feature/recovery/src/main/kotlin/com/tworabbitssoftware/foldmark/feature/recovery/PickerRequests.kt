@@ -37,6 +37,10 @@ class PickerRequests(
 
     private var copyRequest: Request<String>? = null
     private var copyName: String = ""
+
+    /** The type the "Save as" picker is asked for (a copy of a file that is not a PDF is of its own type): read by the Activity's contract when it launches the picker. */
+    @Volatile var copyMimeType: String = "application/pdf"
+        private set
     private var copyRequestedAt: Long = 0L
     private var findRequest: Request<String>? = null
 
@@ -80,13 +84,14 @@ class PickerRequests(
     }
 
     /** Asks the user where to save a copy; the address of the new file, or null (cancelled, replaced, closed, or too long). [suggestedName] is the file name offered. */
-    suspend fun pickCopyTarget(suggestedName: String): String? {
+    suspend fun pickCopyTarget(suggestedName: String, mimeType: String = "application/pdf"): String? {
         val request = Request<String>()
         val start: Launchers?
         synchronized(lock) {
             copyRequest?.result?.complete(null) // a newer request replaces an older one that never got its result
             copyRequest = request
             copyName = suggestedName
+            copyMimeType = mimeType
             copyRequestedAt = clock()
             start = launchers
             if (start != null) request.launched = true

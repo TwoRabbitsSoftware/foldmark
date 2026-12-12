@@ -74,11 +74,19 @@ class StoreScreenshotsInstrumentedTest {
     private var demoAllowedBefore: String? = null
     private var sizeChanged = false
 
+    /**
+     * Set once [setUp] is past its emulator check, before it changes anything. JUnit runs [tearDown] also when the check SKIPPED the test (an assumption in `@Before`),
+     * and a skipped test must change nothing on the phone: without this, the tearDown of a skip on a real Pixel 9 unfroze the screen turn and the phone turned to
+     * landscape for the classes after it (Test Lab, 2026-12-03, matrix-3p7lmtd0ao1j0: TalkBackFlowsM7bTest found no top bar; tk-468cb7458c18).
+     */
+    private var changing = false
+
     private fun shell(command: String): String =
         instrumentation.uiAutomation.executeShellCommand(command).use { fd -> java.io.FileInputStream(fd.fileDescriptor).readBytes().toString(Charsets.UTF_8) }
 
     @Before fun setUp() {
         DeviceKind.assumeEmulator("turns the display size, the screen turn, the night mode and the text size, and shows a demo status bar")
+        changing = true
         val config = context.resources.configuration
         wideWindow = config.screenWidthDp >= 600 && config.screenHeightDp >= 480
         resetApp(compose)
@@ -104,6 +112,8 @@ class StoreScreenshotsInstrumentedTest {
     }
 
     @After fun tearDown() {
+        // a skipped test changed nothing: no screen-turn unfreeze, no demo-mode broadcast, no device_state reset, no resetApp
+        if (!changing) return
         runCatching { demoMode(false) }
         runCatching { if (sizeChanged) shell("wm size reset") }
         runCatching { instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE) }
@@ -162,6 +172,7 @@ class StoreScreenshotsInstrumentedTest {
         withDocument(StoreSamples.report(), REPORT_NAME) { session ->
             enterAnnotateMode()
             drawPenAndHighlighterPen(session)
+            awaitMarksOnThePage(session, marks = 2)
             shot("phone-03-drawing")
         }
     }
@@ -267,7 +278,7 @@ class StoreScreenshotsInstrumentedTest {
             choose(ToolKind.Highlight)
             highlightFirstLine(session)
             compose.onNodeWithTag(AnnotateTags.DONE).performClick()
-            compose.waitFor("the reading screen") { compose.present(AnnotateTags.ENTER) }
+            compose.waitFor("the reading screen") { compose.readingBarShown() }
             compose.waitFor("the Save button") { compose.present(RecoveryTags.SAVE_BUTTON) }
             compose.onNodeWithTag(RecoveryTags.SAVE_BUTTON).performClick()
             compose.waitFor("Saved just now") { textOf(RecoveryTags.STATUS).contains("Saved") }
@@ -299,6 +310,7 @@ class StoreScreenshotsInstrumentedTest {
             enterAnnotateMode()
             choose(ToolKind.Highlight)
             highlightFirstLine(session, "long", "over")
+            awaitMarksOnThePage(session, marks = 1)
             shot("fold-02-annotate")
         }
     }
@@ -308,6 +320,27 @@ class StoreScreenshotsInstrumentedTest {
     private fun shot(name: String) {
         compose.waitForIdle()
         saveScreenshot("store-$name")
+    }
+
+    /**
+     * Waits until the screen shows the [marks] just made on page 1, so that no picture is taken between a mark and the page's new picture (it then lacked the highlight, or showed the highlighter stroke twice:
+     * the live copy over the saved one; tk-c6e419fc0478). The app says when: the page has had that many changes, the viewer has drawn its newest picture, and the ink layer holds no copy of its own. The screen
+     * can be a frame behind the app, so the pictures of it are then taken until two in a row are the same.
+     */
+    private fun awaitMarksOnThePage(session: DocumentSession, marks: Int) {
+        compose.waitFor("page 1 drawn with its $marks marks") {
+            val changes = session.pageRevisions.value[0] ?: 0
+            changes >= marks && session.pageRevisionsDrawn.value[0] == changes && (app().inkOverlays[MAIN_WINDOW]?.strokesHeldForPicture ?: 0) == 0
+        }
+        var last = instrumentation.uiAutomation.takeScreenshot()
+        repeat(25) {
+            Thread.sleep(200)
+            compose.waitForIdle()
+            val now = instrumentation.uiAutomation.takeScreenshot()
+            if (now.sameAs(last)) return
+            last = now
+        }
+        throw AssertionError("the screen did not stand still after the page was drawn")
     }
 
     private fun waitUntil(what: String, millis: Long = 60_000, condition: () -> Boolean) {
@@ -369,10 +402,7 @@ class StoreScreenshotsInstrumentedTest {
     }
 
     private fun enterAnnotateMode() {
-        compose.waitFor("the Annotate button to be usable") {
-            compose.present(AnnotateTags.ENTER) && !compose.onNodeWithTag(AnnotateTags.ENTER).fetchSemanticsNode().config.contains(SemanticsProperties.Disabled)
-        }
-        compose.onNodeWithTag(AnnotateTags.ENTER).performClick()
+        compose.enterAnnotateModeThroughTheMenu()
         compose.waitFor("the tools") { compose.present(AnnotateTags.TOOL_ROW) || compose.present(AnnotateTags.RAIL) }
         settlePage()
     }

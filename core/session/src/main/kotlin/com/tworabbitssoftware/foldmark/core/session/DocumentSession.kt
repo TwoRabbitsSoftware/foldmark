@@ -487,24 +487,23 @@ class DocumentSession(
                 var opened = result as? OpenResult.Opened
                 // a file that is not a PDF has no journal to put into it: it is read-only and nothing is replayed, held back or asked (F-98)
                 if (opened != null && opened.kind != DocumentKind.Pdf) opened = null
-                val heldForTheQuestion = if (opened != null && replayJournal && askBeforeReplay) askedEntries() else emptyList()
-                if (opened != null && heldForTheQuestion.isNotEmpty()) {
-                    // D-03 (technical-approach section 4, "Replay at open is opt-in", cycle 23): a FRESH open does not replay. The entries stay in the journal, unreplayed and counted,
-                    // and the document is read-only until the question is answered (editing and Save wait, a reload or a swap never replays them): Restore replays them, Discard drops them.
-                    setHeldBack(heldForTheQuestion, readOnly = true, copyIsGone = false)
-                    _awaitingAnswer.value = true
-                } else if (opened != null && !replayJournal) {
+                if (opened != null && !replayJournal) {
                     // The caller knows the journal does not belong to this file (its working copy is gone): nothing is replayed, the document is read-only.
                     // The file is the user's, which holds the entries up to the saved mark (or the pending one), not up to the base mark.
                     setHeldBack(heldEntries(copyIsGone = true), readOnly = true, copyIsGone = true)
                 } else if (opened != null) {
-                    var replayed = replayOrClose(opened.handle) { edits.entriesAfterBase() }
+                    // D-03 (technical-approach section 4, "Replay at open is opt-in", cycle 23): a FRESH open does not replay what is **not saved**. Those entries stay in the journal, unreplayed and counted, and the
+                    // document is read-only until the question is answered (editing and Save wait, a reload or a swap never replays them): Restore replays them, Discard drops them. What a save already put into the
+                    // user's file (up to its mark, when the swap never came) is never asked about: it is put back at once, as at every other open.
+                    val heldForTheQuestion = if (askBeforeReplay) askedEntries() else emptyList()
+                    val replay: suspend () -> List<EditJournalEntry> = { if (heldForTheQuestion.isEmpty()) edits.entriesAfterBase() else savedAfterBase() }
+                    var replayed = replayOrClose(opened.handle, replay)
                     if (!replayed && lastReplayFailure is EngineDiedException) {
                         // The engine died during the replay: that is not the file's fault. The file is opened again (a new engine process) and the replay is tried
                         // once more, before the document goes read-only.
                         result = openWithOneRetry(source, password)
                         opened = result as? OpenResult.Opened
-                        replayed = opened == null || replayOrClose(opened.handle) { edits.entriesAfterBase() }
+                        replayed = opened == null || replayOrClose(opened.handle, replay)
                     }
                     if (!replayed) {
                         // The journal cannot be put into this file (it has fewer pages than an entry needs, the engine refused...). That must not end the open as
@@ -512,6 +511,9 @@ class DocumentSession(
                         // is accepted, so nothing can be saved over entries the file does not hold. The entries stay in the journal.
                         result = openWithOneRetry(source, password)
                         if (result is OpenResult.Opened) setHeldBack(heldEntries(copyIsGone = false), readOnly = true, copyIsGone = false)
+                    } else if (opened != null && heldForTheQuestion.isNotEmpty()) {
+                        setHeldBack(heldForTheQuestion, readOnly = true, copyIsGone = false)
+                        _awaitingAnswer.value = true
                     }
                 }
                 apply(result, source, password)
@@ -677,9 +679,20 @@ class DocumentSession(
      */
     val awaitingAnswer: StateFlow<Boolean> = _awaitingAnswer.asStateFlow()
 
-    /** The entries after the base mark that a fresh open holds for D-03: none when the journal cannot be read (then the ordinary open decides). */
+    /** The seq up to which a save has put the journal into the user's file: the later of the saved mark and the "saved but not swapped" mark. */
+    private suspend fun savedInTheFile(): Long = maxOf(edits.savedUpToSeq.value, edits.savedNotSwappedUpTo() ?: 0L)
+
+    /** What a save put into the user's file but the base does not hold yet (the swap never came): put into the document without asking. */
+    private suspend fun savedAfterBase(): List<EditJournalEntry> {
+        val saved = savedInTheFile()
+        return edits.entriesAfterBase().filter { it.seq <= saved }
+    }
+
+    /**
+     * The entries a fresh open holds for D-03: the unsaved ones, those after the base mark **and** after every saved mark. None when the journal cannot be read (then the ordinary open decides).
+     */
     private suspend fun askedEntries(): List<EditJournalEntry> = try {
-        edits.entriesAfterBase()
+        edits.entriesAfter(maxOf(edits.baseUpToSeq.value, savedInTheFile()))
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
@@ -772,8 +785,16 @@ class DocumentSession(
         if (!readOnly || entries.isEmpty()) _awaitingAnswer.value = false
     }
 
-    /** The entries a reload or a swap puts into a new document: after the base mark, and none while the document is read-only (they would fail again). */
-    private fun List<EditJournalEntry>.replayable(): List<EditJournalEntry> = if (_readOnly.value || _fileReadOnly.value) emptyList() else this
+    /**
+     * The entries a reload puts into the new document: after the base mark. While D-03's question is up, only what a save already put into the user's file (never the held ones); none while the document is read-only for
+     * another reason (they would fail again).
+     */
+    private suspend fun entriesForTheReload(): List<EditJournalEntry> = when {
+        _fileReadOnly.value -> emptyList()
+        _awaitingAnswer.value -> savedAfterBase()
+        _readOnly.value -> emptyList()
+        else -> edits.entriesAfterBase()
+    }
 
     /**
      * D-11 / D-03's "Discard": throws away the entries after the later of the marks ([EditLedger.discardUnsaved]) and puts the open document back to its
@@ -793,7 +814,8 @@ class DocumentSession(
                 forgetHistory()
                 if (_readOnly.value) {
                     val copyIsGone = readOnlyCopyIsGone
-                    val left = heldEntries(copyIsGone)
+                    // D-03's question held only the unsaved entries (what a save put into the file is in the document already): after the Discard none of those is left
+                    val left = if (_awaitingAnswer.value) askedEntries() else heldEntries(copyIsGone)
                     // The displayed count is what the opened file lacks. But read-only ends only when a reload could not replay anything the file already holds:
                     // with a missing copy the opened file is the user's, which holds the entries up to F = max(saved, pending), while a reload replays everything
                     // after the BASE mark. So read-only ends only when nothing is left after min(base, F) either (the reviewer's MAJ-1: saved 1, base 1,
@@ -1077,6 +1099,9 @@ class DocumentSession(
 
     /** The annotations on [page] under the point ([x], [y]) in PDF points, topmost first, other apps' too (F-43). Empty for none. */
     suspend fun annotationsAt(page: Int, x: Float, y: Float): List<AnnotationInfo> = withEngine { engine.annotationsAt(it, page, x, y) }
+
+    /** Every annotation of [page], in the order the page draws them (the last on top), other apps' too (F-43, "Marks on this page"). Empty for none. */
+    suspend fun annotationsOn(page: Int): List<AnnotationInfo> = withEngine { engine.annotationsOn(it, page) }
 
     /** The annotation named [id] on any page, or null when the document has none by that id. */
     suspend fun annotation(id: AnnotationId): AnnotationInfo? = withEngine { engine.annotation(it, id) }
@@ -1372,11 +1397,12 @@ class DocumentSession(
      * of the history (F-45). **What the field held is read from the engine in the same step**, so the entry's opposite puts exactly that back. Returns null when the field already holds [value] (nothing
      * changed, nothing journaled). Throws an `IOException` (nothing changed, nothing journaled) when the field is not on the page, is read-only, the text is longer than its limit or [value] is not one of
      * its choices; use [FormFields.fit] first to keep what fits and tell the person why. An edit like any other: it waits during a manual Save and refuses while the document is read-only.
+     * [alsoOn] are the other pages with a box of the field (K27): they are drawn again after the entry, its undo and its redo, as the page is ([EditOp.SetField.alsoOn]).
      */
-    suspend fun setField(page: Int, field: FormFieldId, value: String): EditJournalEntry? = edit { handle ->
+    suspend fun setField(page: Int, field: FormFieldId, value: String, alsoOn: List<Int> = emptyList()): EditJournalEntry? = edit { handle ->
         val now = engine.formFields(handle, page).firstOrNull { it.id == field } ?: throw IOException("There is no field $field on page ${page + 1}")
         if (now.value == value) return@edit null
-        val op = EditOp.SetField(page, field, now.value, value)
+        val op = EditOp.SetField(page, field, now.value, value, alsoOn.filter { it != page }.distinct())
         Planned(op, { engine.applyOp(it, op, annotationObjects) }) { remember(op) }
     }
 
@@ -1691,7 +1717,7 @@ class DocumentSession(
                                 return
                             }
                             // The edit layer gets its turn while the state is still Reloading: it puts the unsaved edits back into the new document.
-                            val hookFailure = runReloadHook(r.handle) { edits.entriesAfterBase().replayable() }
+                            val hookFailure = runReloadHook(r.handle) { entriesForTheReload() }
                             if (hookFailure != null || closed) {
                                 closeQuietly(r.handle)
                                 live = null

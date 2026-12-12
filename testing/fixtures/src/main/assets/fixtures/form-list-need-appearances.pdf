@@ -1,0 +1,66 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R] /DA (/Helv 11 Tf 0 g) /DR << /Font << /F1 5 0 R /Helv 5 0 R >> >> /NeedAppearances true >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R /Helv 5 0 R >> >> /Contents 9 0 R /Annots [7 0 R 8 0 R] >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R /Helv 5 0 R >> >> /Contents 10 0 R >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /FT /Ch /Ff 2097152 /T (towns) /TU (Towns) /DA (/Helv 11 Tf 0 g) /Opt [(Valjevo) <FEFF01600061006200610063> (Kragujevac) <FEFF004E00690161>] /Kids [7 0 R 8 0 R] >>
+endobj
+7 0 obj
+<< /Type /Annot /Subtype /Widget /Parent 6 0 R /Rect [50 400 200 470] /F 4 /P 3 0 R /MK << /BC [0] >> >>
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /Widget /Parent 6 0 R /Rect [250 400 400 470] /F 4 /P 3 0 R /MK << /BC [0] >> >>
+endobj
+9 0 obj
+<<  /Length 111 >>
+stream
+0.5 w 0 G
+BT /F1 9 Tf 0 g
+1 0 0 1 50 475 Tm (Towns, in two boxes) Tj
+ET
+50 400 150 70 re S
+250 400 150 70 re S
+
+endstream
+endobj
+10 0 obj
+<<  /Length 66 >>
+stream
+0.5 w 0 G
+BT /F1 9 Tf 0 g
+1 0 0 1 50 475 Tm (A second page) Tj
+ET
+
+endstream
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000015 00000 n 
+0000000184 00000 n 
+0000000247 00000 n 
+0000000407 00000 n 
+0000000546 00000 n 
+0000000643 00000 n 
+0000000825 00000 n 
+0000000945 00000 n 
+0000001066 00000 n 
+0000001229 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R >>
+startxref
+1347
+%%EOF

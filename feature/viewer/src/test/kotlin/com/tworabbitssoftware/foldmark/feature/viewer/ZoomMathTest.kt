@@ -214,6 +214,11 @@ class VisibleCellsTest {
 class DocumentMenuOrderTest {
     private fun row(id: DocumentMenuRowId) = DocumentMenuRow(id, id.name, id.name, true, null) {}
 
+    @Test fun `Annotate is the first row, whatever order the rows were given in`() {
+        val given = listOf(DocumentMenuRowId.Help, DocumentMenuRowId.Annotate, DocumentMenuRowId.SaveACopy)
+        assertEquals(listOf(DocumentMenuRowId.Annotate, DocumentMenuRowId.SaveACopy, DocumentMenuRowId.Zoom, DocumentMenuRowId.Help), orderedMenuRows(given.map { row(it) }))
+    }
+
     @Test fun `with no contributions only the Zoom row is shown`() {
         assertEquals(listOf(DocumentMenuRowId.Zoom), orderedMenuRows(emptyList()))
     }

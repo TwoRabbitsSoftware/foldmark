@@ -59,7 +59,7 @@ class SettingsData(private val app: FoldmarkApp) : SettingsActions {
     private fun read(): SettingsState {
         val (files, bytes) = draftsFlow.value
         return SettingsState(
-            authorName = prefs.authorName, rememberPosition = prefs.rememberPosition, defaultZoom = prefs.defaultZoom, askBeforeLinks = prefs.askBeforeLinks, drawWithStylusOnly = prefs.drawWithStylusOnly, saveAutomatically = prefs.saveAutomatically,
+            authorName = prefs.authorName, rememberPosition = prefs.rememberPosition, defaultZoom = prefs.defaultZoom, askBeforeLinks = prefs.askBeforeLinks, pageColors = prefs.pageColors, keepScreenOn = prefs.keepScreenOn, drawWithStylusOnly = prefs.drawWithStylusOnly, saveAutomatically = prefs.saveAutomatically,
             savedSignatures = signatureCounts.first, savedInitials = signatureCounts.second, rememberRecent = prefs.remember, colourMode = prefs.colourMode, colourTheme = prefs.colourTheme,
             wallpaperAvailable = FoldmarkTheme.wallpaperAvailable, draftFiles = files, draftBytes = bytes, appVersion = app.helpEnvironment.version,
         )
@@ -101,8 +101,18 @@ class SettingsData(private val app: FoldmarkApp) : SettingsActions {
     }
 
     override fun setRememberPosition(on: Boolean) = write("remember position") { prefs.rememberPosition = on }
+    override fun setKeepScreenOn(on: Boolean) = write("keep screen on") { prefs.keepScreenOn = on }
     override fun setDefaultZoom(zoom: DefaultZoom) = write("default zoom") { prefs.defaultZoom = zoom }
     override fun setAskBeforeLinks(on: Boolean) = write("ask before links") { prefs.askBeforeLinks = on }
+    override fun setPageColors(colors: com.tworabbitssoftware.foldmark.core.model.PageColors) = write("page colours") { prefs.pageColors = colors }
+
+    /** The writes a tap in the Document menu starts off the main thread, in the order of the taps (F-20, NIT-2 of rq-625a6a3fce5f). */
+    private val tapWrites = OrderedWrites(app.appScope)
+
+    /** "Page colours" chosen in the Document menu (SH-04): written off the main thread, behind every choice made before it, so the last tap wins. */
+    fun setPageColorsFromMenu(colors: com.tworabbitssoftware.foldmark.core.model.PageColors) {
+        tapWrites.write { setPageColors(colors) }
+    }
     override fun setAuthorName(text: String) {
         write("author name") { prefs.authorName = text }
         pushAuthorName()

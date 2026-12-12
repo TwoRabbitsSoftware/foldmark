@@ -498,6 +498,9 @@ class FileEditLedgers(
 
     override fun forDocument(id: DocumentId): EditLedger = ledgers.computeIfAbsent(id) { FileEditLedger(it, folderOf(it), io = io) }
 
+    /** For tests that play a process death: the ledgers in memory are dropped, so the next one is read from its files. Nothing is deleted. */
+    fun dropFromMemory() = ledgers.clear()
+
     /**
      * Forgets every journal and mark of every document: the objects and the files. For tests and for a "clear all data" that has first made sure
      * nothing is pending (a pending save's marks are never cleared; that rule is the caller's, see INV-1).

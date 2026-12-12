@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Every ActivityScenario launch of our tests passes through LaunchGuard (the first launch of a run within 30 s; Xiaomi's background-start permission): see LaunchGuard.kt
+com.tworabbitssoftware.foldmark.LaunchGuardActivityInvoker

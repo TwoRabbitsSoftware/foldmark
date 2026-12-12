@@ -245,6 +245,12 @@ interface PdfEngine {
     suspend fun annotationsAt(handle: DocumentHandle, page: Int, x: Float, y: Float): List<AnnotationInfo> =
         throw NotImplementedYet("annotationsAt: this engine cannot read annotations")
 
+    /**
+     * **Every** annotation of [page] (F-43, "Marks on this page"), in the order the page draws them (the last on top), other apps' too; links and widgets are left out, as in [annotationsAt]. Empty when
+     * the page has none. Default body: [NotImplementedYet].
+     */
+    suspend fun annotationsOn(handle: DocumentHandle, page: Int): List<AnnotationInfo> = throw NotImplementedYet("annotationsOn: this engine cannot read annotations")
+
     /** The annotation named [id] (on any page, among the pages' `/Annots` only), or null when the document has none by that id. Its [AnnotationInfo.objectNumber] and [AnnotationInfo.indexOnPage] are filled. */
     suspend fun annotation(handle: DocumentHandle, id: AnnotationId): AnnotationInfo? = throw NotImplementedYet("annotation: this engine cannot read annotations")
 

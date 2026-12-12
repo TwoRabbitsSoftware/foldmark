@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +65,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -77,8 +80,11 @@ import com.tworabbitssoftware.foldmark.core.model.ColourMode
 import com.tworabbitssoftware.foldmark.core.model.AuthorName
 import com.tworabbitssoftware.foldmark.core.model.ColourTheme
 import com.tworabbitssoftware.foldmark.core.model.DefaultZoom
+import com.tworabbitssoftware.foldmark.core.model.PageColors
 import com.tworabbitssoftware.foldmark.ui.design.ColourThemes
 import com.tworabbitssoftware.foldmark.ui.design.FoldmarkTheme
+import com.tworabbitssoftware.foldmark.ui.design.HeldKeyboard
+import com.tworabbitssoftware.foldmark.ui.design.rememberKeyboardAcrossTurns
 import kotlinx.coroutines.launch
 
 /**
@@ -184,6 +190,13 @@ private fun MainPage(
                 }
             }
             SwitchRow(R.string.settings_ask_links, R.string.settings_ask_links_note, state.askBeforeLinks, SettingsTags.ASK_LINKS, actions::setAskBeforeLinks)
+            // F-20: the same stored setting as the Document menu's row (SH-04)
+            ChoiceBlock(stringResource(R.string.settings_page_colours), stringResource(R.string.settings_page_colours_note)) {
+                for ((choice, label) in listOf(PageColors.Normal to R.string.settings_page_colours_normal, PageColors.Dim to R.string.settings_page_colours_dim, PageColors.Night to R.string.settings_page_colours_night)) {
+                    Choice(stringResource(label), selected = state.pageColors == choice, enabled = true, tag = SettingsTags.choice("page_colors", choice.key)) { actions.setPageColors(choice) }
+                }
+            }
+            SwitchRow(R.string.settings_keep_screen_on, R.string.settings_keep_screen_on_note, state.keepScreenOn, SettingsTags.KEEP_SCREEN_ON, actions::setKeepScreenOn)
 
             // ---- Marking up (F-43 the author name, F-84 the stylus; the pressure setting comes with its feature)
             Section(R.string.settings_marking_up)
@@ -539,7 +552,10 @@ private fun AuthorNameRow(current: String, onChange: (String) -> Unit) {
     // What was typed stays as typed, spaces and all: the stored name is the cleaned one, and **our own keep coming back does not replace the field** (a trailing space typed before a pause, "Cacak " and then
     // "Studio", was lost when the cleaned "Cacak" came back and replaced the field, the reviewer's MIN-1). **A change from outside does** (a "Reset all settings" while the cursor is still in the field): the stored
     // name is then none of the names this row handed on.
-    var text by remember { mutableStateOf(current) }
+    // kept through a turn or a fold, with the cursor (06)
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(current, TextRange(current.length))) }
+    val text = field.text
+    val across = rememberKeyboardAcrossTurns() // K10: a turn or a fold gives the keyboard back
     val title = stringResource(R.string.settings_author)
     val note = stringResource(R.string.settings_author_note)
     val latest by rememberUpdatedState(text)
@@ -563,7 +579,7 @@ private fun AuthorNameRow(current: String, onChange: (String) -> Unit) {
         } else {
             inFlight.clear()
             handedOn[0] = AuthorName.clean(current)
-            text = current // changed from outside
+            field = field.copy(text = current) // changed from outside
         }
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { keep() } }
@@ -577,27 +593,29 @@ private fun AuthorNameRow(current: String, onChange: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(SettingsTags.AUTHOR_NAME), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         Text(note, color = colors.muted, fontSize = 14.sp, lineHeight = 20.sp)
-        androidx.compose.foundation.text.BasicTextField(
-            value = text,
-            onValueChange = { text = it },
-            singleLine = true,
-            textStyle = androidx.compose.ui.text.TextStyle(color = colors.text, fontSize = 16.sp),
-            cursorBrush = androidx.compose.ui.graphics.SolidColor(colors.accent),
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { keep() }),
-            decorationBox = { inner ->
-                Box(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).background(colors.field, RoundedCornerShape(12.dp)).border(1.dp, colors.outline, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (text.isEmpty()) Text(stringResource(R.string.settings_author_hint), color = colors.muted, fontSize = 16.sp)
-                    inner()
-                }
-            },
-            modifier = Modifier.fillMaxWidth().onFocusChanged {
-                if (!it.isFocused) keep()
-            }.testTag(SettingsTags.AUTHOR_NAME_INPUT).semantics { contentDescription = title },
-        )
+        HeldKeyboard(across) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = field,
+                onValueChange = { field = it },
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = colors.text, fontSize = 16.sp),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(colors.accent),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { keep() }),
+                decorationBox = { inner ->
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).background(colors.field, RoundedCornerShape(12.dp)).border(1.dp, colors.outline, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (text.isEmpty()) Text(stringResource(R.string.settings_author_hint), color = colors.muted, fontSize = 16.sp)
+                        inner()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().then(across.modifier).onFocusChanged {
+                    if (!it.isFocused) keep()
+                }.testTag(SettingsTags.AUTHOR_NAME_INPUT).semantics { contentDescription = title },
+            )
+        }
     }
 }
 

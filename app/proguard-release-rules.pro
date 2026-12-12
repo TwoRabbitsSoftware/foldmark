@@ -9,3 +9,8 @@
     public static int d(...);
     public static int i(...);
 }
+
+# The viewer's recomposition counter (a guard test's, debug and phoneTest only): R8 removes every call, and with them the class. build-release-bundle.ps1 checks its tag is not left in the bundle.
+-assumenosideeffects class com.tworabbitssoftware.foldmark.feature.viewer.RecompositionProbe {
+    public void hit(java.lang.String);
+}

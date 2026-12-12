@@ -26,6 +26,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.artifex.mupdf.fitz.Document
 import com.tworabbitssoftware.foldmark.feature.viewer.MenuTags
+import com.tworabbitssoftware.foldmark.feature.viewer.NavigationTags
 import com.tworabbitssoftware.foldmark.feature.viewer.ViewerTags
 import com.tworabbitssoftware.foldmark.testing.fixtures.Fixtures
 import org.junit.After
@@ -71,6 +72,11 @@ class ZoomInstrumentedTest {
 
     private val session get() = app().sessions.peek(MAIN_WINDOW)!!
 
+    private companion object {
+        /** How much test-clock time a long press may take to select its word: the phone's own wait (400 ms unless set otherwise) and then the engine's answer. */
+        const val LONG_PRESS_LIMIT_MS = 1_500L
+    }
+
     /** The zoom the session holds (it follows what the page list shows). */
     private val zoom get() = session.place.value.zoom
 
@@ -79,18 +85,28 @@ class ZoomInstrumentedTest {
         assertEquals(expected, zoom, tolerance)
     }
 
-    /** Where the title bar ends on the screen (status bar included), measured from the bar's own container: the ground truth the viewer's padding is checked against. */
+    /**
+     * Where the bars end on the screen: the status bar, the framework's title bar **while it is showing**, and the document's own top bar (the Compose bar that takes the framework's place while a document shows).
+     * The framework's bar is hidden then (MainActivity), and its container is GONE; a gone view keeps the bounds of its last layout, which in a window 600 dp wide or more is the bar's tall size (64 dp: 168 px
+     * on a Pixel Fold's inner screen, 21 px more than the app's own bar of 56 dp), so reading it gave a "bar" that no one sees and failed a page that starts exactly below the visible bar (Test Lab, Pixel Fold,
+     * 2026-12-06, and `pdf-pixelfold`; tk-f08ad7ba2924).
+     */
     private fun barBottomOnScreen(scenario: ActivityScenario<MainActivity>): Int {
         var bottom = 0
         scenario.onActivity { activity ->
-            val content = activity.findViewById<android.view.View>(android.R.id.content)
-            val siblings = content.parent as android.view.ViewGroup
-            val container = (0 until siblings.childCount).map { siblings.getChildAt(it) }.first { it !== content && it.javaClass.name.endsWith("ActionBarContainer") }
-            val location = IntArray(2)
-            container.getLocationOnScreen(location)
-            bottom = location[1] + container.height
+            bottom = androidx.core.view.ViewCompat.getRootWindowInsets(activity.window.decorView)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())?.top ?: 0
+            if (activity.actionBar?.isShowing == true) {
+                val content = activity.findViewById<android.view.View>(android.R.id.content)
+                val siblings = content.parent as android.view.ViewGroup
+                val container = (0 until siblings.childCount).map { siblings.getChildAt(it) }.first { it !== content && it.javaClass.name.endsWith("ActionBarContainer") }
+                val location = IntArray(2)
+                container.getLocationOnScreen(location)
+                bottom = maxOf(bottom, location[1] + container.height)
+            }
         }
-        return bottom
+        // Both callers have a document open, so the app's own top bar must be there: a renamed tag fails here instead of quietly weakening the check.
+        val bar = compose.onNodeWithTag(NavigationTags.TOP_BAR).fetchSemanticsNode()
+        return maxOf(bottom, (bar.positionOnScreen.y + bar.size.height).toInt())
     }
 
     private fun listSize() = compose.onNodeWithTag(ViewerTags.LIST).fetchSemanticsNode().size
@@ -251,9 +267,10 @@ class ZoomInstrumentedTest {
             compose.onNodeWithTag(MenuTags.ZOOM_OUT).assertContentDescriptionEquals("Zoom out")
             compose.onNodeWithTag(MenuTags.ZOOM_IN).assertContentDescriptionEquals("Zoom in")
             compose.onNodeWithTag(MenuTags.BUTTON).assertContentDescriptionEquals("Document menu")
-            // the rows the modules contribute today: Share (WO-12), Settings (WO-13) and Help (WO-14). Every other row nobody contributed is hidden: no dead item. WO-2's row
-            // joins this list when it is contributed.
+            // the rows contributed today: Annotate (the viewer's, first), Save a copy (F-71, for every document), Share (WO-12), Settings (WO-13) and Help (WO-14). Every other row nobody contributed is hidden: no dead item.
             val contributed = setOf(
+                com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId.Annotate,
+                com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId.SaveACopy,
                 com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId.Share, com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId.Settings,
                 com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId.Help,
             )
@@ -353,13 +370,50 @@ class ZoomInstrumentedTest {
             val x = (screen.x + xPt * node.size.width / size.widthPt).roundToInt()
             val y = (screen.y + yPt * node.size.height / size.heightPt).roundToInt()
             // A real touch through the system, so a title bar or status bar over the page would take it: the page starts below the bars.
-            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("input swipe $x $y $x $y 1500").close()
+            longPressUntilSelected(x, y)
             waitFor(15_000) { compose.onAllNodesWithTag(HIGHLIGHT_ACTION).fetchSemanticsNodes().isNotEmpty() }
             assertTrue("the first line of page 1 starts below the bars: y=${screen.y}", screen.y >= 0f)
         }
     }
 
     private fun runBlockingPageSize() = compose.blockingWithClock { session.pageSize(0) }
+
+    /**
+     * A real finger that goes down at ([x], [y]), stays until the app has begun a selection, then lifts. The app times the long press on the Compose test clock, which moves only while the test waits, and
+     * more slowly than the wall clock when a frame is expensive: with `input swipe` held for a fixed 1500 ms the finger lifted before the long press was due on the unfolded fold, and the app saw a tap
+     * (K11, tk-fc7da6e06a05). No selection within 15 s of holding still fails.
+     *
+     * The 15 s only says that the long press came at all. That it did not come late is read from the test clock, the app's own: more than [LONG_PRESS_LIMIT_MS] of it fails too (NIT-1 of rq-dffd16c583a0).
+     */
+    private fun longPressUntilSelected(x: Int, y: Int) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val selection = selectionOf(session)
+        val downTime = android.os.SystemClock.uptimeMillis()
+        fun send(action: Int, mustBeTaken: Boolean = true) {
+            val properties = arrayOf(android.view.MotionEvent.PointerProperties().also { it.id = 0; it.toolType = android.view.MotionEvent.TOOL_TYPE_FINGER })
+            val coordinates = arrayOf(android.view.MotionEvent.PointerCoords().also { it.x = x.toFloat(); it.y = y.toFloat(); it.pressure = 1f; it.size = 0.1f })
+            val event = android.view.MotionEvent.obtain(downTime, android.os.SystemClock.uptimeMillis(), action, 1, properties, coordinates, 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
+            try {
+                val taken = automation.injectInputEvent(event, true)
+                if (mustBeTaken) assertTrue("the system took the injected event", taken)
+            } finally {
+                event.recycle()
+            }
+        }
+        val testClock = compose.mainClock.currentTime
+        send(android.view.MotionEvent.ACTION_DOWN)
+        var up = false
+        try {
+            waitFor(15_000) { selection.selection != null }
+            val taken = compose.mainClock.currentTime - testClock
+            android.util.Log.i("FOLDMARK-LONGPRESS", "selected after ${android.os.SystemClock.uptimeMillis() - downTime} ms of holding, $taken ms of the test clock")
+            send(android.view.MotionEvent.ACTION_UP)
+            up = true
+            assertTrue("the long press selected after $taken ms of the test clock; at most $LONG_PRESS_LIMIT_MS", taken <= LONG_PRESS_LIMIT_MS)
+        } finally {
+            if (!up) send(android.view.MotionEvent.ACTION_CANCEL, mustBeTaken = false)
+        }
+    }
 
     @Test fun thePageStartsBelowTheStatusBarAndTheTitleBar() {
         launch().use { scenario ->
@@ -402,7 +456,7 @@ class ZoomInstrumentedTest {
                         val x = screen.x + xx * width
                         val y = screen.y + yy * height
                         if (x in 0f..app().resources.displayMetrics.widthPixels.toFloat() && y in 0f..app().resources.displayMetrics.heightPixels.toFloat()) {
-                            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("input swipe ${x.roundToInt()} ${y.roundToInt()} ${x.roundToInt()} ${y.roundToInt()} 1500").close()
+                            longPressUntilSelected(x.roundToInt(), y.roundToInt())
                             found = true
                             break@outer
                         }
@@ -478,7 +532,7 @@ class ZoomInstrumentedTest {
                 }
             }
             assertTrue("a word was found on screen that the old zoom would not have found", expected != null)
-            ui.executeShellCommand("input swipe $pressX $pressY $pressX $pressY 1500").close()
+            longPressUntilSelected(pressX, pressY)
             waitFor(15_000) { compose.onAllNodesWithTag(HIGHLIGHT_ACTION).fetchSemanticsNodes().isNotEmpty() }
             val said = selectionOf(app().sessions.peek(MAIN_WINDOW)!!).selected?.text
             assertTrue("the word under the finger ($expected) is the one selected: $said", said != null && said.contains(expected!!))
@@ -599,6 +653,46 @@ class ZoomInstrumentedTest {
         RealTouch.shell("input swipe $fromX ${middleY()} $toX ${middleY()} $millis")
     }
 
+    /**
+     * A finger that goes down at [fromX], moves [distancePx] to the left in [millis] ms in [steps] moves and lifts where it is, at the height of the window's middle, **with the times of its events
+     * set by the test**. The system's `input swipe` of 300 px in 80 ms took its times from the clock as it sent each event; in this class on the wide windows (`pdf-fold`, `pdf-pixelfold`) the page was
+     * seen to move once, 118 to 146 px, within the first 90 ms and then to stand still: it never followed the finger the 300 px and there was no fling (a log of the page's place every 40 ms; the
+     * fling code and the window were not at fault: with the times set here the page follows the finger the 300 px and the fling carries it about 1000 px on after the lift, on `pdf-phone`,
+     * `pdf-fold` and `pdf-pixelfold`; tk-8e201a4a0455). The finger's speed is the same on every window, whatever the time each event takes to be handled (each is sent once the one before it has been handled).
+     */
+    private fun fastSwipeLeft(fromX: Int, distancePx: Int, millis: Long, steps: Int = 8) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val y = middleY().toFloat()
+        val downTime = android.os.SystemClock.uptimeMillis()
+        fun send(action: Int, x: Float, eventTime: Long, mustBeTaken: Boolean = true) {
+            val properties = arrayOf(android.view.MotionEvent.PointerProperties().also { it.id = 0; it.toolType = android.view.MotionEvent.TOOL_TYPE_FINGER })
+            val coordinates = arrayOf(android.view.MotionEvent.PointerCoords().also { it.x = x; it.y = y; it.pressure = 1f; it.size = 0.1f })
+            val event = android.view.MotionEvent.obtain(downTime, eventTime, action, 1, properties, coordinates, 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
+            try {
+                val taken = automation.injectInputEvent(event, true)
+                if (mustBeTaken) assertTrue("the system took the injected event", taken)
+            } finally {
+                event.recycle()
+            }
+        }
+        send(android.view.MotionEvent.ACTION_DOWN, fromX.toFloat(), downTime)
+        var x = fromX.toFloat()
+        var up = false
+        try {
+            for (i in 1..steps) {
+                val at = downTime + millis * i / steps
+                while (android.os.SystemClock.uptimeMillis() < at) Thread.sleep(1)
+                x = fromX - distancePx * i / steps.toFloat()
+                send(android.view.MotionEvent.ACTION_MOVE, x, at)
+            }
+            send(android.view.MotionEvent.ACTION_UP, x, downTime + millis + 1)
+            up = true
+        } finally {
+            // a refused move throws above: the finger must not stay down for what comes next (the review's NIT-1, rq-152ef29b05e0)
+            if (!up) send(android.view.MotionEvent.ACTION_CANCEL, x, android.os.SystemClock.uptimeMillis(), mustBeTaken = false)
+        }
+    }
+
     /** The page pushed to its right edge (the finger goes right, the page goes right), so there is room to go left. */
     private fun pageToTheRight(): Float {
         repeat(3) { swipeSideways((screenWidth() * 0.1f).roundToInt(), (screenWidth() * 0.9f).roundToInt(), 150) }
@@ -632,9 +726,11 @@ class ZoomInstrumentedTest {
             val width = screenWidth()
             val n = 300
             val start = pageToTheRight()
-            swipeSideways((width * 0.8f).roundToInt(), (width * 0.8f).roundToInt() - n, 80)
+            fastSwipeLeft((width * 0.8f).roundToInt(), n, 80)
             val after = settledPageLeft()
-            assertTrue("a fast swipe of $n px to the left moved the page's left edge from $start to $after: a fling goes on in the direction of the finger, so at least $n px to the LEFT", start - after >= n)
+            val moved = start - after
+            android.util.Log.i("FOLDMARK-FLING", "a fast swipe of $n px in 80 ms on a window ${listSize().width} px wide (density ${app().resources.displayMetrics.density}) moved the page from $start to $after: ${moved - n} px of it after the lift")
+            assertTrue("a fast swipe of $n px to the left moved the page's left edge from $start to $after (${moved.toInt()} px to the left): the page follows the finger by $n px, and a fling goes on in the direction of the finger after the lift, so at least ${n + n / 2} px to the LEFT", moved >= n + n / 2)
         }
     }
 

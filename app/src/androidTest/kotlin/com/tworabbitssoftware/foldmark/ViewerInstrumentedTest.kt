@@ -158,7 +158,9 @@ class ViewerInstrumentedTest {
             Thread.sleep(500) // the tiles of the new file arrive
             val second = compose.onNodeWithTag(ViewerTags.page(0)).nonWhitePixels()
             assertNotEquals("not the first file's picture", first, second)
-            assertTrue("it is the second file's picture: $second against $alone", kotlin.math.abs(second - alone) <= alone / 100 + 1)
+            // within 3 %: the same picture drawn again in the same window comes out within about 1 % (1.07 % on `pdf-pixelfold` and 1.08 % on a real Pixel Fold, whose 4 million pixels round the scan's tiles
+            // a little differently), and the first file's picture is far from it (assertNotEquals above)
+            assertTrue("it is the second file's picture: $second against $alone", kotlin.math.abs(second - alone) <= alone / 33 + 1)
             val session = app().sessions.peek(MAIN_WINDOW)!!
             assertTrue("a new session was made for the new file", session.revision.value >= 1)
             assertEquals(1, (session.state.value as SessionState.Open).pageCount)

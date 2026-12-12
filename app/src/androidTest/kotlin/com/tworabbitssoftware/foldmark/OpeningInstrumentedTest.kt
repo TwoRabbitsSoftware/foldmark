@@ -3,8 +3,10 @@
 package com.tworabbitssoftware.foldmark
 
 import android.os.Process
+import androidx.activity.compose.setContent
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -14,8 +16,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.tworabbitssoftware.foldmark.core.model.DocumentId
@@ -58,8 +63,8 @@ class OpeningInstrumentedTest {
     @get:Rule val hangGuard: org.junit.rules.Timeout = org.junit.rules.Timeout.seconds(300)
 
     private companion object {
-        /** Open must not have moved for this long before it is tapped (the card settles 250 ms after the keyboard on Android 11 and later). */
-        const val OPEN_STILL_MILLIS = 450L
+        /** How long the soft keyboard's top must stand still before keys are sent after a turn (the keyboard starts again for the new shape of the window, which took under a second here). */
+        const val KEYBOARD_STILL_MILLIS = 1_500L
     }
 
 
@@ -110,25 +115,22 @@ class OpeningInstrumentedTest {
     private val session get() = app().sessions.peek(MAIN_WINDOW)!!
 
     /**
-     * Types and taps Open. D-01 NIT-2: the card can still move once the keyboard has settled (250 ms on Android 11 and later), and a click at the old place missed Open once (`thePasswordSurvivesAnEngineKill...`
-     * on pdf-phone): so Open is clicked only when its place on the screen has not changed for [OPEN_STILL_MILLIS] (longer than the settle wait), judged in real time.
+     * Types the password and presses Open **through the button's own click action, not at a place on the screen**: none of the tests that call this is about the finger (those press Open with [RealTouch]).
+     * The text goes into the field without the keyboard, so this can run while the keyboard is still on its way (the first one of a fresh phone took 2 to 5 s), and the card moves when it comes: a touch aimed
+     * at where Open was can then miss (tk-48aeec3743c7). A person types on the keyboard, so for a person it is already there.
      */
     private fun typePassword(text: String) {
         compose.onNodeWithTag(OpeningTags.PASSWORD_FIELD).performTextInput(text)
-        awaitOpenStill()
-        compose.onNodeWithTag(OpeningTags.PASSWORD_OPEN).performClick()
+        compose.onNodeWithTag(OpeningTags.PASSWORD_OPEN).assertIsEnabled().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
     }
 
-    private fun awaitOpenStill() {
-        var place: List<Int>? = null
-        var since = android.os.SystemClock.uptimeMillis()
-        waitFor {
-            val node = compose.onNodeWithTag(OpeningTags.PASSWORD_OPEN).fetchSemanticsNode()
-            val now = listOf(node.positionOnScreen.x.toInt(), node.positionOnScreen.y.toInt(), node.size.width, node.size.height)
-            val at = android.os.SystemClock.uptimeMillis()
-            if (now != place) { place = now; since = at }
-            at - since >= OPEN_STILL_MILLIS
-        }
+    /**
+     * The card scrolls (at a large text size it must, to give the field room), so a test that scrolled it to a title or a sentence has the field and Open outside the card's window, and a tap there lands nowhere. This brings them
+     * back into view, as a person would, before [typePassword]. Nothing moves when they are in view already. Only the tests that scroll the card call it.
+     */
+    private fun scrollToTheFieldAndOpen() {
+        compose.onNodeWithTag(OpeningTags.PASSWORD_FIELD).performScrollTo()
+        compose.onNodeWithTag(OpeningTags.PASSWORD_OPEN).performScrollTo()
     }
 
     /** One node of the PLATFORM's accessibility tree (`AccessibilityNodeInfo`: what TalkBack reads), with what the check needs. */
@@ -161,7 +163,15 @@ class OpeningInstrumentedTest {
             if (text != null || desc != null || error != null || live) out += PlatformNode(text, desc, error, n.isEditable, live, liveAbove)
             for (i in 0 until n.childCount) walk(n.getChild(i), liveAbove || live)
         }
-        walk(InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow, false)
+        // A UiAutomation connected just now (the first test of a run to read the tree) sees no window for a moment, and the tree read was empty (pdf-phone-360, tk-15c0ffe8c8d6): wait for one, up to 5 s
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        var root = automation.rootInActiveWindow
+        val end = android.os.SystemClock.uptimeMillis() + 5_000
+        while (root == null && android.os.SystemClock.uptimeMillis() < end) {
+            Thread.sleep(100)
+            root = automation.rootInActiveWindow
+        }
+        walk(root, false)
         return out
     }
 
@@ -230,7 +240,9 @@ class OpeningInstrumentedTest {
     @Test fun aProtectedFileAsksForItsPasswordBeforeAnythingOfItShowsAndTheRightPasswordOpensIt() {
         launch(Fixtures.PASSWORD_USER).use {
             waitFor { present(OpeningTags.PASSWORD_DIALOG) }
-            compose.onNodeWithText("This file needs a password").assertIsDisplayed()
+            // at a large text size the card scrolls and its title is out of view by design (PasswordLargeTextInstrumentedTest has that layout): the title is scrolled to, as a person would, and then looked at
+            compose.onNodeWithText("This file needs a password").performScrollTo().assertIsDisplayed()
+            scrollToTheFieldAndOpen()
             // the field has its own spoken name ("Password"), and the visible label is not read a second time on its own
             compose.onNodeWithTag(OpeningTags.PASSWORD_FIELD).assertContentDescriptionEquals("Password")
             assertFalse("no page and no page count behind the dialog", present(ViewerTags.page(0)) || present(ViewerTags.LIST))
@@ -382,6 +394,24 @@ class OpeningInstrumentedTest {
         }
     }
 
+    /**
+     * Waits until the soft keyboard is on the screen and its top has not moved for [KEYBOARD_STILL_MILLIS]. **After a turn the soft keyboard starts again for the window's new shape** (at 200 % text it does not come
+     * back at all until the field is tapped), and the field already has the focus meanwhile: keys sent into that gap reached the field out of order (the rest of "test-user-pw" came as "test-uers-pw", 5 of 20 runs at 200 %).
+     */
+    private fun awaitKeyboardStill() {
+        var top: Int? = null
+        var since = android.os.SystemClock.uptimeMillis()
+        waitFor(30_000) {
+            val now = keyboardTop()
+            val at = android.os.SystemClock.uptimeMillis()
+            if (now != top) {
+                top = now
+                since = at
+            }
+            now != null && at - since >= KEYBOARD_STILL_MILLIS
+        }
+    }
+
     private fun turnWhileTypingOnce() {
         launch(Fixtures.PASSWORD_USER).use {
             waitFor { present(OpeningTags.PASSWORD_DIALOG) }
@@ -399,6 +429,9 @@ class OpeningInstrumentedTest {
                 }.getOrDefault(false)
             }
             waitFor { runCatching { compose.onNodeWithTag(OpeningTags.PASSWORD_FIELD).assertIsFocused() }.isSuccess }
+            // the keyboard does not come back by itself after a turn at 200 % text here (it does at 100 %): a person taps the field, and so does the test (a tap past the text puts the cursor at its end)
+            if (keyboardTop() == null) compose.onNodeWithTag(OpeningTags.PASSWORD_FIELD).performClick()
+            awaitKeyboardStill()
             RealTouch.shell("input text ${Fixtures.PASSWORD.drop(first.length)}")
             waitFor { typedLength() == Fixtures.PASSWORD.length }
             waitFor { keyboardTop() != null }
@@ -470,6 +503,146 @@ class OpeningInstrumentedTest {
             aWrongPasswordIsExplainedOnTheScreenAndTheRightOneOpens("wrong-password-above-keyboard-landscape", environment)
         } finally {
             environment.end()
+        }
+    }
+
+    /**
+     * D-01 held sideways with the keyboard up (tk-881d76297bdb): **the file's name behind the dialog lies below the bars** (it was drawn across the status bar on a 360 dp phone, tk-f0b950741934, and behind the title
+     * bar and then under the status bar on the unfolded Fold), the window is not lifted by the keyboard, and the field and the buttons are above the keyboard. What the title bar does depends on the window: in a short
+     * one (under 480 dp tall, a phone on its side) it gives way; in a tall one (the unfolded Fold on its side) it stays, and the name is below it.
+     */
+    @Test fun inLandscapeTheFileNameBehindTheDialogIsBelowTheStatusBar() {
+        val environment = SystemBarsEnvironment()
+        environment.begin()
+        try {
+            environment.setLandscape(true)
+            launch(Fixtures.PASSWORD_USER).use { scenario ->
+                environment.awaitOrientation(scenario)
+                waitFor { present(OpeningTags.PASSWORD_DIALOG) }
+                waitFor { keyboardTop() != null }
+                // the keyboard settles, the card is put right, and any lift of the window by Android has happened (the screen's own waits run while the test looks)
+                val end = System.currentTimeMillis() + 3_000
+                while (System.currentTimeMillis() < end) {
+                    compose.waitForIdle()
+                    Thread.sleep(40)
+                }
+                var windowTop = 0
+                var heightDp = 0f
+                var barShows = false
+                var keyboardInset = 0
+                scenario.onActivity { activity ->
+                    val decor = activity.window.decorView
+                    val ime = androidx.core.view.ViewCompat.getRootWindowInsets(decor)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())?.bottom ?: 0
+                    if (ime > 0) keyboardInset = decor.height - ime
+                    windowTop = IntArray(2).also { decor.getLocationOnScreen(it) }[1]
+                    heightDp = decor.height / activity.resources.displayMetrics.density
+                    barShows = activity.actionBar?.isShowing == true
+                }
+                val short = heightDp < 480f
+                val covered = RealTouch.safeArea(scenario).top
+                // where the keyboard starts, as Android tells the app (the system's list of windows also counts a keyboard's own pop-up strip above it); Android 10 tells the app nothing, so the list there
+                val keyboard = keyboardInset.takeIf { it > 0 } ?: checkNotNull(keyboardTop()) { "the keyboard went away" }
+                InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { picture ->
+                    val folder = java.io.File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "evidence").also { it.mkdirs() }
+                    java.io.File(folder, "password-sideways-keyboard-up.png").outputStream().use { picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+                }
+                val where = "a window $heightDp dp tall, covered down to $covered px, the keyboard from $keyboard px, the window's top at $windowTop"
+                android.util.Log.i("FOLDMARK-D01", where)
+                assertEquals("the title bar gives way in a short window and stays in a tall one: $where", !short, barShows)
+                val name = compose.onNodeWithText(Fixtures.PASSWORD_USER).fetchSemanticsNode()
+                assertTrue("the file's name (top at ${name.positionOnScreen.y}) lies below the bars: $where", name.positionOnScreen.y >= covered - 1f)
+                assertTrue("the window was not lifted by the keyboard: $where", windowTop >= 0)
+                for (tag in listOf(OpeningTags.PASSWORD_FIELD, OpeningTags.PASSWORD_CANCEL, OpeningTags.PASSWORD_OPEN)) {
+                    val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+                    val top = node.positionOnScreen.y
+                    assertTrue("$tag ($top to ${top + node.size.height}) is below the bars and above the keyboard: $where", top >= covered - 1f && top + node.size.height <= keyboard + 1f)
+                }
+            }
+        } finally {
+            environment.end()
+        }
+    }
+
+    /**
+     * **Review NIT-3 of tk-35fd466e3ad3: in a short window D-01's explanation is DRAWN under the field and its buttons, and TalkBack still READS it right after the title**: the title, the explanation, the
+     * field, Cancel, Open.
+     *
+     * The order is read from the PLATFORM's accessibility tree (`UiAutomation`, what TalkBack gets): Compose links every node to the next one in its reading order (`traversalBefore`), and the chain is
+     * followed from the title (Compose sets those links as it does with a screen reader on: [readingOrderAsWithAScreenReaderOn]). That tree has only the nodes that are on the screen, and in a window that is really short the card scrolls, so its title and its explanation are never on the screen
+     * together. So the dialog is GIVEN a short window (360 dp high, a phone held sideways: `LocalWindowInfo`, which is what the dialog asks) in a phone held upright, with the keyboard put away, where
+     * the whole card fits; the test checks that the card is laid out as in a short window (the explanation under Open) before it reads the order.
+     */
+    @Test fun inAShortWindowTheExplanationDrawnUnderTheButtonsIsStillReadRightAfterTheTitle() {
+        val title = "This file needs a password"
+        val explanationStart = "“Čačak lease agreement.pdf” is protected."
+        ActivityScenario.launch(androidx.activity.ComponentActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    com.tworabbitssoftware.foldmark.ui.design.FoldmarkTheme {
+                        val real = androidx.compose.ui.platform.LocalWindowInfo.current
+                        val shortPx = with(androidx.compose.ui.platform.LocalDensity.current) { 360.dp.roundToPx() }
+                        val short = androidx.compose.runtime.remember(real, shortPx) {
+                            object : androidx.compose.ui.platform.WindowInfo by real {
+                                override val containerSize: androidx.compose.ui.unit.IntSize get() = androidx.compose.ui.unit.IntSize(real.containerSize.width, shortPx)
+                            }
+                        }
+                        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalWindowInfo provides short) {
+                            com.tworabbitssoftware.foldmark.feature.viewer.PasswordDialog(
+                                fileName = "Čačak lease agreement.pdf", wrong = false, restoring = false, busy = false, failedAttempts = 0, onSubmit = {}, onCancel = {},
+                            )
+                        }
+                    }
+                }
+            }
+            waitFor { present(OpeningTags.PASSWORD_DIALOG) }
+            // UiAutomation connected first: the platform's accessibility is then on in this process (Compose, once switched on, sends events, and with accessibility off the platform throws)
+            waitFor { platformAccessibilityOn() }
+            scenario.onActivity { readingOrderAsWithAScreenReaderOn(it) }
+            // the field takes the focus and the keyboard comes; it is put away, so that the whole card is on the screen
+            Thread.sleep(1_500)
+            scenario.onActivity { androidx.core.view.WindowCompat.getInsetsController(it.window, it.window.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.ime()) }
+            waitFor {
+                var shown = true
+                scenario.onActivity { shown = androidx.core.view.ViewCompat.getRootWindowInsets(it.window.decorView)?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true }
+                !shown
+            }
+            Thread.sleep(1_000)
+            // the short window's layout: the explanation is drawn under Open
+            val open = compose.onNodeWithTag(OpeningTags.PASSWORD_OPEN).fetchSemanticsNode()
+            val explanation = compose.onNodeWithText(explanationStart, substring = true).fetchSemanticsNode()
+            assertTrue(
+                "the short window's layout: the explanation (top ${explanation.positionOnScreen.y}) is drawn under Open (bottom ${open.positionOnScreen.y + open.size.height})",
+                explanation.positionOnScreen.y >= open.positionOnScreen.y + open.size.height,
+            )
+            // the platform's reading order, from the title, once every part is in the platform's tree (on the screen). The buttons' nodes carry no text there (found on pdf-phone-360): each is
+            // known by its place on the screen, the same as the place of its Compose node
+            fun screenRect(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().let { n ->
+                android.graphics.Rect(n.positionOnScreen.x.toInt(), n.positionOnScreen.y.toInt(), (n.positionOnScreen.x + n.size.width).toInt(), (n.positionOnScreen.y + n.size.height).toInt())
+            }
+            fun near(a: android.graphics.Rect, b: android.graphics.Rect) = kotlin.math.abs(a.left - b.left) <= 2 && kotlin.math.abs(a.top - b.top) <= 2 && kotlin.math.abs(a.right - b.right) <= 2 && kotlin.math.abs(a.bottom - b.bottom) <= 2
+            val cancelAt = screenRect(OpeningTags.PASSWORD_CANCEL)
+            val openAt = screenRect(OpeningTags.PASSWORD_OPEN)
+            var order: List<String> = emptyList()
+            var chain: List<Pair<String, android.graphics.Rect>> = emptyList()
+            try {
+                waitFor(10_000) {
+                    chain = platformReadingOrderFrom { it.text?.toString() == title }
+                    order = chain.mapNotNull { (part, at) ->
+                        when {
+                            part == "text=$title" -> "title"
+                            part.startsWith("text=$explanationStart") -> "explanation"
+                            part.startsWith("editable") -> "field"
+                            part == "text=Cancel" || near(at, cancelAt) -> "Cancel"
+                            part == "text=Open" || near(at, openAt) -> "Open"
+                            else -> null
+                        }
+                    }
+                    order.toSet().size == 5
+                }
+            } catch (e: AssertionError) {
+                throw AssertionError("not every part of the card was in the platform's reading order from the title: $order (the chain: $chain)", e)
+            }
+            assertEquals("TalkBack's reading order in a short window (the chain: $chain)", listOf("title", "explanation", "field", "Cancel", "Open"), order)
         }
     }
 
@@ -579,9 +752,19 @@ class OpeningInstrumentedTest {
             }
             scenario.recreate() // Android brings the Activity back with saved state and no session: the app reopens the file
             waitFor { present(OpeningTags.PASSWORD_DIALOG) }
-            compose.onNodeWithText("Enter the password to continue").assertIsDisplayed()
-            compose.onNodeWithText("Enter the password to continue where you left off. Your unsaved changes are kept.").assertIsDisplayed()
-            compose.onNodeWithText("Cancel goes back to Home and keeps your changes.").assertIsDisplayed()
+            // a picture of the form as it comes up, keyboard and all, for the evidence
+            Thread.sleep(1_500)
+            compose.waitForIdle()
+            val evidence = java.io.File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "evidence").also { it.mkdirs() }
+            InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { b -> java.io.File(evidence, "restore-password-form.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) } }
+            // The card scrolls: on a short screen a tall keyboard leaves room for the field and its buttons only (a Galaxy S9, 740 dp, with Samsung's keyboard), and the words above are a scroll away.
+            // A person drags the card; the test scrolls to each sentence and then looks.
+            for (words in listOf("Enter the password to continue", "Enter the password to continue where you left off. Your unsaved changes are kept.", "Cancel goes back to Home and keeps your changes.")) {
+                compose.onNodeWithText(words).performScrollTo()
+                compose.waitForIdle()
+                compose.onNodeWithText(words).assertIsDisplayed()
+            }
+            scrollToTheFieldAndOpen()
             typePassword(Fixtures.PASSWORD)
             waitFor { present(ViewerTags.page(0)) }
             assertFalse("the journal was put back, not held back (read-only: ${session.readOnly.value}, entries: ${compose.blockingWithClock { ledger.entriesAfterBase().size }})", session.readOnly.value)

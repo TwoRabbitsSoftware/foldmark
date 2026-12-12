@@ -197,7 +197,7 @@ class SigningInstrumentedTest {
             waitFor("SH-08 (one is saved)") { present(SignTags.PICKER) }
             compose.onNodeWithTag(SignTags.PICKER_NEW).scrollAndClick()
             waitFor("S-07") { present(SignTags.CANVAS) }
-            typeName("Marko")
+            typeName("Valjevo")
             waitFor("Done") { !disabled(SignTags.DONE) }
             compose.onNodeWithTag(SignTags.DONE).scrollAndClick()
             waitFor("the second one to be placed") { placer.placed.size == 2 }
@@ -249,7 +249,7 @@ class SigningInstrumentedTest {
         withDocument {
             startSigning()
             waitFor("S-07") { present(SignTags.CANVAS) }
-            typeName("Милош")
+            typeName("Шабац")
             waitFor("the styles") { present(SignTags.style(TypeStyle.Caveat)) }
             waitFor("Caveat selected") { selected(SignTags.style(TypeStyle.Caveat)) }
             assertTrue(disabled(SignTags.style(TypeStyle.DancingScript)) && disabled(SignTags.style(TypeStyle.HomemadeApple)))
@@ -309,11 +309,11 @@ class SigningInstrumentedTest {
             compose.onNodeWithTag(SignTags.TAB_TYPE).scrollAndClick()
             waitFor("the Type pane") { present(SignTags.NAME) }
             assertEquals("Type your name", description(SignTags.NAME))
-            compose.onNodeWithTag(SignTags.NAME).performTextInput("Marko Jovanovic")
+            compose.onNodeWithTag(SignTags.NAME).performTextInput("Valjevo Jagodina")
             for (style in TypeStyle.entries) {
                 waitFor("$style") { present(SignTags.style(style)) }
                 val spoken = description(SignTags.style(style)).orEmpty()
-                assertTrue("a style is read with its name and the name typed: '$spoken'", spoken.endsWith("Marko Jovanovic") && spoken.contains("style"))
+                assertTrue("a style is read with its name and the name typed: '$spoken'", spoken.endsWith("Valjevo Jagodina") && spoken.contains("style"))
                 assertEquals(Role.RadioButton, compose.onNodeWithTag(SignTags.style(style)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
             }
             assertEquals("Save this signature for next time", description(SignTags.SAVE_BOX))
@@ -322,7 +322,7 @@ class SigningInstrumentedTest {
             waitFor("D-16") { present(SignTags.ABOUT) }
             compose.onNodeWithTag(SignTags.ABOUT_OK).scrollAndClick()
             waitFor("placed") { placer.placed.size == 1 }
-            assertEquals("a typed signature, placed with no stroke drawn", SignatureArt.Typed("Marko Jovanovic", TypeStyle.Caveat), placer.placed.single().first)
+            assertEquals("a typed signature, placed with no stroke drawn", SignatureArt.Typed("Valjevo Jagodina", TypeStyle.Caveat), placer.placed.single().first)
         }
     }
 
@@ -414,7 +414,7 @@ class SigningInstrumentedTest {
         withDocument(com.tworabbitssoftware.foldmark.feature.sign.UnavailablePlacer) {
             startSigning()
             waitFor("S-07") { present(SignTags.CANVAS) }
-            typeName("Marko")
+            typeName("Valjevo")
             compose.onNodeWithTag(SignTags.DONE).scrollAndClick()
             waitFor("the notice") { present(SignTags.NOTICE) }
             compose.onNodeWithText("placing signatures on a page isn't available yet", substring = true).assertExists()

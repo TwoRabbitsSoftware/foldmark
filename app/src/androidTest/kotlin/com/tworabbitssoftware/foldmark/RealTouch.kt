@@ -28,6 +28,33 @@ internal object RealTouch {
         return java.io.FileInputStream(descriptor.fileDescriptor).use { it.readBytes() }.toString(Charsets.UTF_8)
     }
 
+    /**
+     * A one-finger swipe made of injected touch events whose tool type is FINGER, as a real finger's are. **`input swipe` makes events of an UNKNOWN tool type on Android 10** (tk-3f14c8a4e0fc: the same swipe,
+     * tagged finger, pans a zoomed page by the whole of its 200 px, and tagged unknown by none; it holds on the newest Android too), and the free pan takes touch only, so a diagonal shell swipe on a zoomed page
+     * did nothing there. Use this where a drag of a finger on a page is the point. It blocks for [millis]: run it on a thread of its own when the Compose clock must tick meanwhile (see `kn-5c8b4468a639`).
+     *
+     * **Keep [millis] well under the long-press time (400 ms).** The free pan takes a finger that moves before the long-press time only, judged by the events' own times, so when the app's main thread is busy
+     * and gets the moves late, a swipe that lasts 400 ms is read as a long press that went on, and nothing pans (measured: a 400 ms swipe never panned with the main thread held for 700 ms; a 200 ms swipe
+     * did). The events are not waited for, as the shell's are not: waiting made every later move late too.
+     */
+    fun fingerSwipe(from: androidx.compose.ui.geometry.Offset, to: androidx.compose.ui.geometry.Offset, millis: Int) {
+        val steps = 20
+        val down = android.os.SystemClock.uptimeMillis()
+        fun send(action: Int, at: androidx.compose.ui.geometry.Offset) {
+            val properties = arrayOf(android.view.MotionEvent.PointerProperties().also { it.id = 0; it.toolType = android.view.MotionEvent.TOOL_TYPE_FINGER })
+            val coordinates = arrayOf(android.view.MotionEvent.PointerCoords().also { it.x = at.x; it.y = at.y; it.pressure = 1f; it.size = 1f })
+            val event = android.view.MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), action, 1, properties, coordinates, 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
+            automation.injectInputEvent(event, false) // not waited for: the shell's `input swipe` does not wait either, and an app whose main thread is busy must get the moves with the times they were made, not later
+            event.recycle()
+        }
+        send(android.view.MotionEvent.ACTION_DOWN, from)
+        for (i in 1..steps) {
+            Thread.sleep((millis / steps).toLong())
+            send(android.view.MotionEvent.ACTION_MOVE, androidx.compose.ui.geometry.Offset(from.x + (to.x - from.x) * i / steps, from.y + (to.y - from.y) * i / steps))
+        }
+        send(android.view.MotionEvent.ACTION_UP, to)
+    }
+
     /** A real touch at the middle of [node], through the system's input, not through Compose. */
     fun tap(node: SemanticsNode) {
         val x = (node.positionOnScreen.x + node.size.width / 2f).toInt()

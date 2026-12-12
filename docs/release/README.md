@@ -18,7 +18,9 @@ powershell -File scripts\release\build-release-bundle.ps1 -Out C:\path\to\builds
 
 (`powershell` or `pwsh`; run it from the repository, on the team computer: the script always uses the team's own JDK, SDK and Gradle home
 (`JAVA_HOME`, `ANDROID_HOME`, `ANDROID_SDK_ROOT`, `GRADLE_USER_HOME`), even when the shell has others. This computer has machine-wide ones, for Android
-Studio and another Gradle home, that every new shell inherits; with that Gradle home the build fails dependency verification. The script prints each value it replaced.)
+Studio and another Gradle home, that every new shell inherits; with that Gradle home the build fails dependency verification. The script prints each value it replaced.
+The team's SDK must hold the **NDK 29.0.14206865**, which builds the engine's own native library (`sdkmanager "ndk;29.0.14206865"`, or `android sdk install ndk/29.0.14206865` with the newer
+tools; the team's SDK in `tools\android-sdk` has it).)
 
 It builds `:app:bundleRelease`, copies the result to the `-Out` folder as `foldmark-<versionName>-<versionCode>-<first 8 of its SHA-256>.aab`
 (with R8's `mapping.txt` and, when there are any, the native debug symbols, to upload to Play with the bundle),
@@ -62,13 +64,17 @@ on the name.
    (Play's current minimum), **no permission a person is asked for: only AndroidX Core's signature permission of the app's own package**
    (`<application id>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, which only the app itself can hold; so no `INTERNET`: nothing leaves the phone, OD-07), not debuggable.
 2. **Every native library is 64-bit (`arm64-v8a` or `x86_64`) and its LOAD segments are aligned to 16 KB** (p_align 0x4000 or more, with the same file offset and address modulo the alignment): Android 15 devices with 16 KB pages
-   refuse a library that is not.
-3. **No diagnostic log tag** (`FOLDMARK-HANDLE`, `FOLDMARK-LAYOUT`, `FOLDMARK-ANNOTATE`, `FOLDMARK-FORMS`) in any class. The release build's R8 rules (`app/proguard-release-rules.pro`) remove every `Log.v`, `Log.d` and `Log.i`
+   refuse a library that is not. **And it is stripped** (no `.debug_info` section): an unstripped library carries the paths of the computer that built it (the engine's own library shipped that way
+   once, when the app module named no NDK; tk-ae236818f2aa).
+3. **No diagnostic log tag** (`FOLDMARK-HANDLE`, `FOLDMARK-LAYOUT`, `FOLDMARK-ANNOTATE`, `FOLDMARK-FORMS`, `FOLDMARK-RECOMPOSE`) in any class. The release build's R8 rules (`app/proguard-release-rules.pro`) remove every `Log.v`, `Log.d` and `Log.i`
    call of the release build; `Log.w` and `Log.e` (a failure that happened) stay. The phone-test and debug builds keep their diagnostic lines.
    **A kept warning names only the failure's class** in the release build (`FailureLog` in `core:model`): an exception's message can hold a picked file's `content://` address,
    and so its name, so the release logs the warning's own text and the exception's class name (R8 renames the app's own classes: `mapping.txt` reads them back), never the
    exception itself. The debug and phone-test builds log the whole exception.
-4. **It is signed, and not with the debug key** (`jarsigner -verify`, and the signer's name is not `CN=Android Debug`).
+4. **No "Refresh request" line** (NFR-14). A line on screen that says what Foldmark asks of the screen's refresh rate, shown only when an instrumented test asks (the testers' APK no longer shows it,
+   the operator's request of 2026-12-10). Its code is in `app/src/diagnostic`, which only the debug and phoneTest builds compile; the release build compiles an empty function from `app/src/release`.
+   The script refuses a bundle whose code or resource table holds the words "Refresh request".
+5. **It is signed, and not with the debug key** (`jarsigner -verify`, and the signer's name is not `CN=Android Debug`).
 
 `scripts\quality\check.ps1` runs these on every check, **without a real key**: the step "the release build" (`scripts\release\release-bundle-cases.ps1`) makes a **throwaway key** with `keytool` in `build\release-check`
 (a password made up for that run, deleted with the key), builds a release bundle with it, and runs the checks above; it also shows that without the key nothing is built, and that the checks can fail.

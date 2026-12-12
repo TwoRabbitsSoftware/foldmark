@@ -36,6 +36,7 @@ enum class HelpTopicId(val key: String, @StringRes val title: Int, @StringRes va
         listOf(
             HelpSection(R.string.help_read_1_h, R.string.help_read_1), HelpSection(R.string.help_read_2_h, R.string.help_read_2),
             HelpSection(R.string.help_read_3_h, R.string.help_read_3), HelpSection(R.string.help_read_4_h, R.string.help_read_4),
+            HelpSection(R.string.help_read_5_h, R.string.help_read_5),
         ),
     ),
     Search(

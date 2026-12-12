@@ -22,6 +22,8 @@
 # -AdbRoot restart adbd as root first (needed on Android 10 for the host-driven kill tests; the AVD must be a userdebug image).
 # -ProcessDeath  after the instrumented run (and the kill scenarios), run scripts\device-tests\process-death.ps1 on this emulator: Android closes the app
 #          while a document is open, and the document comes back (WO-3, WO-7). Pass a small -Tests class when only this is wanted.
+# -NightStartup  after the instrumented run, run scripts\device-tests\night-startup.ps1 on this emulator (K7): the start-up screen is dark with Night chosen and light again with Normal (Android 13 and later;
+#          nothing to check on an older Android). Needs the debug APK and its test APK, which the run installs. Pass a small -Tests class when only this is wanted.
 # -Kill    after the instrumented run, run the host-driven kill scenarios (see scripts\android\kill-scenarios.ps1).
 # Read-only (the default): every instance is started with the emulator's -read-only, so its writes go to a temporary overlay that is thrown away at exit. Nothing a run does (settings,
 #          a density override, the installed APKs) stays in the AVD, and the SAME AVD can run in both slots at once: the emulator refuses a second instance of one AVD unless EVERY
@@ -30,6 +32,9 @@
 # VOID: the full logcat of the run is kept (logcat-full-<Avd>.txt, in the run's folder) and read for the phone's OWN system failing: the launcher or SystemUI out of memory, SystemUI dying.
 #          A run that failed and shows that is reported as VOID (exit code 7), not FAILED: the emulator's system failed, not the change. A launcher or SystemUI out-of-memory stops the run at once.
 #          A "not responding" box in front at the first focus check is waited for (a look every 10 s, up to 2 minutes, each look in the log); the run goes on if it clears, and ends with exit 5 (and says how long it waited) if not.
+# -ThreeButton  switches the phone to 3-button navigation (`cmd overlay enable-exclusive`, as SystemBarsEnvironment does) after every check and just before the instrumented tests, waits for the system to
+#          settle (25 s: a call made at once found SystemUI not answering), and puts gesture navigation back right after them. For the tests that do not switch navigation themselves: a control at the bottom edge
+#          stood under 3-button navigation's bar on the realme and passed on every emulator, which is gesture (tk-120f394a87b6). Read-only runs only (a writable AVD would keep the change).
 # -SetDensity <n>  a TEST HOOK: sets a display density override after the checks (to show what a leftover override does). The run does not reset it.
 # Exit code: 0 when the run says OK, 1 when a test failed, 2 when another seat holds the lock, 3 when an emulator is running (in this slot), 4 when memory is short,
 #            5 for any other problem, 6 when this AVD is already running (or holds the lock) in the OTHER slot, 7 when the run is VOID (the phone's own system failed, or the emulator died or
@@ -42,6 +47,7 @@ param(
     [switch]$AdbRoot,
     [switch]$Kill,
     [switch]$ProcessDeath,
+    [switch]$NightStartup,
     [string]$DebugApk = '',
     [string]$TestApk = '',
     [string]$AppPackage = 'com.tworabbitssoftware.foldmark',
@@ -49,10 +55,12 @@ param(
     [string]$LockFile = '',
     [ValidateSet(1, 2)][int]$Slot = 1,
     [switch]$Writable,
-    [int]$SetDensity = 0
+    [int]$SetDensity = 0,
+    [switch]$ThreeButton
 )
 
 $ErrorActionPreference = 'Stop'
+if ($ThreeButton -and $Writable) { throw '-ThreeButton is for read-only runs: a writable AVD would keep 3-button navigation' }
 . (Join-Path $PSScriptRoot 'emulator-slot.ps1')
 . (Join-Path $PSScriptRoot 'system-dialog.ps1')
 $slotInfo = Get-EmulatorSlot $Slot
@@ -267,6 +275,12 @@ try {
         elseif ($wait.Reason -eq 'no-answer') { Write-Host "A system dialog was in front, and then the phone stopped answering ($($wait.Focus)). Not running. It was not cleared: waited $($wait.WaitedSeconds) s, $($wait.Looks) looks."; $exitCode = 5; return }
         else { Write-Host "A system dialog is in front. Not running. It was still there after waiting $($wait.WaitedSeconds) s ($($wait.Looks) looks, one every 10 s)."; $exitCode = 5; return }
     }
+    if ($ThreeButton) {
+        [void](Invoke-Adb @('shell', 'cmd', 'overlay', 'enable-exclusive', '--category', 'com.android.internal.systemui.navbar.threebutton'))
+        for ($k = 0; $k -lt 30; $k++) { Start-Sleep 2; if (("$((Invoke-Adb @('shell', 'settings', 'get', 'secure', 'navigation_mode')).Output)").Trim() -eq '0') { break } }
+        Start-Sleep 25
+        Write-Host "3-button navigation is on for the tests (-ThreeButton); gesture navigation is put back right after them"
+    }
     $args = @('shell', 'am', 'instrument', '-w')
     if ($Tests) { $args += @('-e', 'class', $Tests) }
     $args += "$pkg.test/androidx.test.runner.AndroidJUnitRunner"
@@ -305,6 +319,11 @@ try {
         }
     }
     $instrument.WaitForExit()
+    if ($ThreeButton) {
+        [void](Invoke-Adb @('shell', 'cmd', 'overlay', 'enable-exclusive', '--category', 'com.android.internal.systemui.navbar.gestural'))
+        Start-Sleep 8
+        Write-Host "gesture navigation put back (navigation_mode $((Invoke-Adb @('shell', 'settings', 'get', 'secure', 'navigation_mode')).Output))"
+    }
     if (Test-Path "$result.err") { Get-Content "$result.err" | Add-Content $result; Remove-Item "$result.err" -ErrorAction SilentlyContinue }
     Get-Content $result | Select-Object -Last 15
     if ($gaveUp) { Add-Content $result $(if ($voidEarly.Count -gt 0) { "THE RUN WAS STOPPED: the phone's own system ran out of memory" } else { "THE RUN WAS STOPPED: the device did not answer" }); $exitCode = 1 }
@@ -358,13 +377,18 @@ try {
 
     # the host-driven scripts below need the phone: if it died during the run they are not started (said so), and the run still ends and gives its slot back
     $stillThere = $phoneUp
-    if (-not $stillThere -and ($Kill -or $ProcessDeath)) { $exitCode = 1 }
+    if (-not $stillThere -and ($Kill -or $ProcessDeath -or $NightStartup)) { $exitCode = 1 }
     if ($Kill -and $stillThere) {
         $killScript = Join-Path $PSScriptRoot 'kill-scenarios.ps1'
         if (Test-Path $killScript) {
             & $killScript -Avd $Avd -OutDir $OutDir -AdbRoot:$AdbRoot -Slot $Slot -LockFile $LockFile
             if ($LASTEXITCODE -ne 0) { $exitCode = 1 }
         } else { Write-Host "kill scenarios requested but $killScript is missing"; $exitCode = 5 }
+    }
+    if ($NightStartup -and $stillThere) {
+        $nightScript = Join-Path $root 'scripts\device-tests\night-startup.ps1'
+        & $nightScript -Out (Join-Path $OutDir "night-startup-$Avd") -Slot $Slot -LockFile $LockFile -Avd $Avd *>&1 | Tee-Object (Join-Path $OutDir "night-startup-$Avd.txt")
+        if ($LASTEXITCODE -ne 0) { $exitCode = 1 }
     }
     if ($ProcessDeath -and $stillThere) {
         $deathScript = Join-Path $root 'scripts\device-tests\process-death.ps1'

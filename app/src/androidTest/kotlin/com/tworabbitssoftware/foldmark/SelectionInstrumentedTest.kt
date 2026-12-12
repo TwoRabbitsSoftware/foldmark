@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -234,14 +235,17 @@ class SelectionInstrumentedTest {
             compose.waitFor("the selection") { selection.selection != null }
             compose.waitFor("the menu") { compose.present(SelectionTags.MENU) }
             Thread.sleep(500)
-            // a tap on blank page, off the menu and far from the handles: the first of these places that is on the screen and clear
+            // a tap on blank page, off the menu, the page pill and the scrubber and far from the handles: the first of these places that is on the screen and clear. The pill and the scrubber lie over the pages: on the
+            // unfolded Pixel Fold (1840 x 2208, a top bar 28 px shorter than the emulator's) the point of page 2 fell on the pill, which opens "Go to page" and keeps the selection (days 5 and 7)
+            val controls = listOf(com.tworabbitssoftware.foldmark.feature.viewer.NavigationTags.PILL, com.tworabbitssoftware.foldmark.feature.viewer.NavigationTags.SCRUBBER)
+                .flatMap { compose.onAllNodesWithTag(it).fetchSemanticsNodes() }.map { it.touchBoundsInRoot }
             val menu = compose.onNodeWithTag(SelectionTags.MENU).fetchSemanticsNode().boundsInRoot
             val handles = compose.rootPointOf(session, 0, 100f, 40f)
             val screenHeight = compose.onRoot().fetchSemanticsNode().boundsInRoot.height
             // only pages that are on the screen (a wide window shows fewer of them)
             val blank = listOf(2 to 150f, 1 to 150f, 0 to 150f, 2 to 40f, 1 to 40f, 0 to 250f).filter { (page, _) -> compose.present(com.tworabbitssoftware.foldmark.feature.viewer.ViewerTags.page(page)) }
                 .map { (page, x) -> compose.rootPointOf(session, page, x, 140f) }
-                .first { p -> !menu.contains(p) && kotlin.math.abs(p.y - handles.y) > 100f && p.y > 0f && p.y < screenHeight }
+                .first { p -> !menu.contains(p) && controls.none { it.contains(p) } && kotlin.math.abs(p.y - handles.y) > 100f && p.y > 0f && p.y < screenHeight }
             compose.onRoot().performTouchInput { click(blank) }
             compose.waitFor("the selection to be cleared") { selection.selection == null && !compose.present(SelectionTags.MENU) }
         }

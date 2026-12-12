@@ -202,6 +202,7 @@ class InterFontTest {
 
     private class NoActions : SettingsActions {
         override fun setRememberPosition(on: Boolean) {}
+        override fun setKeepScreenOn(on: Boolean) {}
         override fun setDefaultZoom(zoom: DefaultZoom) {}
         override fun setAskBeforeLinks(on: Boolean) {}
         override suspend fun deleteSavedSignatures() = true
@@ -261,48 +262,84 @@ class InterFontTest {
         }
     }
 
+    /** What [barTitleView] found: the view, or null with what the window has ([seen]), to say in the failure or the skip. */
+    private class BarTitle(val view: android.widget.TextView?, val seen: String)
+
     /**
-     * The text view the framework's action bar draws its title in: the only Android `TextView` of the window that says "Foldmark" (the screens are Compose, which has no `TextView`). Looked up by walking the
-     * window's views, because the bar's own id is a framework-private one.
+     * The text view the framework's action bar draws its title in, found without any framework id (the bar's own ids are private, and a maker's build can arrange the bar its own way): the Android
+     * `TextView`s of the window that say the Activity's own title (the screens are Compose, which has no `TextView`), and of those the one that is shown and sits inside the bar (a `Toolbar`, or a view whose
+     * class says ActionBar). The title is the bar's own (`actionBar.title`, else the Activity's): it is "Foldmark" in the debug build and "Foldmark (test)" in the tested phoneTest build. Looking for the
+     * literal "Foldmark" found nothing on every real phone of Test Lab days 2 and 3, which all ran the tested build (tk-a1e81814824e; lesson kn-fce8449fea2e).
      */
-    private fun barTitleView(activity: android.app.Activity): android.widget.TextView? {
+    /** What the framework's bar says: its own title, else the Activity's. */
+    private fun expectedTitle(activity: android.app.Activity): String = (activity.actionBar?.title ?: activity.title).toString()
+
+    private fun barTitleView(activity: android.app.Activity): BarTitle {
         val found = ArrayList<android.widget.TextView>()
         fun walk(view: android.view.View) {
-            if (view is android.widget.TextView && view.text.toString() == "Foldmark") found += view
+            if (view is android.widget.TextView && view.text.toString() == expectedTitle(activity)) found += view
             if (view is android.view.ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i))
         }
         walk(activity.window.decorView)
-        return found.singleOrNull()
+        val shown = found.filter { it.isShown }
+        val inBar = shown.filter { view -> generateSequence(view.parent) { it.parent }.any { it is android.widget.Toolbar || it.javaClass.name.contains("ActionBar") } }
+        val view = inBar.singleOrNull() ?: shown.singleOrNull()
+        val seen = "TextViews that say '${expectedTitle(activity)}': ${found.size} (${found.joinToString { "${it.javaClass.name} shown=${it.isShown} parent=${it.parent?.javaClass?.name}" }}); " +
+            "shown ${shown.size}, in the bar ${inBar.size}; the action bar: ${activity.actionBar?.let { "${it.javaClass.name} showing=${it.isShowing} title=${it.title}" } ?: "none"}"
+        return BarTitle(view, seen)
     }
 
     /**
      * The framework's title bar ("Foldmark" over Home) is drawn in Inter at 600. The review of round 2 found that the Activity's title carried Inter while the bar drew another font (the code that colours the
-     * bar wrote the title again); so this reads the TEXT VIEW OF THE BAR: its typeface is Inter's SemiBold (weight 600, not the platform's), after the launch, after the bar's colours were set again, and after a
-     * recreate (a rotation).
+     * bar wrote the title again); so this reads the TEXT VIEW OF THE BAR: its typeface is Inter at weight 600 (not the platform's), after the launch, after the bar's colours were set again, and after a
+     * recreate (a rotation). **The family and the weight are compared, not the typeface object:** a Galaxy Z Flip6 gave weight 600 in another object. The family is told by the title's drawn width, which is Inter's and not
+     * the phone's own. (A maker's theme that draws the title at 700, as a Galaxy A05s did, is overridden by the weight pinned in `themes.xml`.)
      */
     @Test fun theFrameworkTitleBarsTitleIsDrawnInInterSemiBoldAfterTheLaunchAndAfterARecreate() {
         androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            fun check(what: String) {
-                compose.waitForIdle()
-                var seen = ""
-                scenario.onActivity { activity ->
-                    val view = barTitleView(activity)
-                    assertTrue("$what: the bar has its title view", view != null)
-                    val typeface = view!!.typeface
-                    val inter = activity.resources.getFont(FoldmarkFonts.FILES.getValue(600))
-                    seen = "text=${view.text} weight=${typeface.weight} typeface=$typeface inter=$inter"
-                    assertEquals("$what: the bar says Foldmark ($seen)", "Foldmark", view.text.toString())
-                    assertEquals("$what: the bar's title is Inter SemiBold ($seen)", inter, typeface)
-                    assertEquals("$what: weight 600 ($seen)", 600, typeface.weight)
+            // a picture of the bar FIRST, for the evidence (a person looks at it): a phone that fails the checks below still shows what it drew
+            fun picture(name: String) {
+                val dir = java.io.File(context.getExternalFilesDir(null), "evidence").also { it.mkdirs() }
+                InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { bitmap ->
+                    java.io.File(dir, name).outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
                 }
             }
-            check("after the launch")
-            // a picture of the bar, for the evidence (a person looks at it: the title is in Inter, not in the phone's font)
-            val dir = java.io.File(context.getExternalFilesDir(null), "evidence").also { it.mkdirs() }
-            InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { bitmap ->
-                java.io.File(dir, "title-bar-inter.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+            fun check(what: String) {
+                compose.waitForIdle()
+                var bar: BarTitle? = null
+                scenario.onActivity { bar = barTitleView(it) }
+                val title = bar!!
+                if (title.view == null) {
+                    // a real phone whose maker draws the bar another way is skipped, naming the phone; on the team's emulators a missing title view is still a failure
+                    org.junit.Assume.assumeTrue(
+                        "$what: no title view of the framework bar found on ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} (Android ${android.os.Build.VERSION.RELEASE}): ${title.seen}", DeviceKind.isEmulator,
+                    )
+                    throw AssertionError("$what: the bar has its title view (${title.seen})")
+                }
+                var seen = ""
+                scenario.onActivity { activity ->
+                    val view = barTitleView(activity).view
+                    assertTrue("$what: the bar still has its title view", view != null)
+                    val typeface = view!!.typeface
+                    val inter = activity.resources.getFont(FoldmarkFonts.FILES.getValue(600))
+                    fun width(face: android.graphics.Typeface) = android.graphics.Paint(view.paint).apply { this.typeface = face }.measureText(view.text.toString())
+                    val drawn = width(typeface)
+                    val interWidth = width(inter)
+                    val phoneWidth = width(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 600, false))
+                    seen = "text=${view.text} weight=${typeface.weight} width=$drawn (Inter $interWidth, the phone's font $phoneWidth) typeface=$typeface"
+                    assertEquals("$what: the bar says the Activity's title ($seen)", expectedTitle(activity), view.text.toString())
+                    assertTrue("$what: and that title is the app's name ($seen)", view.text.toString().startsWith("Foldmark"))
+                    assertEquals("$what: weight 600 ($seen)", 600, typeface.weight)
+                    assertEquals("$what: the bar's title is drawn in Inter: it is as wide as Inter SemiBold ($seen)", interWidth, drawn, 0.5f)
+                    assertNotEquals("$what: and not as wide as the phone's own font ($seen)", phoneWidth, drawn, 0.5f)
+                }
             }
+            compose.waitForIdle()
+            picture("title-bar-inter.png")
+            check("after the launch")
             scenario.recreate()
+            compose.waitForIdle()
+            picture("title-bar-inter-after-a-recreate.png")
             check("after a recreate")
         }
     }

@@ -4,12 +4,14 @@ package com.tworabbitssoftware.foldmark
 
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ActivityScenario
@@ -23,6 +25,7 @@ import com.tworabbitssoftware.foldmark.core.session.SessionState
 import com.tworabbitssoftware.foldmark.feature.forms.FormNotice
 import com.tworabbitssoftware.foldmark.feature.forms.FormTags
 import com.tworabbitssoftware.foldmark.feature.forms.FormsController
+import com.tworabbitssoftware.foldmark.feature.recovery.RecoveryTags
 import com.tworabbitssoftware.foldmark.feature.viewer.ViewerTags
 import com.tworabbitssoftware.foldmark.testing.fixtures.Fixtures
 import kotlinx.coroutines.Dispatchers
@@ -222,6 +225,74 @@ class FormsRealTouchInstrumentedTest {
 
     // ---------------------------------------------------------------- a text field, the limit, a check box and a choice
 
+    /** The most frequent colour and the lightest colour inside the screen box of the node of [tag], [inset] pixels in from its edges (its border left out), on [shot]. */
+    private fun coloursIn(shot: android.graphics.Bitmap, left: Int, top: Int, right: Int, bottom: Int): Pair<Int, Int> {
+        val counts = HashMap<Int, Int>()
+        var lightest = 0
+        var lightestSum = -1
+        for (y in top until bottom) for (x in left until right) {
+            val c = shot.getPixel(x.coerceIn(0, shot.width - 1), y.coerceIn(0, shot.height - 1))
+            counts.merge(c, 1, Int::plus)
+            val sum = android.graphics.Color.red(c) + android.graphics.Color.green(c) + android.graphics.Color.blue(c)
+            if (sum > lightestSum) { lightestSum = sum; lightest = c }
+        }
+        return counts.maxByOrNull { it.value }!!.key to lightest
+    }
+
+    /**
+     * [coloursIn] of the screen once it shows what [expected] asks for, or what it showed last after 20 s, for the assertion to say. **The app's state is ahead of the screen:** the text the app already holds is drawn a
+     * frame or more later, so a single picture can be of the screen before it (an empty dark box on the unfolded phone, tk-16f5907a2763).
+     */
+    private fun coloursOnceDrawn(left: Int, top: Int, right: Int, bottom: Int, expected: (Pair<Int, Int>) -> Boolean): Pair<Int, Int> {
+        var seen = 0 to 0
+        runCatching {
+            compose.waitUntil(20_000) {
+                seen = coloursIn(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot(), left, top, right, bottom)
+                expected(seen)
+            }
+        }
+        return seen
+    }
+
+    /**
+     * F-20 (MIN-2 of rq-a32a5c14b85f): given Night, when a text field is typed in, the editor shows light text on dark, and the value looks the same after Done: the box is the Night paper and its text a light grey while
+     * typing, and after Done the value MuPDF draws into the page (with the page colours) is light text on the same dark paper.
+     */
+    @Test fun inNightTheFieldBeingTypedInIsLightOnDarkAndTheValueLooksTheSameAfterDone() {
+        open(Fixtures.FORM_FIELDS) {
+            app().settings.setPageColors(com.tworabbitssoftware.foldmark.core.model.PageColors.Night)
+            waitFor { app().viewerStates.peek(MAIN_WINDOW)!!.pageColors == com.tworabbitssoftware.foldmark.core.model.PageColors.Night }
+            tapField("code")
+            waitFor { present(FormTags.EDITOR) }
+            waitFor { keyboardTop() != null }
+            RealTouch.shell("input text Sabac")
+            waitFor { forms().draft == "Sabac" }
+            Thread.sleep(600)
+            compose.waitForIdle()
+            val editor = compose.onNodeWithTag(FormTags.EDITOR).fetchSemanticsNode()
+            val inset = (6 * editor.layoutInfo.density.density).toInt()
+            val l = editor.positionOnScreen.x.toInt() + inset
+            val t = editor.positionOnScreen.y.toInt() + inset
+            val r = (editor.positionOnScreen.x + editor.size.width).toInt() - inset
+            val b = (editor.positionOnScreen.y + editor.size.height).toInt() - inset
+            fun ch(c: Int) = listOf(android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c))
+            val typing = coloursOnceDrawn(l, t, r, b) { (paper, text) -> ch(paper).all { kotlin.math.abs(it - 30) <= 10 } && android.graphics.Color.red(text) > 170 }
+            assertTrue("while typing the editor's box is the Night paper, about #1E1E1E (${ch(typing.first)})", ch(typing.first).all { kotlin.math.abs(it - 30) <= 10 })
+            assertTrue("while typing its text is a light grey (${ch(typing.second)})", android.graphics.Color.red(typing.second) > 170)
+            tapNode(FormTags.DONE)
+            waitFor { valueOf("code") == "Sabac" }
+            waitFor { !present(FormTags.EDITOR) }
+            Thread.sleep(1_500)
+            compose.waitForIdle()
+            // the field again where it is now: the "1 change" line above the pages moved them down after the entry
+            val centre = showAndLocate("code")
+            val halfW = (r - l) / 2
+            val halfH = (b - t) / 2
+            val after = coloursOnceDrawn(centre.x.toInt() - halfW, centre.y.toInt() - halfH, centre.x.toInt() + halfW, centre.y.toInt() + halfH) { (paper, text) -> ch(paper).all { kotlin.math.abs(it - 30) <= 12 } && android.graphics.Color.red(text) > 170 }
+            assertTrue("after Done the field is light text on the same dark paper: paper ${ch(after.first)}, text ${ch(after.second)}", ch(after.first).all { kotlin.math.abs(it - 30) <= 12 } && android.graphics.Color.red(after.second) > 170)
+        }
+    }
+
     @Test fun aTextFieldTakesRealKeysAndKeepsFiveOfSevenCharactersAndSaysWhy() {
         open(Fixtures.FORM_FIELDS) {
             assertTrue("the hint counts what is filled (only the radio group that starts with a button chosen)", hintShows("This document has a form · 1 of 10 filled"))
@@ -237,6 +308,22 @@ class FormsRealTouchInstrumentedTest {
             assertFalse("the editor is gone", present(FormTags.EDITOR))
             val saved = valuesIn(save("text-limit"))
             assertEquals("Valje", saved["code"])
+        }
+    }
+
+    /** F-11 (free panning): a check box is still filled in with a real tap on a page wider than the window (a tap does not move past the touch slop, so the free pan does not take it). */
+    @Test fun aCheckBoxIsStillFilledInWithARealTouchOnAZoomedPage() {
+        open(Fixtures.FORM_FIELDS) {
+            val menu = com.tworabbitssoftware.foldmark.feature.viewer.MenuTags
+            compose.onNodeWithTag(menu.BUTTON).performClick()
+            waitFor { present(menu.MENU) }
+            repeat(2) { compose.onNodeWithTag(menu.ZOOM_IN).performClick() }
+            RealTouch.shell("input keyevent KEYCODE_BACK")
+            waitFor { !present(menu.MENU) }
+            waitFor { session.place.value.zoom > 1.5f }
+            Thread.sleep(1_000)
+            tapField("agree")
+            waitFor { valueOf("agree") == "Yes" }
         }
     }
 
@@ -343,12 +430,168 @@ class FormsRealTouchInstrumentedTest {
         }
     }
 
+    // ---------------------------------------------------------------- K27: the page that holds the field's other box is drawn again
+
+    private fun fieldOn(page: Int, id: String): FormField = forms().fieldsOf(page).first { it.id.value == id }
+
+    /** Brings the box of [id] on [page] to the middle of the page area (so that page's picture is on the screen) and waits until it has stopped moving; returns where its middle is on the screen. */
+    private fun showBox(page: Int, id: String): Offset {
+        val f = fieldOn(page, id)
+        awaiting { withContext(Dispatchers.Main) { forms().reveal(page, f.rect) } }
+        waitFor { present(ViewerTags.page(page)) }
+        var last: Offset? = null
+        var since = android.os.SystemClock.uptimeMillis()
+        var now = Offset.Zero
+        waitFor {
+            now = screenOf(page, (f.rect.left + f.rect.right) / 2f, (f.rect.top + f.rect.bottom) / 2f)
+            val at = android.os.SystemClock.uptimeMillis()
+            if (now != last) { last = now; since = at }
+            at - since >= 500
+        }
+        return now
+    }
+
+    private fun tapBox(page: Int, id: String) {
+        val p = showBox(page, id)
+        RealTouch.shell("input tap ${p.x.toInt()} ${p.y.toInt()}")
+    }
+
+    /** What the screen shows inside the box of [id] on [page], [insetPt] points in from its edges (the frame the app draws round a field is left out). The page must be on the screen: [showBox] first. */
+    private class Picture(val width: Int, val height: Int, val pixels: IntArray) {
+        fun sameSizeAs(other: Picture) = width == other.width && height == other.height
+    }
+
+    private fun pictureOf(page: Int, id: String, insetPt: Float = 5f): Picture {
+        val f = fieldOn(page, id)
+        val node = compose.onNodeWithTag(ViewerTags.page(page)).fetchSemanticsNode()
+        val scale = node.size.width / PAGE_WIDTH_PT
+        val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        val left = (node.positionOnScreen.x + (f.rect.left + insetPt) * scale).toInt().coerceIn(0, shot.width - 1)
+        val right = (node.positionOnScreen.x + (f.rect.right - insetPt) * scale).toInt().coerceIn(left + 1, shot.width)
+        val top = (node.positionOnScreen.y + (f.rect.top + insetPt) * scale).toInt().coerceIn(0, shot.height - 1)
+        val bottom = (node.positionOnScreen.y + (f.rect.bottom - insetPt) * scale).toInt().coerceIn(top + 1, shot.height)
+        val out = IntArray((right - left) * (bottom - top))
+        shot.getPixels(out, 0, right - left, left, top, right - left, bottom - top)
+        return Picture(right - left, bottom - top, out)
+    }
+
+    /**
+     * How many pixels of the two pictures are not the same colour (a difference of more than 60 in the sum of the three colours). **Pictures of two sizes cannot be compared: that fails the test** (with both
+     * sizes), for a check that "they differ" and a check that "they are the same" alike. Take both pictures with the same crop.
+     */
+    private fun differences(a: Picture, b: Picture): Int {
+        if (!a.sameSizeAs(b)) throw AssertionError("the pictures differ in size (${a.width}x${a.height} vs ${b.width}x${b.height})")
+        var n = 0
+        for (i in a.pixels.indices) {
+            val x = a.pixels[i]
+            val y = b.pixels[i]
+            val d = Math.abs(android.graphics.Color.red(x) - android.graphics.Color.red(y)) + Math.abs(android.graphics.Color.green(x) - android.graphics.Color.green(y)) + Math.abs(android.graphics.Color.blue(x) - android.graphics.Color.blue(y))
+            if (d > 60) n++
+        }
+        return n
+    }
+
+    /**
+     * Waits (up to 20 s: the app's state is a frame or more ahead of the screen) until the picture of the box of [id] on [page] is not the picture [than] ([same] false: at least 40 pixels differ) or is it
+     * ([same] true: fewer than 40 differ), and fails with the count if it never is. [insetPt] is the one [than] was taken with.
+     */
+    private fun assertPicture(what: String, page: Int, id: String, than: Picture, same: Boolean, insetPt: Float = 5f) {
+        var seen = pictureOf(page, id, insetPt)
+        runCatching {
+            compose.waitUntil(20_000) {
+                seen = pictureOf(page, id, insetPt)
+                // a picture of another size (a box cut by the screen's edge while the page moves) is not yet the one to judge: look again; if it stays so, the check below fails with both sizes
+                seen.sameSizeAs(than) && (if (same) differences(seen, than) < 40 else differences(seen, than) >= 40)
+            }
+        }
+        val n = try {
+            differences(seen, than)
+        } catch (e: AssertionError) {
+            throw AssertionError("$what: ${e.message}")
+        }
+        assertTrue("$what: $n pixels differ from the picture ${if (same) "it should be the same as" else "it should differ from"}", if (same) n < 40 else n >= 40)
+    }
+
+    /** What a person did: tick on page 1, look at page 2 (it shows the tick), undo and redo with page 2 on the screen, then tap its box the way the picture says: the field ends unticked, both pictures empty. */
+    @Test fun aCheckBoxTickedOnPageOneIsShownTickedOnPageTwoAndTheTapThereUntickesIt() {
+        open(Fixtures.FORM_TWO_PAGES) {
+            val emptyOnTwo = run { showBox(1, "copy"); pictureOf(1, "copy") }
+            val emptyOnOne = run { showBox(0, "copy"); pictureOf(0, "copy") }
+            tapBox(0, "copy")
+            waitFor { valueOf("copy") == "Yes" }
+            tapNode(FormTags.DONE)
+            showBox(1, "copy")
+            assertPicture("page 2's box shows the tick", 1, "copy", emptyOnTwo, same = false)
+            // page 2 is on the screen: an undo and a redo of the entry are drawn there at once
+            awaiting { session.undo() }
+            waitFor { valueOf("copy") == FormFields.OFF }
+            assertPicture("undo: page 2's box is empty again", 1, "copy", emptyOnTwo, same = true)
+            awaiting { session.redo() }
+            waitFor { valueOf("copy") == "Yes" }
+            assertPicture("redo: page 2's box shows the tick again", 1, "copy", emptyOnTwo, same = false)
+            // the person sees the tick on page 2 and taps it to untick it
+            tapBox(1, "copy")
+            waitFor { valueOf("copy") == FormFields.OFF }
+            tapNode(FormTags.DONE)
+            assertEquals("both pages hold the field unticked", listOf(FormFields.OFF, FormFields.OFF), listOf(fieldOn(0, "copy").value, fieldOn(1, "copy").value))
+            showBox(1, "copy")
+            assertPicture("page 2's box is empty after the tap", 1, "copy", emptyOnTwo, same = true)
+            showBox(0, "copy")
+            assertPicture("page 1's box is empty too", 0, "copy", emptyOnOne, same = true)
+            assertEquals("the saved file holds it unticked", FormFields.OFF, valuesIn(save("k27-unticked"))["copy"])
+        }
+    }
+
+    @Test fun aTextTypedOnPageTwoIsShownOnPageOneAndItsUndoAndRedoAreDrawnThere() {
+        open(Fixtures.FORM_TWO_PAGES) {
+            val emptyOnOne = run { showBox(0, "town"); pictureOf(0, "town", 3f) }
+            tapBox(1, "town")
+            waitFor { present(FormTags.EDITOR) }
+            waitFor { keyboardTop() != null }
+            RealTouch.shell("input text Valjevo")
+            waitFor { forms().draft == "Valjevo" }
+            tapNode(FormTags.DONE)
+            waitFor { valueOf("town") == "Valjevo" }
+            showBox(0, "town")
+            assertPicture("page 1's box shows the text", 0, "town", emptyOnOne, same = false, insetPt = 3f)
+            awaiting { session.undo() }
+            waitFor { valueOf("town") == "" }
+            assertPicture("undo: page 1's box is empty again", 0, "town", emptyOnOne, same = true, insetPt = 3f)
+            awaiting { session.redo() }
+            waitFor { valueOf("town") == "Valjevo" }
+            assertPicture("redo: page 1's box shows the text again", 0, "town", emptyOnOne, same = false, insetPt = 3f)
+        }
+    }
+
+    @Test fun aListPickedOnPageOneIsShadedOnPageTwoAndItsUndoAndRedoAreDrawnThere() {
+        open(Fixtures.FORM_LIST_TWO_PAGES) {
+            val plainOnTwo = run { showBox(1, "towns"); pictureOf(1, "towns", 3f) }
+            tapBox(0, "towns")
+            waitFor { present(FormTags.SHEET) }
+            tapNode(FormTags.row("Valjevo"))
+            waitFor { valueOf("towns").contains("Valjevo") }
+            if (present(FormTags.SHEET)) RealTouch.shell("input keyevent KEYCODE_BACK")
+            waitFor { !present(FormTags.SHEET) }
+            showBox(1, "towns")
+            assertPicture("page 2's list shows the pick", 1, "towns", plainOnTwo, same = false, insetPt = 3f)
+            awaiting { session.undo() }
+            waitFor { !valueOf("towns").contains("Valjevo") }
+            assertPicture("undo: page 2's list is plain again", 1, "towns", plainOnTwo, same = true, insetPt = 3f)
+            awaiting { session.redo() }
+            waitFor { valueOf("towns").contains("Valjevo") }
+            assertPicture("redo: page 2's list shows the pick again", 1, "towns", plainOnTwo, same = false, insetPt = 3f)
+        }
+    }
+
     // ---------------------------------------------------------------- undo, redo, a kill
 
     @Test fun anEntryIsUndoneAndRedoneAndTheFramesAndCountsFollow() {
         open(Fixtures.FORM_FIELDS) {
             tapField("agree")
             waitFor { valueOf("agree") == "Yes" }
+            // the tap leaves the check box's field open, and its field bar ("Field 3 of 10", Done) takes the hint's place: closed first, as a reader does (it never closed by itself, on pdf-phone
+            // and on a real Pixel 9 alike: tk-468cb7458c18)
+            tapNode(FormTags.DONE)
             waitFor { hintShows("This document has a form · 2 of 10 filled") }
             awaiting { session.undo() }
             waitFor { valueOf("agree") == FormFields.OFF }
@@ -443,21 +686,22 @@ class FormsRealTouchInstrumentedTest {
 
     /**
      * MAJ-1, 08 Level 1: a way in without a touch on the page. Fill in on the hint (a control, reached by a screen reader, a switch or a keyboard) makes the first field the active one; the bar's Next then reaches every
-     * field that can be filled. The clicks are semantic ones, as TalkBack's are (no `input tap`); a choice list that opens on arrival is closed with its own Close.
+     * field that can be filled. The clicks are semantic ones, as TalkBack's are (no `input tap`, and no `performClick`, which aims a touch at where the button stands: the bar rides up with the keyboard, which comes
+     * some time after the field, and a touch aimed just before it went where the button had been, tk-16f5907a2763); a choice list that opens on arrival is closed with its own Close.
      */
     @Test fun fillInThenNextReachesEveryFieldThatCanBeFilledWithoutATouchOnThePage() {
         open(Fixtures.FORM_FIELDS) {
             waitFor { present(FormTags.HINT_FILL_IN) }
-            compose.onNodeWithTag(FormTags.HINT_FILL_IN).performClick()
+            compose.onNodeWithTag(FormTags.HINT_FILL_IN).performSemanticsAction(SemanticsActions.OnClick)
             waitFor { forms().active != null }
             val expected = forms().order.map { it.id.value }
             val reached = arrayListOf(forms().active!!.value)
             while (reached.size < expected.size) {
                 waitFor { present(FormTags.NEXT) || present(FormTags.SHEET) }
-                if (present(FormTags.SHEET)) compose.onNodeWithTag(FormTags.SHEET_CLOSE).performClick()
+                if (present(FormTags.SHEET)) compose.onNodeWithTag(FormTags.SHEET_CLOSE).performSemanticsAction(SemanticsActions.OnClick)
                 waitFor { present(FormTags.NEXT) }
                 val before = forms().active
-                compose.onNodeWithTag(FormTags.NEXT).performClick()
+                compose.onNodeWithTag(FormTags.NEXT).performSemanticsAction(SemanticsActions.OnClick)
                 waitFor { forms().active != before }
                 reached += forms().active!!.value
             }
@@ -547,6 +791,195 @@ class FormsRealTouchInstrumentedTest {
         open(Fixtures.JS_FORM) {
             Thread.sleep(1_500)
             assertFalse("the file opened again: no notice", present(FormTags.notice(FormNotice.ScriptsNotRun)))
+        }
+    }
+
+    // ---------------------------------------------------------------- a list on its parent field, on the screen (K22)
+
+    /**
+     * A form that asks viewers to draw all fields themselves (/NeedAppearances), with a list whose choices sit on the parent field: **both of its boxes show their rows on the screen** as the file is opened.
+     */
+    @Test fun aListInAFormThatAsksForAllDrawingsShowsItsRowsOnTheScreen() {
+        open(Fixtures.FORM_LIST_NEED_APPEARANCES) {
+            // dark pixels inside the box whose left edge is at [left] points (150 x 70, its foot 400 points up an 842 high page), away from its border
+            fun ink(left: Float): Int {
+                val from = screenOf(0, left + 4f, 842f - 466f)
+                val to = screenOf(0, left + 146f, 842f - 404f)
+                val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+                var dark = 0
+                for (x in from.x.toInt() until minOf(to.x.toInt(), screen.width)) {
+                    for (y in from.y.toInt() until minOf(to.y.toInt(), screen.height)) {
+                        val c = screen.getPixel(x, y)
+                        if (android.graphics.Color.red(c) < 90 && android.graphics.Color.green(c) < 90 && android.graphics.Color.blue(c) < 90) dark++
+                    }
+                }
+                return dark
+            }
+            var seen = 0 to 0
+            try {
+                waitFor { seen = ink(50f) to ink(250f); seen.first > 200 && seen.second > 200 }
+            } catch (e: AssertionError) {
+                throw AssertionError("rows in both boxes on the screen: $seen dark pixels", e)
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- a drop-down whose choices have names, on the screen (K26)
+
+    /** How wide, in page points, the dark pixels inside the field's first box are on the screen (a name of 7 letters is about 45 points, its two-letter code about 16; "Tisa" 21, "3" 6). */
+    private fun inkAcross(id: String): Float {
+        val f = field(id)
+        val r = f.widgets.first().rect
+        val from = screenOf(f.page, r.left + 4f, r.top + 3f)
+        val to = screenOf(f.page, r.right - 4f, r.bottom - 3f)
+        val pixelsPerPoint = (screenOf(f.page, r.left + 104f, r.top + 3f).x - from.x) / 100f
+        val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        var least = Int.MAX_VALUE
+        var most = -1
+        for (x in from.x.toInt() until minOf(to.x.toInt(), screen.width)) {
+            for (y in from.y.toInt() until minOf(to.y.toInt(), screen.height)) {
+                val c = screen.getPixel(x, y)
+                // black text, or red as an author's tool draws it: the green and blue parts are low
+                if (android.graphics.Color.green(c) < 90 && android.graphics.Color.blue(c) < 90) {
+                    least = minOf(least, x)
+                    most = maxOf(most, x)
+                }
+            }
+        }
+        return if (most < 0) 0f else (most - least + 1) / pixelsPerPoint
+    }
+
+    /** What is on the screen now, kept as `evidence/forms-ui/<name>.png` for the report. */
+    private fun shot(name: String) {
+        val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        File(evidence, "$name.png").outputStream().use { screen.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** After a pick in a drop-down whose choices are saved as codes, the box on the page shows the NAME that the list offered, not the code. */
+    @Test fun aDropDownShowsTheNameOfItsChoiceOnThePageAfterAPick() {
+        open(Fixtures.FORM_CHOICE_NAMES) {
+            showAndLocate("country")
+            tapField("country")
+            waitFor { present(FormTags.SHEET) }
+            compose.onNodeWithText("Germany").assertIsDisplayed()
+            tapNode(FormTags.row("DE"))
+            waitFor { valueOf("country") == "DE" }
+            waitFor { !present(FormTags.SHEET) }
+            var across = 0f
+            try {
+                waitFor { across = inkAcross("country"); across > 30f }
+            } catch (e: AssertionError) {
+                throw AssertionError("the box shows a text $across points wide: the code DE is about 16, the name Germany about 45", e)
+            }
+            shot("k26-screen-after-pick")
+            assertEquals("DE", save("k26-touch").let { valuesIn(it)["country"] })
+        }
+    }
+
+    /** A form that comes with a choice made and no drawing of it shows the name of the choice as it is opened. */
+    @Test fun aDropDownThatComesWithAChoiceShowsItsNameOnTheScreen() {
+        open(Fixtures.FORM_CHOICE_NAMES_NEED_APPEARANCES) {
+            showAndLocate("country")
+            var across = 0f
+            try {
+                waitFor { across = inkAcross("country"); across > 30f }
+            } catch (e: AssertionError) {
+                throw AssertionError("the box shows a text $across points wide: the code DE is about 16, the name Germany about 45", e)
+            }
+            shot("k26-screen-opened")
+        }
+    }
+
+    /** A drop-down that the author's tool drew (with or without /NeedAppearances) shows the name of its choice on the screen as it is opened, as the saved file does. */
+    @Test fun aDropDownThatTheAuthorDrewShowsItsNameOnTheScreen() {
+        for (name in listOf(Fixtures.FORM_CHOICE_NAMES_AUTHORED, Fixtures.FORM_CHOICE_NAMES_AUTHORED_NEED_APPEARANCES)) {
+            open(name) {
+                showAndLocate("country")
+                var across = 0f
+                try {
+                    waitFor { across = inkAcross("country"); across > 30f }
+                } catch (e: AssertionError) {
+                    throw AssertionError("$name: the box shows a text $across points wide: the code DE is about 16, the name Germany about 45", e)
+                }
+            }
+            closeTheDocument()
+        }
+    }
+
+    // ---------------------------------------------------------------- the pick list, a keyboard and a screen reader (known issue K4)
+
+    /** A hardware keyboard's key press, as the window gets it: down and up, with Shift held when [shift]. */
+    private fun key(code: Int, shift: Boolean = false) {
+        val now = android.os.SystemClock.uptimeMillis()
+        val meta = if (shift) android.view.KeyEvent.META_SHIFT_ON or android.view.KeyEvent.META_SHIFT_LEFT_ON else 0
+        for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) {
+            InstrumentationRegistry.getInstrumentation().sendKeySync(
+                android.view.KeyEvent(now, now, action, code, 0, meta, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, android.view.InputDevice.SOURCE_KEYBOARD),
+            )
+        }
+        compose.waitForIdle()
+    }
+
+    /** The test tags of the focused node and of what holds it, nearest first. */
+    private fun focusedTags(): List<String> {
+        val focused = compose.onAllNodes(androidx.compose.ui.test.isFocused()).fetchSemanticsNodes().lastOrNull() ?: return emptyList()
+        return generateSequence(focused) { it.parent }.mapNotNull { node ->
+            if (node.config.contains(androidx.compose.ui.semantics.SemanticsProperties.TestTag)) node.config[androidx.compose.ui.semantics.SemanticsProperties.TestTag] else null
+        }.toList()
+    }
+
+    /** A pick made and the list closed, so that Save is on the screen; then the list is opened again. */
+    private fun openThePickListWithSomethingToSave() {
+        tapField("towns")
+        waitFor { present(FormTags.SHEET) }
+        tapNode(FormTags.row("Valjevo"))
+        waitFor { valueOf("towns") == "Valjevo" }
+        tapNode(FormTags.SHEET_CLOSE)
+        waitFor { !present(FormTags.SHEET) && present(RecoveryTags.SAVE_BUTTON) }
+        tapField("towns")
+        waitFor { present(FormTags.SHEET) }
+        compose.waitForIdle()
+    }
+
+    /**
+     * With a keyboard, Tab and Shift+Tab stay among the pick list's own controls (past the last choice and Done they come round to Close, never to the top bar or Save behind it); Escape closes the list only: the field
+     * stays the one being filled, the form bar comes back with the focus on it, and the document stays open.
+     */
+    @Test fun withAKeyboardTabStaysInThePickListAndEscapeClosesItBackToTheFieldsBar() {
+        open(Fixtures.FORM_FIELDS) {
+            openThePickListWithSomethingToSave()
+            val reached = LinkedHashSet<String>()
+            for (shift in listOf(false, true)) {
+                repeat(14) { step ->
+                    key(android.view.KeyEvent.KEYCODE_TAB, shift)
+                    val tags = focusedTags()
+                    assertTrue("${if (shift) "Shift+Tab" else "Tab"} ${step + 1}: the focus is in the pick list, not at $tags", FormTags.SHEET in tags)
+                    reached += tags.first()
+                }
+            }
+            assertTrue(
+                "every control of the list is reached: $reached",
+                reached.containsAll(listOf(FormTags.SHEET_CLOSE, FormTags.row("Valjevo"), FormTags.row("Niš"), FormTags.SHEET_DONE)),
+            )
+            key(android.view.KeyEvent.KEYCODE_ESCAPE)
+            waitFor { !present(FormTags.SHEET) && present(FormTags.BAR) }
+            waitFor { FormTags.BAR in focusedTags() }
+            assertEquals("the field is still the one being filled", "towns", forms().active?.value)
+            assertTrue("the document is still open", session.state.value is SessionState.Open)
+        }
+    }
+
+    /** A screen reader's swipe goes through everything on the screen: while the pick list is open there is only the list; closed, the rest is back. */
+    @Test fun whileThePickListIsOpenAScreenReaderCanReachNothingBehindIt() {
+        open(Fixtures.FORM_FIELDS) {
+            openThePickListWithSomethingToSave()
+            assertFalse("no page behind the list", present(ViewerTags.page(0)))
+            assertFalse("no Save", present(RecoveryTags.SAVE_BUTTON))
+            assertFalse("no top bar", present(com.tworabbitssoftware.foldmark.feature.viewer.NavigationTags.TOP_BAR))
+            assertFalse("no Back to files", compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Back to files")).fetchSemanticsNodes().isNotEmpty())
+            assertTrue("the list itself is there", present(FormTags.row("Valjevo")))
+            tapNode(FormTags.SHEET_CLOSE)
+            waitFor { present(ViewerTags.page(0)) && present(RecoveryTags.SAVE_BUTTON) && present(com.tworabbitssoftware.foldmark.feature.viewer.NavigationTags.TOP_BAR) }
         }
     }
 }

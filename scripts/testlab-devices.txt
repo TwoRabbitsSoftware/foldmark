@@ -4,8 +4,8 @@
 # as its own list shows them (gcloud firebase test android models list). One device per line: model=<MODEL_ID>,version=<API level>[,locale=en][,orientation=portrait|landscape|default].
 # Everything after a # is a comment. LOW END FIRST: Foldmark is made for older phones too. A run on all of them is one device-run per line: look at the price and the daily quota first.
 
-# 1. Android 10 (API 29, our minimum), low end, small screen: Galaxy A10
-model=a10,version=29,locale=en,orientation=portrait
+# 1. Android 10 (API 29, our minimum), an older phone: Galaxy S9. (It was the Galaxy A10, a10/29, which Test Lab lists with 32-bit ABIs only, armeabi and armeabi-v7a: it cannot install our arm64-v8a APK.)
+model=starlte,version=29,locale=en,orientation=portrait
 # 2. a Pixel on the newest Android of the list: Pixel 9 (API 36)
 model=tokay,version=36,locale=en,orientation=portrait
 # 3. a Samsung foldable: Galaxy Z Fold8 (API 37)

@@ -103,9 +103,8 @@ class AnnotateModeInstrumentedTest {
      * card (over the page's bottom) must not lie over the page that is being touched (viewer-flakes: both seen once in a whole suite). A test of "the place does not change" passes false.
      */
     private fun enterAnnotateMode(settle: Boolean = true) {
-        // the button is unavailable (no reason) until the engine has said what the author allows (fail closed, cycle 64 round 2): tapped only when it is usable
-        compose.waitFor("the Annotate button to be usable") { compose.present(AnnotateTags.ENTER) && !compose.onNodeWithTag(AnnotateTags.ENTER).fetchSemanticsNode().config.contains(androidx.compose.ui.semantics.SemanticsProperties.StateDescription) }
-        compose.onNodeWithTag(AnnotateTags.ENTER).performClick()
+        // the row is unavailable (no reason) until the engine has said what the author allows (fail closed, cycle 64 round 2): tapped only when it is usable
+        compose.enterAnnotateModeThroughTheMenu()
         compose.waitFor("the tools (the bar below the page, or the rail on a wide window)") { toolsShown() }
         if (settle) settlePage()
     }
@@ -134,6 +133,7 @@ class AnnotateModeInstrumentedTest {
     }
 
     private fun annotateController(session: DocumentSession): AnnotateController {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return app().annotateOf(MAIN_WINDOW, session) // a wait's condition runs on the main thread
         var found: AnnotateController? = null
         InstrumentationRegistry.getInstrumentation().runOnMainSync { found = app().annotateOf(MAIN_WINDOW, session) }
         return found!!
@@ -616,7 +616,42 @@ class AnnotateModeInstrumentedTest {
             compose.onNodeWithTag(AnnotateTags.SHEET_COLOUR).performClick()
             compose.waitFor("the colours") { compose.present(AnnotateTags.colour("blue")) }
             compose.checkAccessibility()
+            assertEveryColourIsAWholeTarget("the markup colours", ToolPalette.markupColours.map { it.key })
+            // the Pen's own colours (a Pen stroke): the same row, the same targets (narrow-360, finding B)
+            compose.onNodeWithTag(AnnotateTags.SHEET_CLOSE).performClick()
+            compose.waitFor("SH-06 to close") { !compose.present(AnnotateTags.SHEET) }
+            choose(ToolKind.Pen)
+            val c = startOfSecondLine(session)
+            val d = endOfSecondLine(session)
+            val below = c.bottom + (c.bottom - c.top) * 1.5f
+            drag(session, Offset(c.left, below), Offset(d.right, below))
+            compose.waitFor("the Pen stroke") { marks(session, Offset((c.left + d.right) / 2f, below)).any { it.kind == AnnotationKind.Ink } }
+            choose(ToolKind.Select)
+            tap(session, Offset((c.left + d.right) / 2f, below))
+            compose.waitFor("SH-06 for the stroke") { compose.present(AnnotateTags.SHEET) }
+            compose.onNodeWithTag(AnnotateTags.SHEET_COLOUR).performClick()
+            compose.waitFor("the Pen's colours") { compose.present(AnnotateTags.colour("black")) }
+            compose.checkAccessibility()
+            assertEveryColourIsAWholeTarget("the Pen's colours", ToolPalette.penColours.map { it.key })
         }
+    }
+
+    /**
+     * SH-06's colours (narrow-360, finding B): each is a touch target at least 48 dp wide and high, and no two share any of it. At 360 dp the eight side by side were 41 dp apart, so the middle six had
+     * 41 dp of touch each; they now go in two rows of four when the card is under 384 dp inside.
+     */
+    private fun assertEveryColourIsAWholeTarget(which: String, keys: List<String>) {
+        val min = 48f * context.resources.displayMetrics.density - 1f
+        val bounds = keys.map { key -> key to compose.onNodeWithTag(AnnotateTags.colour(key)).fetchSemanticsNode().boundsInRoot }
+        for ((key, r) in bounds) assertTrue("$which: $key is a target of ${r.width} x ${r.height} px, under 48 dp ($min px) ($bounds)", r.width >= min && r.height >= min)
+        for (i in bounds.indices) for (j in i + 1 until bounds.size) {
+            val (k1, r1) = bounds[i]
+            val (k2, r2) = bounds[j]
+            val overlap = minOf(r1.right, r2.right) - maxOf(r1.left, r2.left) > 1f && minOf(r1.bottom, r2.bottom) - maxOf(r1.top, r2.top) > 1f
+            assertFalse("$which: $k1 $r1 and $k2 $r2 share their touch area", overlap)
+        }
+        val sheet = compose.onNodeWithTag(AnnotateTags.SHEET).fetchSemanticsNode().boundsInRoot
+        for ((key, r) in bounds) assertTrue("$which: $key $r is inside SH-06 $sheet", r.left >= sheet.left - 1f && r.right <= sheet.right + 1f)
     }
 
     // ---------------------------------------------------------------- spec cycle 58: a drawing or marking tool clears the selection; SH-06's card keeps clear of the knobs
@@ -909,9 +944,12 @@ class AnnotateModeInstrumentedTest {
             val b = endOfFirstLine(session)
             drag(session, Offset(a.left + 1f, a.centre.y), Offset(b.right - 1f, b.centre.y))
             compose.onNodeWithTag(AnnotateTags.DONE).performClick()
-            compose.waitFor("reading mode") { compose.present(AnnotateTags.ENTER) }
+            compose.waitFor("reading mode") { compose.readingBarShown() }
             settlePage()
             assertTrue("the app saw the tap elsewhere than aimed", assertTheAppSeesTheTap(session, "reading mode after Done") == null)
+            // F-43 (cycle marks-in-reading): the word it taps lies in the highlight made above, so in reading mode the tap now selects the mark (the new order of a tap: a link, a mark, the bars)
+            compose.waitFor("the tapped mark to be selected, in reading mode") { annotateController(session).selected.value != null && compose.present(AnnotateTags.SHEET) }
+            assertFalse(annotateController(session).active.value)
         }
     }
 
@@ -967,8 +1005,11 @@ class AnnotateModeInstrumentedTest {
         }
     }
 
-    /** In reading mode (S-02) a tap on a mark does what a tap does (the bars show or hide) and SH-06 does not open; a long press selects the word, not the mark (cycle 64: selecting marks is S-03's for the MVP). */
-    @Test fun inReadingModeATapOnAMarkTogglesTheBarsAndDoesNotOpenSH06() {
+    /**
+     * **F-43, cycle marks-in-reading** (this test's halves changed with it, round 2 NIT-2): in reading mode (S-02) a tap on a mark selects it and SH-06 shows, in reading mode, and the bars don't show or hide; a
+     * long press on a word inside the mark selects the word (SH-07, not SH-06), and SH-07 offers "Change mark", which selects the mark with SH-06.
+     */
+    @Test fun inReadingModeATapOnAMarkSelectsItAndALongPressOffersChangeMark() {
         compose.withOpenDocument(context, twoLines()) { session ->
             enterAnnotateMode()
             val a = firstLine(session)
@@ -976,39 +1017,129 @@ class AnnotateModeInstrumentedTest {
             choose(ToolKind.Highlight)
             drag(session, Offset(a.left + 1f, a.centre.y), Offset(b.right - 1f, b.centre.y))
             compose.waitFor("the mark") { marks(session, a.centre).isNotEmpty() }
+            val mark = marks(session, a.centre).first()
             compose.onNodeWithTag(AnnotateTags.DONE).performClick()
-            compose.waitFor("reading mode") { compose.present(AnnotateTags.ENTER) }
+            compose.waitFor("reading mode") { compose.readingBarShown() }
             settlePage()
             val barsBefore = compose.present(NavigationTags.TOP_BAR)
             tap(session, a.centre)
-            compose.waitFor("the bars to change") { compose.present(NavigationTags.TOP_BAR) != barsBefore }
-            settlePage() // the page moves by the bar's height: the long press below must aim at where it stands now (it slid on the slow fold once)
-            assertFalse("SH-06 did not open", compose.present(AnnotateTags.SHEET))
-            assertNull("nothing is selected", annotateController(session).selected.value)
+            compose.waitFor("SH-06 in reading mode") { compose.present(AnnotateTags.SHEET) }
+            assertEquals("the mark is selected", mark.id, annotateController(session).selected.value?.id)
+            assertFalse("still reading mode", annotateController(session).active.value)
+            assertEquals("the bars did not show or hide", barsBefore, compose.present(NavigationTags.TOP_BAR))
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { annotateController(session).deselect() }
+            compose.waitFor("the mark let go") { !compose.present(AnnotateTags.SHEET) }
+            settlePage()
             val selection = selectionOf(session)
             longPressOn(session, "Cuprija")
             compose.waitFor("the word to be selected") { selection.selection != null }
             assertFalse("a long press selects the word, not the mark", compose.present(AnnotateTags.SHEET))
+            compose.waitFor("SH-07's Change mark") { compose.present(com.tworabbitssoftware.foldmark.feature.search.SelectionTags.action(com.tworabbitssoftware.foldmark.core.model.SelectionActionId.ChangeMark)) }
+            compose.onNodeWithTag(com.tworabbitssoftware.foldmark.feature.search.SelectionTags.action(com.tworabbitssoftware.foldmark.core.model.SelectionActionId.ChangeMark)).performClick()
+            compose.waitFor("SH-06 for the mark") { compose.present(AnnotateTags.SHEET) && annotateController(session).selected.value?.id == mark.id }
+            assertNull("the text selection is cleared", selection.selection)
         }
     }
 
     /**
-     * **The author's restriction** (04 S-03 "States"; F-04): the file forbids annotating ("modify annotations: not allowed"). The Annotate button is there, unavailable, says why when it is read and shows the reason when it
-     * is tapped, and annotate mode is not entered.
+     * **The author's restriction** (04 S-03 "States"; F-04): the file forbids annotating ("modify annotations: not allowed"). The Document menu's Annotate row is there, unavailable, says why (a second line, and spoken),
+     * and annotate mode is not entered.
      */
-    @Test fun aFileTheAuthorRestrictedHasAnUnavailableAnnotateButtonThatSaysWhyAndDoesNotEnterAnnotateMode() {
+    @Test fun aFileTheAuthorRestrictedHasAnUnavailableAnnotateRowThatSaysWhyAndDoesNotEnterAnnotateMode() {
         val file = File(context.cacheDir, "annotate-restricted").also { it.deleteRecursively(); it.mkdirs() }
         val restricted = com.tworabbitssoftware.foldmark.testing.fixtures.Fixtures.copyTo(context, com.tworabbitssoftware.foldmark.testing.fixtures.Fixtures.OWNER_RESTRICTED, file)
         compose.withOpenDocument(context, restricted.readBytes()) { session ->
             val reason = "The author of this document does not allow changes to it"
-            compose.waitFor("the Annotate button") { compose.present(AnnotateTags.ENTER) }
             compose.waitFor("the engine to have said what the author allows") { annotateController(session).annotateAllowed.value == false }
-            assertEquals("unavailable, with the author's reason", reason, compose.onNodeWithTag(AnnotateTags.ENTER).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription])
-            compose.onNodeWithTag(AnnotateTags.ENTER).performClick()
-            compose.waitFor("the reason to be shown") { compose.onAllNodesWithTextCount(reason) > 0 }
+            compose.openTheDocumentMenu()
+            compose.waitFor("the Annotate row") { compose.present(ANNOTATE_ROW) }
+            val row = compose.onNodeWithTag(ANNOTATE_ROW).fetchSemanticsNode()
+            assertTrue("unavailable", row.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled))
+            assertEquals("spoken as unavailable, with the author's reason", "Annotate, Unavailable. $reason", row.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].joinToString())
+            assertTrue("the reason is shown on the row", compose.onAllNodesWithTextCount(reason) > 0)
+            compose.onNodeWithTag(ANNOTATE_ROW).performClick()
+            compose.waitForIdle()
             assertFalse("annotate mode was not entered", annotateController(session).active.value)
             assertFalse("and no tools are shown", toolsShown())
         }
+    }
+
+    /**
+     * **Annotate is in the Document menu, not in the top bar** (the operator's change of 2026-12-09): the reading bar has no "Annotate" of its own; the menu's first row is Annotate, and it enters annotate mode and closes
+     * the menu. It is read by a screen reader as "Annotate".
+     */
+    @Test fun annotateIsTheFirstRowOfTheDocumentMenuAndTheReadingBarHasNoAnnotateButton() {
+        compose.withOpenDocument(context, com.tworabbitssoftware.foldmark.testing.fakeprovider.TestPdf.build(pages = 2)) { session ->
+            compose.waitFor("the reading bar") { compose.readingBarShown() }
+            compose.waitFor("the engine to have said what the author allows") { annotateController(session).annotateAllowed.value == true }
+            assertEquals("the reading bar has no Annotate", 0, compose.onAllNodesWithTextCount("Annotate"))
+            menuPicture("menu-annotate-1-the-reading-bar")
+            compose.openTheDocumentMenu()
+            compose.waitFor("the Annotate row, usable") { compose.annotateRowUsable() }
+            Thread.sleep(600) // the menu has stopped growing
+            menuPicture("menu-annotate-2-the-menu")
+            val rows = com.tworabbitssoftware.foldmark.feature.viewer.MenuTags.let { listOf(ANNOTATE_ROW, it.ZOOM_IN) + listOf("menu-row-SaveACopy", "menu-row-Share", "menu-row-Settings", "menu-row-Help").filter { tag -> compose.present(tag) } }
+            val tops = rows.map { compose.onNodeWithTag(it).fetchSemanticsNode().positionOnScreen.y }
+            assertTrue("Annotate is above every other row: $rows at $tops", tops.drop(1).all { it > tops.first() })
+            compose.onNodeWithTag(ANNOTATE_ROW).performClick()
+            compose.waitFor("annotate mode") { annotateController(session).active.value }
+            compose.waitFor("the menu closed") { !compose.present(com.tworabbitssoftware.foldmark.feature.viewer.MenuTags.MENU) }
+        }
+    }
+
+    /**
+     * **The Document menu as a screen reader gets it** (the platform's accessibility tree, which is what TalkBack reads): the first thing in it that can be touched is "Annotate"; the Page colours choices are radio
+     * buttons and the chosen one is selected; the announcement of the choice is a live region whose description says it, and there is **no text** saying it.
+     */
+    @Test fun theDocumentMenuAsTheAccessibilityTreeShowsItStartsWithAnnotateAndPageColoursIsAnnouncedWithoutAVisibleLine() {
+        app().settings.setPageColors(com.tworabbitssoftware.foldmark.core.model.PageColors.Night)
+        compose.withOpenDocument(context, com.tworabbitssoftware.foldmark.testing.fakeprovider.TestPdf.build(pages = 2)) { session ->
+            compose.waitFor("the engine to have said what the author allows") { annotateController(session).annotateAllowed.value == true }
+            compose.openTheDocumentMenu()
+            compose.waitFor("the Annotate row, usable") { compose.annotateRowUsable() }
+            KeyboardProbe.ask(null) // makes the list of windows available to this test
+            val automation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
+            fun all(node: android.view.accessibility.AccessibilityNodeInfo, out: MutableList<android.view.accessibility.AccessibilityNodeInfo> = ArrayList()): List<android.view.accessibility.AccessibilityNodeInfo> {
+                out += node
+                for (i in 0 until node.childCount) node.getChild(i)?.let { all(it, out) }
+                return out
+            }
+            val menu = automation.windows.mapNotNull { it.root }.map { all(it) }.firstOrNull { nodes -> nodes.any { it.contentDescription?.toString() == "Annotate" } }
+            assertNotNull("the menu's window is in the accessibility tree", menu)
+            // Compose gives each row several nodes (a touchable container, one with the words, the text, the role): what a reader meets first, in order, is the first node with words
+            val withWords = menu!!.filter { it.contentDescription != null || it.text != null }
+            val named = withWords.map { it.contentDescription?.toString() ?: it.text?.toString() }
+            android.util.Log.i("FOLDMARK-MENU", "in the order a reader meets them: $named")
+            assertEquals("the first thing a reader meets in the menu is Annotate", "Annotate", named.first())
+            val annotate = menu.first { it.contentDescription?.toString() == "Annotate" }
+            val annotateButton = menu.first { it.className.toString() == "android.widget.Button" && sameBounds(it, annotate) }
+            assertTrue("Annotate is a button, and enabled", annotateButton.isEnabled)
+            // what a reader says about a choice: Compose gives a radio button's "selected" as its state text ("Selected" / "Not selected"), on every node of that button; Android 11 and later have it (earlier ones read the role only)
+            fun stateOf(choice: String): String? {
+                val named = menu.first { it.contentDescription?.toString() == choice }
+                return menu.filter { sameBounds(it, named) }.mapNotNull { if (android.os.Build.VERSION.SDK_INT >= 30) it.stateDescription?.toString() else null }.firstOrNull()
+            }
+            assertTrue("Night, Dim and Normal are radio buttons", listOf("Normal", "Dim", "Night").all { choice -> menu.any { it.className.toString() == "android.widget.RadioButton" && sameBounds(it, menu.first { n -> n.contentDescription?.toString() == choice }) } })
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                assertEquals("Night is read as selected", "Selected", stateOf("Night"))
+                assertEquals("Normal is read as not selected", "Not selected", stateOf("Normal"))
+            }
+            val announcement = menu.first { it.contentDescription?.toString() == "Page colours: Night" }
+            assertTrue("the announcement is a live region", announcement.liveRegion != android.view.View.ACCESSIBILITY_LIVE_REGION_NONE)
+            assertTrue("and no text says the choice", menu.none { it.text?.toString()?.contains("Page colours:") == true })
+        }
+    }
+
+    /** A picture of the screen, for the report. */
+    private fun menuPicture(name: String) {
+        val folder = File(context.getExternalFilesDir("evidence"), "menu-annotate").also { it.mkdirs() }
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { b -> File(folder, "$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) } }
+    }
+
+    private fun sameBounds(a: android.view.accessibility.AccessibilityNodeInfo, b: android.view.accessibility.AccessibilityNodeInfo): Boolean {
+        val x = android.graphics.Rect().also { a.getBoundsInScreen(it) }
+        val y = android.graphics.Rect().also { b.getBoundsInScreen(it) }
+        return x == y
     }
 
     /** What the system's input does with a palm that rests while the Pen (chosen from the tool row) draws in annotate mode: one gesture of ONE device, as on a phone with a pen (the palm's pointer is cancelled by nobody on Android 10). */

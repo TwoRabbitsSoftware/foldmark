@@ -71,6 +71,9 @@ import com.tworabbitssoftware.foldmark.core.model.SignatureArt
 import com.tworabbitssoftware.foldmark.core.model.SignatureKind
 import com.tworabbitssoftware.foldmark.core.model.TypeStyle
 import com.tworabbitssoftware.foldmark.ui.design.FoldmarkTheme
+import com.tworabbitssoftware.foldmark.ui.design.HeldKeyboard
+import com.tworabbitssoftware.foldmark.ui.design.rememberFieldValue
+import com.tworabbitssoftware.foldmark.ui.design.rememberKeyboardAcrossTurns
 
 /** Test tags of the signing screens (the tests, the real-touch tests and the Accessibility checks find the controls by them). */
 object SignTags {
@@ -312,20 +315,27 @@ private fun TypePane(model: SigningPadModel) {
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val label = stringResource(if (model.kind == SignatureKind.Initials) R.string.pad_type_label_initials else R.string.pad_type_label)
     Text(label, color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clearAndSetSemantics { })
-    OutlinedTextField(
-        value = model.name,
-        onValueChange = model::typeName,
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        // the keyboard's own Done key puts the keyboard away, so Done and Cancel below are in sight
-        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { keyboard?.hide() }),
-        shape = RoundedCornerShape(14.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = colors.accent, unfocusedBorderColor = colors.outline, focusedContainerColor = colors.field, unfocusedContainerColor = colors.field,
-            focusedTextColor = colors.text, unfocusedTextColor = colors.text, cursorColor = colors.accent,
-        ),
-        modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }.testTag(SignTags.NAME),
-    )
+    val across = rememberKeyboardAcrossTurns() // K10: a turn or a fold gives the keyboard back
+    val (name, onName) = rememberFieldValue(model.name)
+    HeldKeyboard(across) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = {
+                onName(it)
+                if (it.text != model.name) model.typeName(it.text)
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            // the keyboard's own Done key puts the keyboard away, so Done and Cancel below are in sight
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { keyboard?.hide() }),
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = colors.accent, unfocusedBorderColor = colors.outline, focusedContainerColor = colors.field, unfocusedContainerColor = colors.field,
+                focusedTextColor = colors.text, unfocusedTextColor = colors.text, cursorColor = colors.accent,
+            ),
+            modifier = Modifier.fillMaxWidth().then(across.modifier).semantics { contentDescription = label }.testTag(SignTags.NAME),
+        )
+    }
     Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (offer in analysis.offers) StyleCard(model, analysis, offer)
     }

@@ -89,6 +89,8 @@ enum class AnnotationKind {
  * @property movable false for text markup (F-43) and for an annotation the engine cannot move.
  * @property objectNumber the number of the annotation's object in the PDF file; it does not change across saves (no save collects garbage), so `obj-<n>` stays valid. 0 when not known.
  * @property indexOnPage the index of the object in the page's `/Annots` list, counted from 0 (pop-ups and links count: it is the position in the PDF array). -1 when not known.
+ * @property otherKind what a mark of the kind [AnnotationKind.Other] is (a note, a stamp, a text box, a placed signature...), for its name in "Marks on this page" (F-43); null for the kinds Foldmark makes.
+ * @property noteText the first words of a note's text (its `/Contents`), for its name in "Marks on this page"; null for anything else.
  */
 data class AnnotationInfo(
     val id: AnnotationId,
@@ -105,4 +107,9 @@ data class AnnotationInfo(
     val strokeWidthPt: Float? = null,
     val objectNumber: Int = 0,
     val indexOnPage: Int = -1,
+    val otherKind: OtherAnnotationKind? = null,
+    val noteText: String? = null,
 )
+
+/** What a mark of the kind [AnnotationKind.Other] is, in the plain words of "Marks on this page" (F-43): a note, a stamp, a text box, a placed signature of Foldmark, a shape, or anything else. */
+enum class OtherAnnotationKind { Note, Stamp, TextBox, Signature, Shape, Other }

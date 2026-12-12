@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<resources>
+    <!-- K7: Android's own start-up screen follows the PHONE's theme, so with the page colours on Night or Dim it came up light on a light phone before the app could draw anything. From Android 13 an app may choose
+         the theme of its next cold start's splash screen (SplashScreen.setSplashScreenTheme, which Android keeps); MainActivity asks for this one while the page colours are Night or Dim (SplashTheme.kt). Only the
+         background is set: the icon stays as it is. The colour is the dark around the pages in Night and Dim (PAGE_SURROUND_DARK, feature/viewer PageColorsDraw.kt). On Android 12 and older nothing is asked. -->
+    <style name="Theme.Foldmark.SplashDark" parent="Theme.Foldmark">
+        <item name="android:windowSplashScreenBackground">#FF0E0E0E</item>
+    </style>
+</resources>

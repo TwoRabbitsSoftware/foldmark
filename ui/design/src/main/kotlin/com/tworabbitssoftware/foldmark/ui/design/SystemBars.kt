@@ -109,7 +109,7 @@ internal class InsideTheWindow(private val base: WindowInsets, private val frame
 }
 
 /**
- * Makes the system's own bars match the app's light or dark (S-06 "Light or dark"): the icons of the status bar and of the navigation bar are dark on a light app and light on a dark one, and the framework's title bar
+ * Makes the system's own bars match the app's light or dark (S-06 "Light or dark"): the status bar takes the top bar's colour and the navigation bar the screen's, their icons are dark on a light app and light on a dark one, and the framework's title bar
  * (the "Foldmark" bar that Home shows) takes the bar's colour and the text's colour. Without it a dark app chosen on a light phone would have light icons on a light bar, and a light title bar over dark colours.
  */
 @Composable
@@ -120,6 +120,12 @@ fun SystemBarsLook(dark: Boolean) {
     androidx.compose.runtime.SideEffect {
         val activity = generateSequence(view.context) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<android.app.Activity>().firstOrNull() ?: return@SideEffect
         setLightBars(activity.window, light = !dark)
+        // Android 14 and older paint the status bar with the theme's own colour (Samsung's is a strong blue); Android 15 and later draw the app under it and ignore this.
+        @Suppress("DEPRECATION")
+        activity.window.statusBarColor = colors.bar.toArgb()
+        // The same for the navigation bar: its buttons follow the app's light or dark above, so its colour must too, not the phone's (dark buttons on a dark bar, or light on light).
+        @Suppress("DEPRECATION")
+        activity.window.navigationBarColor = colors.bg.toArgb()
         activity.actionBar?.let { bar ->
             bar.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(colors.bar.toArgb()))
             val title = activity.title?.toString().orEmpty()

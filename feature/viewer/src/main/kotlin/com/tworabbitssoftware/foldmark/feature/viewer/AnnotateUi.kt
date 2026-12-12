@@ -75,12 +75,16 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tworabbitssoftware.foldmark.core.model.AnnotationKind
+import com.tworabbitssoftware.foldmark.core.model.DocumentMenuRow
+import com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId
 import com.tworabbitssoftware.foldmark.core.model.ToolKind
 import com.tworabbitssoftware.foldmark.core.model.ToolPalette
+import com.tworabbitssoftware.foldmark.core.model.AnnotationInfo
 import com.tworabbitssoftware.foldmark.feature.annotate.AnnotateAvailability
 import com.tworabbitssoftware.foldmark.feature.annotate.AnnotateController
 import com.tworabbitssoftware.foldmark.feature.annotate.AnnotateNotice
 import com.tworabbitssoftware.foldmark.ui.design.FoldmarkTheme
+import com.tworabbitssoftware.foldmark.ui.design.RefreshOnThisWindow
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -88,7 +92,6 @@ import kotlin.math.abs
 
 /** Test tags of S-03 and SH-06 (the instrumented, real-touch and accessibility tests find the controls by them). */
 object AnnotateTags {
-    const val ENTER = "annotate-enter"
     const val TOOL_ROW = "annotate-tool-row"
     const val RAIL = "annotate-rail"
     const val ACTIVE_LINE = "annotate-active-line"
@@ -98,7 +101,6 @@ object AnnotateTags {
     const val DONE = "annotate-done"
     const val NOTICE = "annotate-notice"
     const val NOTICE_UNDO = "annotate-notice-undo"
-    const val ENTER_REASON = "annotate-enter-reason"
     const val COMPACT_START = "annotate-compact-start"
     const val COMPACT_END = "annotate-compact-end"
     const val MORE_TOOLS = "annotate-more-tools"
@@ -111,6 +113,11 @@ object AnnotateTags {
     const val SHEET_DELETE = "annotation-sheet-delete"
     const val SHEET_REASON = "annotation-sheet-reason"
     const val SHEET_CLOSE = "annotation-sheet-close"
+    const val SHEET_EDIT = "annotation-sheet-edit"
+    const val MARKS_LIST = "marks-on-page-list"
+    const val MARKS_NONE = "marks-on-page-none"
+
+    fun markRow(index: Int) = "marks-on-page-row-$index"
 
     fun tool(tool: ToolKind) = "annotate-tool-" + tool.name.lowercase()
 
@@ -126,6 +133,16 @@ fun annotateToolRows(widthDp: Float, toolCount: Int): List<Int> =
 
 /** Below this width the eight tools go in two rows of four (spec 04, S-03). */
 const val TWO_ROWS_BELOW_DP = 400f
+
+/** Each colour of SH-06's colour row is a touch target this wide and high (spec 08: 48 dp). */
+const val COLOUR_TARGET_DP = 48f
+
+/**
+ * How SH-06's [count] colours are arranged in a row [widthDp] wide (the card's inner width): one row when every colour gets its 48 dp target, else two rows, the first one the longer (eight colours: two
+ * rows of four, as the tool row). At 360 dp the card's row is 328 dp, and eight colours side by side were 41 dp targets (narrow-360, finding B); one row needs 384 dp, a window of 416 dp.
+ */
+fun colourRows(widthDp: Float, count: Int): List<Int> =
+    if (count <= 1 || widthDp >= count * COLOUR_TARGET_DP) listOf(count) else listOf((count + 1) / 2, count / 2)
 
 @StringRes
 internal fun annotateToolName(tool: ToolKind): Int = when (tool) {
@@ -315,9 +332,12 @@ private val COMPACT_STRIP_WIDTH = 72.dp
 private fun MoreToolsPopup(controller: AnnotateController, offsetX: Int, onDismiss: () -> Unit) {
     val colors = FoldmarkTheme.colors
     val groupName = stringResource(R.string.annotate_tools_group)
+    // four rows of tools can be taller than a short window: no taller than the bars leave, and scrolling inside
+    val maxHeight = menuMaxHeight()
     Popup(alignment = Alignment.TopStart, offset = IntOffset(offsetX, 0), onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
-        Surface(Modifier.testTag(AnnotateTags.MORE_PANEL), shape = RoundedCornerShape(16.dp), color = colors.bar, contentColor = colors.text, shadowElevation = 6.dp) {
-            Row(Modifier.padding(8.dp).selectableGroup().semantics { contentDescription = groupName }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Surface(Modifier.heightIn(max = maxHeight).testTag(AnnotateTags.MORE_PANEL), shape = RoundedCornerShape(16.dp), color = colors.bar, contentColor = colors.text, shadowElevation = 6.dp) {
+            RefreshOnThisWindow()
+            Row(Modifier.verticalScroll(rememberScrollState()).padding(8.dp).selectableGroup().semantics { contentDescription = groupName }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (column in annotateToolsShown().chunked(4)) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         for (tool in column) ToolButton(controller, tool, labelled = true, modifier = Modifier.width(112.dp), onChosen = onDismiss)
@@ -552,7 +572,17 @@ private const val ANNOTATE_NOTICE_MILLIS = 6_000L
  * no text, or the author does not allow copying).
  */
 @Composable
-fun AnnotationActionsCard(controller: AnnotateController, modifier: Modifier = Modifier) {
+fun AnnotationActionsCard(
+    controller: AnnotateController,
+    modifier: Modifier = Modifier,
+    /**
+     * What the file allows (F-43, cycle marks-in-reading): in annotate mode it is always [AnnotateAvailability.Available]; **in reading mode** SH-06 opens for any mark, and Colour and Delete (and "Edit in
+     * annotate mode") are unavailable while Foldmark checks what the file allows (no reason), when the author doesn't allow changes, or while earlier changes are held back (with the reason).
+     */
+    availability: AnnotateAvailability = AnnotateAvailability.Available,
+    /** Reading mode only: "Edit in annotate mode" for a mark that can move (S-03 opens with it selected). Null in annotate mode. */
+    onEditInAnnotateMode: (() -> Unit)? = null,
+) {
     val info = controller.selected.collectAsState().value ?: return
     val colors = FoldmarkTheme.colors
     val context = LocalContext.current
@@ -568,6 +598,13 @@ fun AnnotationActionsCard(controller: AnnotateController, modifier: Modifier = M
     val noTextReason = stringResource(R.string.annotation_copy_no_text)
     val restrictedReason = stringResource(R.string.annotation_copy_restricted)
     val otherColourReason = stringResource(R.string.annotation_colour_other_reason)
+    // reading mode (F-43): the changes follow what the file allows, as the Annotate row does
+    val canChange = availability == AnnotateAvailability.Available
+    val changeReason = when (availability) {
+        AnnotateAvailability.Restricted -> stringResource(R.string.annotate_unavailable_restricted)
+        AnnotateAvailability.HeldBack -> stringResource(R.string.annotate_unavailable_held_back)
+        else -> null // Checking: unavailable with no reason (it fails closed)
+    }
     // Copy on a copy-restricted file is unavailable BEFORE a tap, with its reason (04 "Restricted by author", the architect's MIN-10)
     var copyAllowed by remember(info.id) { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(info.id) { copyAllowed = controller.copyAllowed() }
@@ -592,19 +629,29 @@ fun AnnotationActionsCard(controller: AnnotateController, modifier: Modifier = M
                 Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = controller::deselect).testTag(AnnotateTags.SHEET_CLOSE).semantics { contentDescription = closeLabel }, contentAlignment = Alignment.Center) { Text("×", fontSize = 22.sp, modifier = Modifier.clearAndSetSemantics { }) }
             }
             if (choosingColour) {
-                Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    for (c in family) {
-                        val name = stringResource(annotateColourName(c.key))
-                        val spoken = stringResource(R.string.annotation_colour_choice, colourLabel, name)
-                        val on = c.key == nearest.key
-                        Box(
-                            Modifier.size(40.dp).selectable(selected = on, role = Role.RadioButton, onClick = {
-                                choosingColour = false
-                                scope.launch { controller.recolourSelected(c.argb) }
-                            }).testTag(AnnotateTags.colour(c.key)).semantics { contentDescription = spoken },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(Modifier.size(28.dp).clip(CircleShape).background(Color(c.argb)).border(if (on) BorderStroke(3.dp, colors.accent) else BorderStroke(1.dp, colors.outline), CircleShape))
+                // every colour is a 48 dp target (spec 08); when the card is too narrow for all of them side by side (under 384 dp inside it), two rows of four, as the tool row (narrow-360, finding B)
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val rows = colourRows(maxWidth.value, family.size)
+                    Column(Modifier.fillMaxWidth().selectableGroup()) {
+                        var first = 0
+                        for (inRow in rows) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                for (c in family.subList(first, first + inRow)) {
+                                    val name = stringResource(annotateColourName(c.key))
+                                    val spoken = stringResource(R.string.annotation_colour_choice, colourLabel, name)
+                                    val on = c.key == nearest.key
+                                    Box(
+                                        Modifier.size(COLOUR_TARGET_DP.dp).selectable(selected = on, role = Role.RadioButton, onClick = {
+                                            choosingColour = false
+                                            scope.launch { controller.recolourSelected(c.argb) }
+                                        }).testTag(AnnotateTags.colour(c.key)).semantics { contentDescription = spoken },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Box(Modifier.size(28.dp).clip(CircleShape).background(Color(c.argb)).border(if (on) BorderStroke(3.dp, colors.accent) else BorderStroke(1.dp, colors.outline), CircleShape))
+                                    }
+                                }
+                            }
+                            first += inRow
                         }
                     }
                 }
@@ -613,8 +660,12 @@ fun AnnotationActionsCard(controller: AnnotateController, modifier: Modifier = M
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 // no Thickness in the MVP (cycle 64, as in the frame); Colour is unavailable, with its reason, for another app's mark the engine cannot recolour (the reviewer's NIT-5)
                 val canRecolour = info.kind != AnnotationKind.Other
-                SheetButton(stringResource(R.string.annotation_colour), enabled = canRecolour, tag = AnnotateTags.SHEET_COLOUR, unavailableReason = if (canRecolour) null else otherColourReason) {
-                    if (canRecolour) { reason = null; choosingColour = !choosingColour } else { choosingColour = false; reason = otherColourReason }
+                SheetButton(stringResource(R.string.annotation_colour), enabled = canRecolour && canChange, tag = AnnotateTags.SHEET_COLOUR, unavailableReason = if (!canChange) changeReason else if (canRecolour) null else otherColourReason) {
+                    when {
+                        !canChange -> { choosingColour = false; reason = changeReason }
+                        canRecolour -> { reason = null; choosingColour = !choosingColour }
+                        else -> { choosingColour = false; reason = otherColourReason }
+                    }
                 }
                 val copy = annotationCopyState(info.kind, copyAllowed)
                 val copyReason = when (copy) { CopyState.NoText -> noTextReason; CopyState.Restricted -> restrictedReason; else -> null }
@@ -638,7 +689,15 @@ fun AnnotationActionsCard(controller: AnnotateController, modifier: Modifier = M
                         }
                     }
                 }
-                SheetButton(stringResource(R.string.annotation_delete), enabled = true, danger = true, tag = AnnotateTags.SHEET_DELETE) { scope.launch { controller.deleteSelected() } }
+                SheetButton(stringResource(R.string.annotation_delete), enabled = canChange, danger = true, tag = AnnotateTags.SHEET_DELETE, unavailableReason = changeReason) {
+                    if (canChange) scope.launch { controller.deleteSelected() } else { choosingColour = false; reason = changeReason }
+                }
+            }
+            // moving and resizing stay in annotate mode (a drag in reading mode pans): a mark that can move offers the way there (text markup can't move, so it has no such row)
+            if (onEditInAnnotateMode != null && info.movable) {
+                SheetButton(stringResource(R.string.annotation_edit_in_annotate_mode), enabled = canChange, tag = AnnotateTags.SHEET_EDIT, unavailableReason = changeReason) {
+                    if (canChange) onEditInAnnotateMode() else { choosingColour = false; reason = changeReason }
+                }
             }
         }
     }
@@ -660,6 +719,95 @@ private fun SheetButton(label: String, enabled: Boolean, tag: String, danger: Bo
         )
     }
 }
+
+// ---------------------------------------------------------------- "Marks on this page" (F-43, cycle marks-in-reading)
+
+/**
+ * **"Marks on this page"** (F-43): the page's marks in reading order ([AnnotateController.marksOn]), each named in plain words ([markListName]), in a scrolling list with no cap; "No marks on this page" when there
+ * is none. **Choosing one selects it, with SH-06** (in annotate mode a drawing tool gives way to Select). Opened by the page's accessibility action and by Menu or Shift+F10.
+ */
+@Composable
+fun MarksOnPageDialog(controller: AnnotateController, page: Int, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    var rows by remember(page) { mutableStateOf<List<Pair<AnnotationInfo, String>>?>(null) }
+    LaunchedEffect(page) {
+        val marks = controller.marksOn(page)
+        rows = marks.map { info -> info to markListName(info, controller.textOf(info), System.currentTimeMillis()) { id, args -> resources.getString(id, *args) } }
+    }
+    val title = stringResource(R.string.marks_on_this_page)
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, modifier = Modifier.semantics { heading() }) },
+        text = {
+            val shown = rows
+            when {
+                shown == null -> Unit // still being read: a moment
+                shown.isEmpty() -> Text(stringResource(R.string.marks_none), modifier = Modifier.testTag(AnnotateTags.MARKS_NONE))
+                else -> androidx.compose.foundation.lazy.LazyColumn(Modifier.testTag(AnnotateTags.MARKS_LIST)) {
+                    items(shown.size) { i ->
+                        val (info, name) = shown[i]
+                        Box(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = {
+                                // the list closes once the mark is selected: closing it first ended this dialog's scope, and with it the selection that was still asking the engine (TalkBack's flow found it)
+                                scope.launch {
+                                    try {
+                                        controller.select(info)
+                                    } finally {
+                                        onDismiss()
+                                    }
+                                }
+                            }).testTag(AnnotateTags.markRow(i)),
+                            contentAlignment = Alignment.CenterStart,
+                        ) { Text(name, fontSize = 16.sp, modifier = Modifier.padding(vertical = 8.dp)) }
+                    }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.annotation_close)) } },
+        modifier = Modifier.semantics { paneTitle = title },
+    )
+}
+
+/**
+ * The name of a mark in "Marks on this page" (F-43): markup by its kind and colour, then the first words of its text ("Highlight, yellow: The river runs…"); ink by its colour ("Ink, red"); a placed
+ * signature "Signature"; a note "Note: <first words>"; other kinds by their type in plain words ("Stamp", "Text box"). **The date and the author are added only where SH-06's header shows them** (a date
+ * when the mark has one, an author when it has one). [string] reads a string resource with its arguments.
+ */
+internal fun markListName(info: AnnotationInfo, text: String?, now: Long, string: (Int, Array<out Any>) -> String): String {
+    fun s(id: Int, vararg args: Any) = string(id, args)
+    val head = when (info.kind) {
+        AnnotationKind.Highlight, AnnotationKind.Underline, AnnotationKind.StrikeOut, AnnotationKind.Squiggly -> {
+            val colour = s(annotateColourName(ToolPalette.nearestColour(info.colorArgb, ToolPalette.markupColours).key)).lowercase()
+            val kindAndColour = s(R.string.mark_name_kind_colour, s(annotationTypeName(info.kind)), colour)
+            firstWords(text)?.let { s(R.string.mark_name_with_words, kindAndColour, it) } ?: kindAndColour
+        }
+        AnnotationKind.Ink -> {
+            val family = if (info.opacity >= PEN_OPACITY_AT_LEAST) ToolPalette.penColours else ToolPalette.markupColours
+            s(R.string.mark_name_kind_colour, s(annotationTypeName(info.kind)), s(annotateColourName(ToolPalette.nearestColour(info.colorArgb, family).key)).lowercase())
+        }
+        AnnotationKind.Other -> when (info.otherKind) {
+            com.tworabbitssoftware.foldmark.core.model.OtherAnnotationKind.Signature -> s(R.string.mark_kind_signature)
+            com.tworabbitssoftware.foldmark.core.model.OtherAnnotationKind.Note -> firstWords(info.noteText)?.let { s(R.string.mark_name_with_words, s(R.string.mark_kind_note), it) } ?: s(R.string.mark_kind_note)
+            com.tworabbitssoftware.foldmark.core.model.OtherAnnotationKind.Stamp -> s(R.string.mark_kind_stamp)
+            com.tworabbitssoftware.foldmark.core.model.OtherAnnotationKind.TextBox -> s(R.string.mark_kind_text_box)
+            com.tworabbitssoftware.foldmark.core.model.OtherAnnotationKind.Shape -> s(R.string.mark_kind_shape)
+            else -> s(annotationTypeName(info.kind))
+        }
+    }
+    val date = info.dateMillis?.takeIf { it > 0L }?.let { annotationDateText(it, now, todayText = { time -> s(R.string.annotation_date_today, time) }) }
+    return listOfNotNull(head, date, info.author?.takeIf { it.isNotBlank() }).joinToString(", ")
+}
+
+/** The first few words of [text] for a name in a list, with "…" when there are more; null when there is no text. */
+internal fun firstWords(text: String?, words: Int = MARK_NAME_WORDS): String? {
+    val all = text?.trim()?.split(Regex("\\s+"))?.filter { it.isNotEmpty() }.orEmpty()
+    if (all.isEmpty()) return null
+    return if (all.size <= words) all.joinToString(" ") else all.take(words).joinToString(" ") + "\u2026"
+}
+
+/** How many words of a mark's text name it in "Marks on this page". */
+private const val MARK_NAME_WORDS = 4
 
 @StringRes
 private fun annotationTypeName(kind: AnnotationKind): Int = when (kind) {
@@ -701,39 +849,23 @@ internal fun annotationCopyState(kind: AnnotationKind, copyAllowed: Boolean?): C
 private const val PEN_OPACITY_AT_LEAST = 0.99f
 
 /**
- * S-02's "Annotate" (04): a text button in the top bar that enters S-03; the page and the zoom stay. **Its states** (04 S-03, cycle 64): [AnnotateAvailability.Available] (also for a read-only file);
- * [AnnotateAvailability.HeldBack] and [AnnotateAvailability.Restricted]: **unavailable**, dim, with the reason spoken and shown when it is tapped; [AnnotateAvailability.Hidden] (another file type): not shown.
+ * S-02's "Annotate" (04): **the first row of the Document menu** (the operator's change of 2026-12-09; it was a text button in the top bar). It enters S-03; the page and the zoom stay. **Its states** (04 S-03, cycle
+ * 64): [AnnotateAvailability.Available] (also for a read-only file): usable, the menu closes; [AnnotateAvailability.HeldBack] and [AnnotateAvailability.Restricted]: **unavailable**, dim, **the reason on a second line**
+ * and spoken; [AnnotateAvailability.Checking]: the engine has not yet said what the author allows, so the row is unavailable **with no reason** (it fails closed), and a touch on it asks the engine again
+ * ([onCheckAgain]) and keeps the menu open; [AnnotateAvailability.Hidden] (another file type): no row (null).
  */
-@Composable
-fun AnnotateButton(availability: AnnotateAvailability, onClick: () -> Unit, modifier: Modifier = Modifier, onCheckAgain: () -> Unit = {}) {
-    if (availability == AnnotateAvailability.Hidden) return
-    val colors = FoldmarkTheme.colors
-    val label = stringResource(R.string.annotate_enter)
+fun annotateMenuRow(context: android.content.Context, availability: AnnotateAvailability, onEnter: () -> Unit, onCheckAgain: () -> Unit): DocumentMenuRow? {
+    if (availability == AnnotateAvailability.Hidden) return null
+    val label = context.getString(R.string.annotate_enter)
+    val unavailable = context.getString(R.string.annotation_unavailable)
     val reason = when (availability) {
-        AnnotateAvailability.HeldBack -> stringResource(R.string.annotate_unavailable_held_back)
-        AnnotateAvailability.Restricted -> stringResource(R.string.annotate_unavailable_restricted)
+        AnnotateAvailability.HeldBack -> context.getString(R.string.annotate_unavailable_held_back)
+        AnnotateAvailability.Restricted -> context.getString(R.string.annotate_unavailable_restricted)
         else -> null
     }
-    // until the engine has said what the author allows (or when its answer failed) the button is unavailable and says nothing (it fails closed); a tap on it asks the engine again ([onCheckAgain]); it is usable only when the answer is yes
-    val checking = availability == AnnotateAvailability.Checking
-    val unavailableWord = stringResource(R.string.annotation_unavailable)
-    var showReason by remember { mutableStateOf(false) }
-    LaunchedEffect(showReason) {
-        if (showReason) {
-            kotlinx.coroutines.delay(ANNOTATE_NOTICE_MILLIS)
-            showReason = false
-        }
-    }
-    Box(
-        modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clickable(role = Role.Button, onClick = { if (checking) onCheckAgain() else if (reason != null) showReason = !showReason else onClick() }).testTag(AnnotateTags.ENTER)
-            .semantics { if (reason != null) stateDescription = reason else if (checking) stateDescription = unavailableWord },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, color = if (reason != null || checking) colors.muted else colors.accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 8.dp))
-        if (reason != null) {
-            DropdownMenu(expanded = showReason, onDismissRequest = { showReason = false }, modifier = Modifier.testTag(AnnotateTags.ENTER_REASON)) {
-                DropdownMenuItem(text = { Text(reason, fontSize = 14.sp) }, onClick = { showReason = false })
-            }
-        }
+    return when {
+        reason != null -> DocumentMenuRow(DocumentMenuRowId.Annotate, label, "$label, $unavailable. $reason", enabled = false, disabledReason = reason, action = {})
+        availability == AnnotateAvailability.Checking -> DocumentMenuRow(DocumentMenuRowId.Annotate, label, "$label, $unavailable", enabled = true, disabledReason = null, action = onCheckAgain, dimmed = true, keepsMenuOpen = true)
+        else -> DocumentMenuRow(DocumentMenuRowId.Annotate, label, label, enabled = true, disabledReason = null, action = onEnter)
     }
 }

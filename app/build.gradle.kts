@@ -39,6 +39,9 @@ val testedPhoneTest: Boolean = providers.gradleProperty("foldmarkTestedBuildType
 
 android {
     namespace = "com.tworabbitssoftware.foldmark"
+    // The NDK that built the engine's own library (engine/mupdf, the same pinned version): the app's packaging strips the native libraries with it. Without it the app finds no NDK, ships
+    // libfoldmark_purge.so unstripped, and that copy carries the build computer's paths in its debug information (tk-ae236818f2aa).
+    ndkVersion = "29.0.14206865"
 
     defaultConfig {
         // To confirm with the operator before the first Play upload: Play never lets it change afterwards.
@@ -105,7 +108,13 @@ android {
             // ".phonetest", not ".test": the test APK of the debug build is "<debug id>.test", and the two must not be the same package on a shared emulator.
             applicationIdSuffix = ".phonetest"
             versionNameSuffix = "-test"
-            isDebuggable = false
+            // Debuggable ONLY when the team asks for the instrumented tests on this build (-PfoldmarkTestedBuildType=phoneTest; tk-b4cc88c04f57): MainActivity reads the tests' open-a-file extra only in a
+            // debuggable build (a security rule that stays as it is), so without this no test that opens a fixture can run on the tested build. The phoneTest APK the testers get (no property) and the
+            // release are not debuggable. Memory and render-cost numbers are not taken from the tested build: a debuggable app runs a little slower.
+            isDebuggable = testedPhoneTest
+            // Resources are not shrunk in that tested build either: HelpScreensTest reads every help, about and licence string by name (R.string, by reflection), and the resource shrinker had
+            // removed the ones the app never shows (the third start on the emulator: Resources$NotFoundException). The testers' APK and the release are shrunk as before.
+            isShrinkResources = !testedPhoneTest
             // Only used when the instrumented tests run against this build type: the few app classes the tests call by name. MuPDF and the
             // engine service get no extra rule here, so what R8 does to them is what the phone gets.
             testProguardFiles("proguard-test-rules.pro")
@@ -123,6 +132,10 @@ android {
     sourceSets {
         // The INV-1 rows are shared with the unit tests in :data:save: one set of rows, run against an in-memory provider and against a provider in its own process.
         getByName("androidTest").kotlin.directories.add("../testing/scenarios/kotlin")
+        // NFR-14's "Refresh request" line, for the instrumented tests only (shown when a test asks): compiled into the debug and phoneTest builds. The release build has an empty function instead
+        // (src/release), so the line's words are not in the store bundle.
+        getByName("debug").kotlin.directories.add("src/diagnostic/kotlin")
+        getByName("phoneTest").kotlin.directories.add("src/diagnostic/kotlin")
         // Only when the team asks for the instrumented tests on the shrunk phoneTest build (-PfoldmarkTestedBuildType=phoneTest): the test helpers that live in src/debug (the picker host and stand-in
         // screens, the two motion hosts, the MuPDF worker service, the hang dump text) and their manifest entries are compiled into that build too, because the tests name them. WITHOUT the property
         // the phoneTest build (the operator's phone, the testers) and the release build carry none of them.
