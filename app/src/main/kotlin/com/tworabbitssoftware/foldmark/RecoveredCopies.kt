@@ -65,6 +65,7 @@ internal class RecoveredCopy(val id: DocumentId, val dirs: DocumentDirs, val fil
  */
 internal class ReadOnlyLedger(private val real: EditLedger, private val after: Long) : EditLedger {
     override val unsavedCount: StateFlow<Int> get() = real.unsavedCount
+    override val discardableCount: StateFlow<Int> get() = real.discardableCount
     override val lastSeq: StateFlow<Long> get() = real.lastSeq
     override val baseUpToSeq: StateFlow<Long> get() = real.baseUpToSeq
     override val savedUpToSeq: StateFlow<Long> get() = real.savedUpToSeq

@@ -79,11 +79,13 @@ class FileEditLedger(
     private var floor = 0L
 
     private val _unsavedCount = MutableStateFlow(0)
+    private val _discardableCount = MutableStateFlow(0)
     private val _lastSeq = MutableStateFlow(0L)
     private val _base = MutableStateFlow(0L)
     private val _saved = MutableStateFlow(0L)
 
     override val unsavedCount: StateFlow<Int> = _unsavedCount.asStateFlow()
+    override val discardableCount: StateFlow<Int> = _discardableCount.asStateFlow()
     override val lastSeq: StateFlow<Long> = _lastSeq.asStateFlow()
     override val baseUpToSeq: StateFlow<Long> = _base.asStateFlow()
     override val savedUpToSeq: StateFlow<Long> = _saved.asStateFlow()
@@ -213,7 +215,7 @@ class FileEditLedger(
 
     /** Drops every entry after the latest of the base mark, the saved mark and the "saved but not swapped" mark. Moves no mark. */
     override suspend fun discardUnsaved() = locked {
-        val keep = maxOf(base, saved, pending ?: 0L)
+        val keep = discardBound()
         val kept = entries.filter { it.seq <= keep }
         // Disk first: the state (with the highest seq ever given, which is never lowered), then the journal without the dropped lines. Memory changes
         // only after both worked, so a failure leaves memory and disk as they were.
@@ -259,9 +261,14 @@ class FileEditLedger(
 
     private suspend fun <T> locked(block: () -> T): T = lock.withLock { withContext(io) { block() } }
 
+    /** The seq a Discard keeps: the latest of the base, saved and "saved but not swapped" marks. */
+    private fun discardBound() = maxOf(base, saved, pending ?: 0L)
+
     private fun publish() {
         // entries up to the "saved but not swapped" mark are in the user's file: they are not offered back and not counted, from Match on
         _unsavedCount.value = entries.count { it.seq > maxOf(saved, pending ?: 0L) }
+        // what a Discard drops: the entries after the latest of the three marks (the bound discardUnsaved keeps)
+        _discardableCount.value = entries.count { it.seq > discardBound() }
         _lastSeq.value = last
         _base.value = base
         _saved.value = saved

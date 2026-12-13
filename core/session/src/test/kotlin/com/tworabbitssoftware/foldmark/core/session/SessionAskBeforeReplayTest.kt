@@ -85,6 +85,27 @@ class SessionAskBeforeReplayTest {
         s.close()
     }
 
+    /**
+     * K29's follow-ups: the forms follow the document by its revision while it is open (FormsPort.documents). Restore reopens the document, and a Discard of the held entries ends the question: both must give
+     * the forms a new number, or the bar and the editors keep the values of the document as it was before.
+     */
+    @Test fun `restore and discard of the held entries each give the open document a new revision`() = runTest {
+        val engine = FakeEngine()
+        val restored = session(engine, FakeLedger(initialEntries = 2)).withReplay(engine)
+        restored.open(noFile, null, replayJournal = true, askBeforeReplay = true)
+        val asked = restored.revision.value
+        assertTrue(restored.restoreHeld() is OpenResult.Opened)
+        assertTrue("restore: a new revision while open", restored.revision.value > asked && restored.state.value is SessionState.Open)
+        restored.close()
+        val other = FakeEngine()
+        val discarded = session(other, FakeLedger(initialEntries = 2)).withReplay(other)
+        discarded.open(noFile, null, replayJournal = true, askBeforeReplay = true)
+        val before = discarded.revision.value
+        discarded.discardUnsaved()
+        assertTrue("discard: a new revision while open", discarded.revision.value > before && discarded.state.value is SessionState.Open)
+        discarded.close()
+    }
+
     @Test fun `discard drops the held entries, then the document is editable`() = runTest {
         val engine = FakeEngine()
         val ledger = FakeLedger(initialEntries = 2)

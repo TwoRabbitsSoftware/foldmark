@@ -61,6 +61,9 @@ class StandInEngine(
 
     @Volatile var nextWriteIsFullRewrite = false
 
+    /** Called at the start of every `writeNewVersion` (a test looks at the saver's state while the session's `runSave` is running). */
+    @Volatile var onWrite: (() -> Unit)? = null
+
     /** The next `writeNewVersion` leaves a cut-off file and claims success: the check inside the call must catch it. */
     @Volatile var nextWriteIsBroken = false
 
@@ -119,6 +122,7 @@ class StandInEngine(
 
     override suspend fun writeNewVersion(handle: DocumentHandle, pendingFile: File): WriteResult {
         writeCalls++
+        onWrite?.invoke()
         val doc = docOf(handle)
         failNextWrite?.let {
             failNextWrite = null

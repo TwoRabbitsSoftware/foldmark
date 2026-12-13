@@ -327,9 +327,10 @@ fun ReadOnlyDialog(why: CopyReason, onSaveACopy: () -> Unit, onKeepEditing: () -
 
 /** D-11 "Discard changes" (behind SH-04) and the discard step of D-02. Cancel is the default. */
 @Composable
-fun DiscardDialog(onDiscard: () -> Unit, onCancel: () -> Unit) {
+fun DiscardDialog(onDiscard: () -> Unit, onCancel: () -> Unit, savePending: Boolean = false) {
     RecoveryDialog(
-        title = stringResource(R.string.d11_title),
+        // with a save pending a Discard drops only what was changed since it (K31): the changes inside the kept new version stay
+        title = stringResource(if (savePending) R.string.d11_title_save_pending else R.string.d11_title),
         paragraphs = listOf(stringResource(R.string.d11_body)),
         buttons = listOf(
             DialogButton("cancel", stringResource(R.string.cancel), ButtonStyle.Filled, onCancel),

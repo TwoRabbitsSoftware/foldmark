@@ -324,6 +324,82 @@ abstract class PendingRowsScenarios {
         assertTrue(fake.calls.contains("commitSwap(2, promote=false)"))
     }
 
+    // ================================================================ K32: "a save is pending" is a save left unfinished, never a save that is running
+
+    /** What the Discard changes row and D-11 would read now: the journal exists, the row's flag, D-11's form. The journal alone is what K31 wrongly took for "pending". */
+    private fun Harness.pendingNow() = Triple(journalExists(), runBlocking { saver.savePending.first() }, saver.unfinishedSave())
+
+    /** The reviewer's probe: at "before-copy" and "after-mark" of an ordinary save the journal is there, and the save is not unfinished. */
+    @Test fun k32DuringAnOrdinarySaveNoSaveIsPending() = run {
+        openDocument()
+        edit(1)
+        assertEquals(Triple(false, false, false), pendingNow())
+        val seen = LinkedHashMap<String, Triple<Boolean, Boolean, Boolean>>()
+        observer.onStep = { if (it == "before-copy" || it == "after-mark") seen[it] = pendingNow() }
+        assertEquals(SaveOutcome.Saved, saver.save())
+        observer.onStep = null
+        assertEquals(listOf("before-copy", "after-mark"), seen.keys.toList())
+        for ((step, now) in seen) assertEquals("at $step: the journal is there, the save is running, so nothing is pending", Triple(true, false, false), now)
+        assertEquals(Triple(false, false, false), pendingNow())
+    }
+
+    /** A save left unfinished (killed, then the file is opened again) is pending, before and after Later; D-03's own test (any journal) is unchanged. */
+    @Test fun k32ASaveLeftUnfinishedIsPendingAfterTheRestartAndAfterLater() = run {
+        pendingUntouched(edits = 2)
+        restart()
+        assertEquals(Triple(true, true, true), pendingNow())
+        assertTrue("D-03's Discard still diverts to D-17 on any journal", saver.hasLeftoverJournal())
+        saver.later()
+        assertEquals(Triple(true, true, true), pendingNow())
+    }
+
+    /** Finish saving after Later: while the save that continues the pending one runs nothing is pending (the row follows the count, D-11 has its normal form); when it ends the journal is gone. */
+    @Test fun k32ASaveThatContinuesAPendingOneIsNotPendingWhileItRuns() = run {
+        pendingUntouched()
+        restart()
+        saver.later()
+        assertEquals(Triple(true, true, true), pendingNow())
+        val seen = LinkedHashMap<String, Triple<Boolean, Boolean, Boolean>>()
+        observer.onStep = { if (it == "before-copy" || it == "after-mark") seen[it] = pendingNow() }
+        assertEquals(SaveOutcome.Saved, saver.save())
+        observer.onStep = null
+        assertEquals(listOf("before-copy", "after-mark"), seen.keys.toList())
+        for ((step, now) in seen) assertEquals("at $step of the continuing save", Triple(true, false, false), now)
+        assertEquals(Triple(false, false, false), pendingNow())
+    }
+
+    /**
+     * K33: Save a copy (D-17's own recommendation) writes a version inside the session's `runSave` too, but it is not a save over the file: the unfinished save stays unfinished. The probe is the engine's
+     * write, which runs inside that `runSave`; the journal is there, `session.saveRunning` is true, and the flag and D-11's form stay true.
+     */
+    @Test fun k33WhileSaveACopyWritesTheUnfinishedSaveStaysPending() = run {
+        pendingUntouched(edits = 2)
+        restart()
+        saver.later()
+        assertEquals(Triple(true, true, true), pendingNow())
+        val seen = ArrayList<Pair<Boolean, Triple<Boolean, Boolean, Boolean>>>()
+        engine.onWrite = { seen += session.saveRunning.value to pendingNow() }
+        assertEquals(SaveOutcome.CopySaved, saver.saveACopy(provider.newDocument("Copy")))
+        engine.onWrite = null
+        assertEquals("the copy's version was written once", 1, seen.size)
+        assertEquals("the session says a save runs, the saver does not call it a save over the file", true to Triple(true, true, true), seen.single())
+        assertEquals(Triple(true, true, true), pendingNow())
+    }
+
+    /** The continuing save is cut off (the journal stays): when it is over the pending form comes back. */
+    @Test fun k32AContinuingSaveThatFailsLeavesTheSaveUnfinishedAgain() = run {
+        pendingUntouched()
+        restart()
+        saver.later()
+        observer.crashAt = "before-copy"
+        try {
+            saver.save()
+            error("expected a kill")
+        } catch (_: Crash) {
+        }
+        assertEquals("the journal stays and no save runs: pending again", Triple(true, true, true), pendingNow())
+    }
+
     // ================================================================ row 8: Discard (D-02, D-11)
 
     /** row 8 Discard - unsaved - it drops the draft and the document shows the saved base */

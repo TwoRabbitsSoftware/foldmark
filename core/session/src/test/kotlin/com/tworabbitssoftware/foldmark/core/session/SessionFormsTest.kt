@@ -96,6 +96,17 @@ class SessionFormsTest {
         s.close()
     }
 
+    /** K29's follow-ups: a Discard of the entries of an open, editable document reopens it from its base, and the forms (which follow the revision) read the fields again. */
+    @Test fun `a discard of the unsaved entries of an editable document gives it a new revision`() = runTest {
+        val s = session(engine())
+        s.open(noFile, null)
+        s.setField(0, name, "Šabac")
+        val before = s.revision.value
+        s.discardUnsaved()
+        assertTrue("a new revision while open", s.revision.value > before && s.state.value is SessionState.Open)
+        s.close()
+    }
+
     @Test fun `an entry in a field with one box draws only its own page, and the same page named twice is drawn once`() = runTest {
         val s = session(engine())
         s.open(noFile, null)

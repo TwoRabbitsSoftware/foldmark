@@ -6,12 +6,15 @@ import android.view.accessibility.AccessibilityWindowInfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onNodeWithText
@@ -27,6 +30,8 @@ import com.tworabbitssoftware.foldmark.feature.forms.FormNotice
 import com.tworabbitssoftware.foldmark.feature.forms.FormTags
 import com.tworabbitssoftware.foldmark.feature.forms.FormsController
 import com.tworabbitssoftware.foldmark.feature.recovery.RecoveryTags
+import com.tworabbitssoftware.foldmark.feature.viewer.MenuTags
+import com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId
 import com.tworabbitssoftware.foldmark.feature.viewer.ViewerTags
 import com.tworabbitssoftware.foldmark.testing.fixtures.Fixtures
 import kotlinx.coroutines.Dispatchers
@@ -687,9 +692,87 @@ class FormsRealTouchInstrumentedTest {
         }
     }
 
+    /** SH-04's Document menu opened with a real touch on its button. */
+    private fun openMenu() {
+        waitFor { present(MenuTags.BUTTON) }
+        compose.waitForIdle()
+        for (attempt in 1..3) {
+            RealTouch.tap(compose.onNodeWithTag(MenuTags.BUTTON).fetchSemanticsNode())
+            val end = System.currentTimeMillis() + 5_000
+            while (!present(MenuTags.MENU) && System.currentTimeMillis() < end) Thread.sleep(100)
+            if (present(MenuTags.MENU)) break
+        }
+        waitFor { present(MenuTags.MENU) }
+        compose.waitForIdle()
+    }
+
+    private val discardRow = MenuTags.row(DocumentMenuRowId.DiscardChanges)
+
+    /** A real touch on the Discard changes row: the row is the last of the menu, so the menu is scrolled to it first (a touch on a row below the window's edge would land elsewhere). */
+    private fun tapDiscardRow() {
+        waitFor { present(discardRow) }
+        compose.onNodeWithTag(discardRow).performScrollTo()
+        compose.waitForIdle()
+        RealTouch.tap(compose.onNodeWithTag(discardRow).fetchSemanticsNode())
+    }
+
+    /** Town is empty on the page; false while the document is being read again (a discard reads it again), when the form cannot be read. */
+    private fun townIsEmpty() = runCatching { valueOf("town") == "" }.getOrDefault(false)
+
+    /** K30 (spec 04 SH-04, the MVP): with nothing unsaved the Discard changes row is there, unavailable, with its reason under it, and a touch on it opens nothing. */
+    @Test fun theDiscardChangesRowIsUnavailableWithItsReasonWhileNothingIsUnsaved() {
+        open(Fixtures.FORM_TWO_PAGES) {
+            openMenu()
+            waitFor { present(discardRow) }
+            compose.onNodeWithTag(discardRow).assertIsNotEnabled()
+            compose.onNodeWithText("There are no unsaved changes").assertIsDisplayed()
+            tapDiscardRow()
+            Thread.sleep(1_000)
+            assertFalse("no question", hintShows("Discard all unsaved changes?"))
+            assertTrue("the menu stays", present(MenuTags.MENU))
+        }
+    }
+
+    /** K30: with an unsaved change the row is available; a real touch on it asks (D-11) and Discard drops the change: the text is gone, nothing is unsaved. */
+    @Test fun theDiscardChangesRowAsksAndDiscardDropsTheUnsavedChange() {
+        open(Fixtures.FORM_TWO_PAGES) {
+            awaiting { session.setField(field("town").page, field("town").id, "Valjevo") }
+            waitFor { session.edits.unsavedCount.value == 1 }
+            openMenu()
+            waitFor { present(discardRow) }
+            compose.onNodeWithTag(discardRow).assertIsEnabled()
+            tapDiscardRow()
+            waitFor { hintShows("Discard all unsaved changes?") }
+            tapNode(RecoveryTags.button("discard"))
+            waitFor { townIsEmpty() }
+            waitFor { session.edits.unsavedCount.value == 0 }
+            waitFor { !hintShows("Discard all unsaved changes?") }
+            openMenu()
+            waitFor { present(discardRow) }
+            compose.onNodeWithTag(discardRow).assertIsNotEnabled()
+        }
+    }
+
+    /** K30: Cancel in D-11 keeps the change (and the row stays available). */
+    @Test fun cancelInTheDiscardQuestionKeepsTheUnsavedChange() {
+        open(Fixtures.FORM_TWO_PAGES) {
+            awaiting { session.setField(field("town").page, field("town").id, "Valjevo") }
+            waitFor { session.edits.unsavedCount.value == 1 }
+            openMenu()
+            tapDiscardRow()
+            waitFor { hintShows("Discard all unsaved changes?") }
+            tapNode(RecoveryTags.button("cancel"))
+            waitFor { !hintShows("Discard all unsaved changes?") }
+            Thread.sleep(1_000)
+            assertEquals("Valjevo", valueOf("town"))
+            assertEquals(1, session.edits.unsavedCount.value)
+        }
+    }
+
     /**
-     * The reviewer's MAJOR-1 (rq-87dd909eb78a): Town's editor is open with "Pirot" (an unsaved entry); "Back to files", "Unsaved changes", Discard, "Discard all unsaved changes?", Discard. The text is gone from the
-     * page, so **the editor must be gone too**; before the fix it stayed open with "Pirot" and Done made the discarded text an entry again ("1 change, not saved yet").
+     * The reviewer's MAJOR-1 (rq-87dd909eb78a): Town's editor is open with "Pirot" (an unsaved entry) and the changes are discarded. The text is gone from the page, so **the editor must be gone too**; before the fix
+     * it stayed open with "Pirot" and Done made the discarded text an entry again ("1 change, not saved yet"). The toolbar's arrow now ends the filling first, so the way in with an editor open is the document menu's
+     * "Discard changes" row (K30), which this test reaches with real touches: the menu's button, the row, then the dialog's Discard.
      */
     @Test fun anEditorOpenWhenUnsavedChangesAreDiscardedIsClosedAndNothingComesBack() {
         open(Fixtures.FORM_TWO_PAGES) {
@@ -698,18 +781,45 @@ class FormsRealTouchInstrumentedTest {
             tapField("town")
             waitFor { present(FormTags.EDITOR) }
             assertEquals("Pirot", forms().draft)
-            compose.onNodeWithContentDescription("Back to files").performClick()
-            waitFor { present(RecoveryTags.button("discard")) }
-            tapNode(RecoveryTags.button("discard")) // D-02: Unsaved changes
-            Thread.sleep(800)
-            waitFor { present(RecoveryTags.button("discard")) }
-            tapNode(RecoveryTags.button("discard")) // D-11: Discard all unsaved changes?
-            waitFor { valueOf("town") == "" }
+            openMenu()
+            tapDiscardRow()
+            waitFor { hintShows("Discard all unsaved changes?") }
+            assertTrue("the editor is still open when the changes are discarded", forms().editing)
+            tapNode(RecoveryTags.button("discard"))
+            waitFor { townIsEmpty() }
             waitFor { !present(FormTags.EDITOR) }
             assertEquals("nobody is being filled in", null, forms().active)
             assertEquals("the bar counts the document as it is", 0, forms().filled)
             Thread.sleep(1_000)
             assertEquals("nothing is unsaved: no entry came back", 0, session.edits.unsavedCount.value)
+        }
+    }
+
+    /**
+     * MINOR-2 (rq-87dd909eb78a): the toolbar's arrow ("Back to files") ends the filling in of a field first, as the Back key does: the text typed is made an entry, the editor closes, and the document stays open.
+     * Only the next press leaves: "Unsaved changes", Discard, "Discard all unsaved changes?" (waited for, not slept past), Discard. Before the change the arrow left the document with the text typed lost.
+     */
+    @Test fun theToolbarArrowEndsTheFillingBeforeItLeavesTheDocument() {
+        open(Fixtures.FORM_TWO_PAGES) {
+            tapField("town")
+            waitFor { present(FormTags.EDITOR) }
+            waitFor { keyboardTop() != null }
+            RealTouch.shell("input text Valjevo")
+            waitFor { forms().draft == "Valjevo" }
+            compose.onNodeWithContentDescription("Back to files").performClick()
+            waitFor { valueOf("town") == "Valjevo" }
+            waitFor { !present(FormTags.EDITOR) }
+            assertEquals("nobody is being filled in", null, forms().active)
+            assertTrue("the document is still open", session.state.value is SessionState.Open)
+            assertFalse("no question yet: the first press only ended the filling", present(RecoveryTags.button("discard")))
+            // the next press leaves: the entry is unsaved, so D-02 asks
+            compose.onNodeWithContentDescription("Back to files").performClick()
+            waitFor { hintShows("Unsaved changes") && present(RecoveryTags.button("discard")) }
+            tapNode(RecoveryTags.button("discard"))
+            waitFor { hintShows("Discard all unsaved changes?") }
+            tapNode(RecoveryTags.button("discard"))
+            waitFor { townIsEmpty() }
+            assertEquals(0, session.edits.unsavedCount.value)
         }
     }
 

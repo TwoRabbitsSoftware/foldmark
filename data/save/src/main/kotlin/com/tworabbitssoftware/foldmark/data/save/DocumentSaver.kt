@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -103,6 +104,9 @@ class DocumentSaver(
 
     fun journal(): SaveJournalEntry? = store.readJournal()
 
+    /** True only while [save] runs (the save over the user's file, a continuing one included): the one thing that makes a pending save "not unfinished" for the Discard changes row and D-11 (K33). */
+    private val savingOver = MutableStateFlow(false)
+
     /** True when a save may be pending: a readable journal, an unreadable one, or the leftover of one being written (step 4 must look at it first). */
     fun hasLeftoverJournal(): Boolean = store.mayBePending()
     fun meta(): SaveMeta? = store.readMeta()
@@ -125,6 +129,7 @@ class DocumentSaver(
         // A read-only document (earlier unsaved changes could not be put into it, or its working copy is missing): Save is off. Nothing starts.
         if (session.readOnly.value) return@withLock SaveOutcome.SaveIsOff
         if (automatic && store.state() !is JournalRead.None) return@withLock SaveOutcome.SaveIsOff
+        savingOver.value = true
         val outcome = try {
             session.runSave(locksEditing = !automatic) { withContext(Dispatchers.IO) { saveInside(overwrite) } } // an automatic save does not make editing wait; it still counts as a save running
         } catch (e: CancellationException) {
@@ -138,6 +143,7 @@ class DocumentSaver(
             withContext(Dispatchers.IO) { cleanUpUnnamed() }
             SaveOutcome.Failed(e.toFailReason())
         } finally {
+            savingOver.value = false
             phaseFlow.value = SavePhase.Idle
             changed()
         }
@@ -220,6 +226,21 @@ class DocumentSaver(
             DraftFile.CantTell
         }
     }
+
+    /**
+     * True while a save was **left unfinished** (D-17's state, after Later or S1): the journal exists (a readable one, an unreadable one) **and no save over the file is running** ([savingOver]). A save that is
+     * running keeps its journal from before the copy until it ends, so the journal alone would say "unfinished" through every ordinary save (K32). A save that continues a pending one is running too: false while
+     * it runs, and true again if it fails (the journal stays). **Only [save] counts** (K33): Save a copy's version write, Share with changes and Restore also run inside the session's `runSave`, but they leave
+     * the journal's save as unfinished as it was. Looked at again whenever the journal may have changed or a save over the file starts or ends.
+     */
+    val savePending: Flow<Boolean> by lazy {
+        combine(journalVersion, savingOver) { _, running -> running }
+            .map { running -> !running && withContext(Dispatchers.IO) { store.mayBePending() } }
+            .distinctUntilChanged()
+    }
+
+    /** The same answer, taken now: a save was left unfinished (see [savePending]). D-11 asks it when it opens, to say which changes a Discard drops. D-03's Discard keeps [hasLeftoverJournal]: there any journal diverts to D-17. */
+    fun unfinishedSave(): Boolean = !savingOver.value && store.mayBePending()
 
     /** Makes [status] look at the journal again. Every operation does this when it ends; call it after something else changed the files (start-up). */
     fun refreshPending() = changed()

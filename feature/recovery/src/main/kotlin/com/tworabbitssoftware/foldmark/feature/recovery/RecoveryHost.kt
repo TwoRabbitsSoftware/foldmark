@@ -121,7 +121,7 @@ fun RecoveryHost(
             onCancel = if (d.form == ChangedElsewhereForm.Restore) controller::backToPending else controller::dismiss,
         )
         is RecoveryDialogState.ReadOnly -> ReadOnlyDialog(d.why, onSaveACopy = controller::onSaveACopy, onKeepEditing = controller::dismiss)
-        RecoveryDialogState.ConfirmDiscard -> DiscardDialog(onDiscard = controller::onDiscardConfirmed, onCancel = controller::dismiss)
+        is RecoveryDialogState.ConfirmDiscard -> DiscardDialog(onDiscard = controller::onDiscardConfirmed, onCancel = controller::dismiss, savePending = d.savePending)
         RecoveryDialogState.PutBack -> PutBackDialog(onSaveACopy = controller::onSaveACopy, onClose = controller::dismiss)
         is RecoveryDialogState.S1 -> S1Dialog(d.changes, onSaveACopy = controller::onSaveACopy, onNotNow = controller::dismiss)
         RecoveryDialogState.FindFileRefused -> FindFileRefusedDialog(onOk = controller::onFindFileRefusedOk)

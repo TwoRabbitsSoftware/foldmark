@@ -39,6 +39,13 @@ interface EditLedger {
     /** How many entries are not saved yet (after the saved mark): "N changes, not saved yet". */
     val unsavedCount: StateFlow<Int>
 
+    /**
+     * How many entries a Discard ([discardUnsaved]) would drop now: the entries after the latest of the base, saved and "saved but not swapped" marks, the same bound [discardUnsaved] keeps.
+     * It is [unsavedCount] with no save pending; while a save is pending (after D-17's Later or S1 the base is the kept new version) the entries inside the kept new version are in
+     * [unsavedCount] but are not here: D-11 cannot drop them (INV-1). The Discard changes row (04, SH-04) reads this number.
+     */
+    val discardableCount: StateFlow<Int>
+
     /** The highest seq ever given, 0 when no entry was ever made. It only rises: a Discard or a Restore does not lower it, so a seq is never used twice. */
     val lastSeq: StateFlow<Long>
 
@@ -132,6 +139,7 @@ interface EditLedger {
         private fun nope(what: String): Nothing = throw NotImplementedYet("EditLedger.$what: WO-3")
 
         override val unsavedCount: StateFlow<Int> get() = nope("unsavedCount")
+        override val discardableCount: StateFlow<Int> get() = nope("discardableCount")
         override val lastSeq: StateFlow<Long> get() = nope("lastSeq")
         override val baseUpToSeq: StateFlow<Long> get() = nope("baseUpToSeq")
         override val savedUpToSeq: StateFlow<Long> get() = nope("savedUpToSeq")

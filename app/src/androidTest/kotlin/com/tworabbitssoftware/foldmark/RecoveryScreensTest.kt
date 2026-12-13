@@ -375,6 +375,25 @@ class RecoveryScreensTest {
         button("save-old-copy").assertDoesNotExist()
     }
 
+    @Test fun d11AsksAboutAllTheUnsavedChangesWhenNoSaveIsPending() {
+        compose.setContent { FoldmarkTheme { DiscardDialog(onDiscard = {}, onCancel = {}) } }
+        compose.onNodeWithText("Discard all unsaved changes?").assertIsDisplayed()
+        compose.onNodeWithText("This can't be undone.").assertIsDisplayed()
+        compose.onNodeWithText("Discard the changes made since the unfinished save?").assertDoesNotExist()
+    }
+
+    /** K31: while a save is pending the changes inside its kept new version stay, so D-11 names what it drops. */
+    @Test fun d11SaysTheChangesMadeSinceTheUnfinishedSaveWhenOneIsPending() {
+        val log = mutableListOf<String>()
+        compose.setContent { FoldmarkTheme { DiscardDialog(onDiscard = { log += "discard" }, onCancel = { log += "cancel" }, savePending = true) } }
+        compose.onNodeWithText("Discard the changes made since the unfinished save?").assertIsDisplayed()
+        compose.onNodeWithText("This can't be undone.").assertIsDisplayed()
+        compose.onNodeWithText("Discard all unsaved changes?").assertDoesNotExist()
+        button("cancel").performClick()
+        button("discard").performClick()
+        assertEquals(listOf("cancel", "discard"), log)
+    }
+
     @Test fun d17ButtonsDoWhatTheyAreCalled() {
         val log = mutableListOf<String>()
         d17(pending(), log)

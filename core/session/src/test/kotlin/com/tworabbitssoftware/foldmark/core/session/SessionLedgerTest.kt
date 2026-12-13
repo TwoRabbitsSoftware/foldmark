@@ -40,6 +40,7 @@ internal class FakeLedger(initialEntries: Int = 0) : EditLedger {
     private val _saved = MutableStateFlow(0L)
     private val _last = MutableStateFlow(initialEntries.toLong())
     private val _unsaved = MutableStateFlow(initialEntries)
+    private val _discardable = MutableStateFlow(initialEntries)
     val calls = mutableListOf<String>()
     var recordWritten: OpenRecord? = null
 
@@ -54,6 +55,7 @@ internal class FakeLedger(initialEntries: Int = 0) : EditLedger {
     @Volatile var commitGate: CompletableDeferred<Unit>? = null
 
     override val unsavedCount: StateFlow<Int> get() = _unsaved
+    override val discardableCount: StateFlow<Int> get() = _discardable
     override val lastSeq: StateFlow<Long> get() = _last
     override val baseUpToSeq: StateFlow<Long> get() = _base
     override val savedUpToSeq: StateFlow<Long> get() = _saved
@@ -65,6 +67,7 @@ internal class FakeLedger(initialEntries: Int = 0) : EditLedger {
 
     private fun refresh() {
         _unsaved.value = seqs.count { it > maxOf(_saved.value, pending ?: 0L) }
+        _discardable.value = seqs.count { it > maxOf(_base.value, _saved.value, pending ?: 0L) }
     }
 
     override suspend fun markSavedNotSwapped(upToSeq: Long, record: OpenRecord) {

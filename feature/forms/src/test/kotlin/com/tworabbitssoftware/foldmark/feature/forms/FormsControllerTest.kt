@@ -594,6 +594,79 @@ class FormsControllerTest {
         job.cancel()
     }
 
+    // K29's follow-ups: the other ways the document changes under the form. At the controller they are one event (the document's number moves and the fields are another set), so each test sets up what
+    // that way really leaves behind, and asks the same four things: the bar's count, the editor's text, the draft, and that no stale entry comes back. (That each of them really moves the number is
+    // proved in the session's own tests.)
+
+    /** The session opened the document again, and it now holds [after]: the fields are those and the number moves. */
+    private fun FakePort.documentBecomes(after: Map<Int, List<FormField>>) {
+        fields = after
+        documentNumber.value += 1
+    }
+
+    @Test fun `Restore as a copy puts the held changes in - the count, the editor's text and a check box come from them, no entry is made`() = runTest(UnconfinedTestDispatcher()) {
+        val (c, p) = loaded()
+        val job = launch { c.followDocument() }
+        assertEquals(0, c.filled)
+        p.documentBecomes(mapOf(0 to listOf(name.copy(value = "Pirot"), code, agree.copy(value = "Yes"), colour, country.copy(value = "DE"), ref), 1 to listOf(town.copy(value = "Tisa"))))
+        assertEquals(4, c.filled)
+        c.tap(1, 100f, 110f)
+        assertEquals("the editor of a text field starts from what was restored", "Tisa", c.draft)
+        c.done()
+        c.tap(0, 100f, 170f)
+        assertEquals("a tap on the box is judged from the restored state: it unticks", listOf("agree=Off"), p.sets)
+        job.cancel()
+    }
+
+    @Test fun `D-03's Discard of held changes leaves the document as it was - the count and the editor's text stay, nothing is entered`() = runTest(UnconfinedTestDispatcher()) {
+        val (c, p) = loaded(FakePort(mapOf(0 to listOf(name.copy(value = "Čačak"), code), 1 to listOf(town))))
+        val job = launch { c.followDocument() }
+        p.documentNumber.value = 2 // the same document, opened again after the draft was dropped
+        assertEquals(1, c.filled)
+        c.tap(0, 100f, 110f)
+        assertEquals("Čačak", c.draft)
+        c.done()
+        assertEquals(emptyList<String>(), p.sets)
+        job.cancel()
+    }
+
+    @Test fun `a file changed elsewhere and reopened (D-03's Discard in the changed form) - an editor on a field that is gone closes, the count and the pages are the new file's`() = runTest(UnconfinedTestDispatcher()) {
+        val (c, p) = loaded(FakePort(mapOf(0 to listOf(name.copy(value = "Pirot"), code), 1 to listOf(town.copy(value = "Šabac")))))
+        val job = launch { c.followDocument() }
+        c.tap(0, 100f, 110f)
+        assertTrue(c.editing)
+        assertEquals(2, c.filled)
+        p.documentBecomes(mapOf(0 to listOf(code), 1 to emptyList())) // the other app's version: the field and the whole page's form are gone
+        assertFalse("the editor of the field that is gone is closed", c.editing)
+        assertNull(c.active)
+        assertEquals("the count is the new file's", 0, c.filled)
+        assertEquals(1, c.total)
+        assertTrue("a page with no field has none left", c.fieldsOf(1).isEmpty())
+        c.done()
+        c.commit()
+        assertEquals("nothing is asked of the engine for a field that is not there", emptyList<String>(), p.sets)
+        assertNull("and no message about a refused entry", c.message)
+        job.cancel()
+    }
+
+    @Test fun `the old version put back after a failed save - the editor with text typed closes, and neither the typed text nor the saved text comes back`() = runTest(UnconfinedTestDispatcher()) {
+        val (c, p) = loaded(FakePort(mapOf(0 to listOf(name.copy(value = "Pirot"), code, agree.copy(value = "Yes")), 1 to listOf(town))))
+        val job = launch { c.followDocument() }
+        c.tap(0, 100f, 110f)
+        c.typed("Pirot Nova") // typed, not yet made an entry
+        assertEquals(2, c.filled)
+        p.documentBecomes(mapOf(0 to listOf(name, code, agree), 1 to listOf(town))) // the old version: nothing filled in
+        assertFalse(c.editing)
+        assertEquals("", c.draft)
+        assertEquals("the bar counts the old version", 0, c.filled)
+        c.done()
+        assertEquals("the typed text is not made an entry in the old version", emptyList<String>(), p.sets)
+        assertEquals("", c.fieldsOf(0).first { it.id == name.id }.value)
+        c.tap(0, 100f, 170f)
+        assertEquals("the check box is judged from the old version: it ticks", listOf("agree=Yes"), p.sets)
+        job.cancel()
+    }
+
     @Test fun `the first document number reads nothing again, and neither does the same number`() = runTest(UnconfinedTestDispatcher()) {
         val (c, p) = loaded()
         val reads = p.fieldReads

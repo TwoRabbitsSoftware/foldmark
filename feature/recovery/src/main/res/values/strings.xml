@@ -115,6 +115,7 @@
     <!-- D-11 and D-02: discard -->
     <string name="d11_title">Discard all unsaved changes?</string>
     <string name="d11_body">This can\'t be undone.</string>
+    <string name="d11_title_save_pending">Discard the changes made since the unfinished save?</string>
     <string name="d11_discard">Discard</string>
     <string name="d02_title">Unsaved changes</string>
     <string name="d02_save">Save</string>
@@ -182,6 +183,11 @@
     <string name="share_with_changes_read_only">Earlier unsaved changes can\'t be shown on this file, so they can\'t be shared yet.</string>
     <string name="menu_share">Share</string>
     <string name="menu_share_spoken">Share this file</string>
+    <string name="menu_discard_changes">Discard changes</string>
+    <string name="menu_discard_changes_spoken">Discard unsaved changes</string>
+    <string name="menu_discard_changes_none">There are no unsaved changes</string>
+    <string name="menu_discard_changes_held_by_save">Changes from the unfinished save stay until it\'s finished</string>
+    <string name="menu_unavailable_spoken">Unavailable</string>
 
     <!-- Find file refused (cycle 38, F-03 "One document per file") -->
     <string name="find_refused_title">Can\'t use this file</string>

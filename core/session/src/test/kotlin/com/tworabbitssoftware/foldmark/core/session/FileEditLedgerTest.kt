@@ -187,6 +187,44 @@ class FileEditLedgerTest {
         assertEquals("the next edit takes the next number, never one thrown away", 6L, l.append(highlight()).seq)
     }
 
+    // K31: the number the Discard changes row follows is what a Discard would drop, not what is unsaved
+
+    @Test fun `with no save pending a Discard would drop exactly the unsaved entries`() = runBlocking {
+        val l = ledger()
+        assertEquals(0, l.discardableCount.value)
+        repeat(3) { l.append(highlight()) }
+        assertEquals(3, l.unsavedCount.value)
+        assertEquals(3, l.discardableCount.value)
+        l.markSavedNotSwapped(2, record)
+        l.commitSwap(File("copy.pdf"), 2, promoteSaved = true) // 1 and 2 are saved
+        assertEquals(1, l.unsavedCount.value)
+        assertEquals(1, l.discardableCount.value)
+    }
+
+    @Test fun `after Later the entries inside the kept new version are unsaved but not discardable, and only a later edit is`() = runBlocking {
+        val l = ledger()
+        repeat(2) { l.append(highlight()) }
+        l.commitSwap(File("kept-new-version.pdf"), 2, promoteSaved = false) // Later: base 2, nothing saved in the user's file
+        assertEquals("both are still counted as unsaved (the status line and D-02 say so)", 2, l.unsavedCount.value)
+        assertEquals("but a Discard would drop none of them", 0, l.discardableCount.value)
+        l.append(highlight())
+        assertEquals(3, l.unsavedCount.value)
+        assertEquals(1, l.discardableCount.value)
+        assertEquals("the same after the ledger is read again from the disk", 1, ledger().discardableCount.value)
+        l.discardUnsaved()
+        assertEquals("only the edit made after Later went", 0, l.discardableCount.value)
+        assertEquals("the two inside the kept new version stay unsaved", 2, l.unsavedCount.value)
+        assertEquals(0, ledger().discardableCount.value)
+    }
+
+    @Test fun `a save written but not swapped leaves nothing to discard`() = runBlocking {
+        val l = ledger()
+        repeat(3) { l.append(highlight()) }
+        l.markSavedNotSwapped(3, record)
+        assertEquals(0, l.unsavedCount.value)
+        assertEquals(0, l.discardableCount.value)
+    }
+
     @Test fun `discardUnsaved after a save drops what came after the saved mark`() = runBlocking {
         val l = ledger()
         repeat(3) { l.append(highlight()) }

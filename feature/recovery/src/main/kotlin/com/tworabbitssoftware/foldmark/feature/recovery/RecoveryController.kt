@@ -33,7 +33,8 @@ sealed interface RecoveryDialogState {
 
     /** D-05. */
     data class ReadOnly(val why: CopyReason) : RecoveryDialogState
-    data object ConfirmDiscard : RecoveryDialogState
+    /** D-11. [savePending]: a save is pending, so a Discard drops only the changes made since it (K31). */
+    data class ConfirmDiscard(val savePending: Boolean = false) : RecoveryDialogState
     data object PutBack : RecoveryDialogState
     data class S1(val changes: Int) : RecoveryDialogState
 
@@ -120,6 +121,9 @@ class RecoveryController(
 
     /** The save status line. */
     val status: Flow<SaveStatus> get() = saver.status
+
+    /** True while a save was left unfinished (D-17's note exists and no save is running, K32): the Discard changes row and D-11 say so. */
+    val savePending: Flow<Boolean> get() = saver.savePending
 
     /** True while the document is read-only: Save is off (the button is gone and nothing is said). */
     val saveIsOff: StateFlow<Boolean> get() = session.readOnly
@@ -490,7 +494,7 @@ class RecoveryController(
     // ---------------------------------------------------------------- Discard and leaving
 
     /** SH-04's Discard changes: asks first. Cancel is the default and deletes nothing. */
-    fun onDiscardTapped() = show(RecoveryDialogState.ConfirmDiscard)
+    fun onDiscardTapped() = show(RecoveryDialogState.ConfirmDiscard(savePending = saver.unfinishedSave()))
 
     fun onDiscardConfirmed() {
         scope.launch {

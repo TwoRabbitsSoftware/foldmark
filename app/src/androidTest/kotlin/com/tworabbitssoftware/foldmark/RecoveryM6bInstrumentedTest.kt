@@ -20,7 +20,9 @@ import com.tworabbitssoftware.foldmark.data.store.RemoveResult
 import com.tworabbitssoftware.foldmark.data.store.WorkState
 import com.tworabbitssoftware.foldmark.feature.home.HomeItem
 import com.tworabbitssoftware.foldmark.feature.recovery.RecoverForm
+import com.tworabbitssoftware.foldmark.feature.recovery.DiscardRowState
 import com.tworabbitssoftware.foldmark.feature.recovery.RecoveryDialogState
+import com.tworabbitssoftware.foldmark.feature.recovery.discardRowState
 import com.tworabbitssoftware.foldmark.testing.scenarios.Crash
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -327,6 +329,60 @@ class RecoveryM6bInstrumentedTest {
     }
 
     // ================================================================ INV-1 row: D-03's Discard (Do 1)
+
+    // ================================================================ K31: the Discard changes row and D-11 after Later
+
+    /** The row's state as the app works it out from the live numbers (the window's glue only passes these on). */
+    private fun rowState(session: DocumentSession) = discardRowState(
+        session.readOnlyReason.value,
+        session.edits.discardableCount.value,
+        runBlocking { app().recoveryOf(MAIN_WINDOW)!!.savePending.first() },
+    )
+
+    @Test fun afterLaterTheChangesInTheKeptNewVersionStayAndOnlyALaterEditIsDiscarded() {
+        val (provider, _) = withAPendingSave()
+        openAgain(provider)
+        val session = openedSession()
+        waitUntil("D-17 shows") { dialog() is RecoveryDialogState.Pending }
+        val recovery = app().recoveryOf(MAIN_WINDOW)!!
+        recovery.onLater()
+        waitUntil("D-17 is closed") { dialog() is RecoveryDialogState.None }
+        waitUntil("the kept change is counted as unsaved") { session.edits.unsavedCount.value == 1 }
+        assertEquals("a Discard would drop none of it (INV-1)", 0, session.edits.discardableCount.value)
+        assertEquals("the row is unavailable and says why", DiscardRowState.HeldBySave, rowState(session))
+        val row = com.tworabbitssoftware.foldmark.feature.recovery.discardChangesMenuRow(app(), recovery, DiscardRowState.HeldBySave)!!
+        assertEquals("Discard changes", row.label)
+        assertFalse(row.enabled)
+        assertEquals("Changes from the unfinished save stay until it's finished", row.disabledReason)
+        assertEquals("Discard changes, Unavailable. Changes from the unfinished save stay until it's finished", row.spokenName)
+        recovery.onDiscardTapped()
+        assertEquals("D-11 says it is about the changes since the unfinished save", RecoveryDialogState.ConfirmDiscard(savePending = true), dialog())
+        recovery.dismiss()
+
+        highlightFirstNeedle(session)
+        waitUntil("the new edit can be discarded") { session.edits.discardableCount.value == 1 }
+        assertEquals("the status line's count still counts both", 2, session.edits.unsavedCount.value)
+        assertEquals(DiscardRowState.Available, rowState(session))
+        recovery.onDiscardTapped()
+        assertEquals(RecoveryDialogState.ConfirmDiscard(savePending = true), dialog())
+        recovery.onDiscardConfirmed()
+        waitUntil("the Discard is done") { dialog() is RecoveryDialogState.None && session.edits.discardableCount.value == 0 && session.edits.unsavedCount.value == 1 }
+        assertEquals("the change inside the kept new version stays", 1, session.edits.unsavedCount.value)
+        assertEquals(DiscardRowState.HeldBySave, rowState(session))
+    }
+
+    @Test fun d11KeepsItsOldFormWhenNoSaveIsPending() {
+        openFile()
+        val session = openedSession()
+        highlightFirstNeedle(session)
+        waitUntil("one unsaved change") { session.edits.discardableCount.value == 1 && session.edits.unsavedCount.value == 1 }
+        assertEquals(DiscardRowState.Available, rowState(session))
+        app().recoveryOf(MAIN_WINDOW)!!.onDiscardTapped()
+        assertEquals(RecoveryDialogState.ConfirmDiscard(savePending = false), dialog())
+        app().recoveryOf(MAIN_WINDOW)!!.onDiscardConfirmed()
+        waitUntil("nothing is left to discard") { session.edits.discardableCount.value == 0 && dialog() is RecoveryDialogState.None }
+        assertEquals(DiscardRowState.NothingToDiscard, rowState(session))
+    }
 
     @Test fun d03DiscardDeletesOnlyTheDraftAndTheDocumentThenEdits() {
         val (provider, id) = withADraft()

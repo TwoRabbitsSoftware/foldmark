@@ -432,6 +432,8 @@ class MainActivity : ComponentActivity() {
                 // Back closes Contents first when it is a side panel (04, SH-01: "Back closes it"); the sheet is a window of its own and closes itself.
                 // While S-04 is open Back closes its list of results first, then S-04 itself (back to S-02 at the current result); a second Back is the Back rule's.
                 val sidePanel = rememberSidePanel()
+                // F-50: Back, and the top bar's arrow, end the filling in of a field first (the entry is made); only a Back with nobody being filled in is the Back rule's.
+                val finishFilling: () -> Unit = { annotateScope.launch { formsController.done() } }
                 androidx.activity.compose.BackHandler {
                     if (viewerState.swallowsBack()) {
                         // the Back Android made from the mouse's back button, which has just acted as the jump-back control
@@ -441,8 +443,7 @@ class MainActivity : ComponentActivity() {
                     } else if (selection.active) {
                         selection.clear()
                     } else if (formsController.active != null) {
-                        // F-50: Back ends the filling in of a field first (the entry is made), then it is the Back rule's
-                        annotateScope.launch { formsController.done() }
+                        finishFilling() // F-50: the entry is made; the next Back is the Back rule's
                     } else if (!annotating && annotate.selected.value != null) {
                         // F-43: in reading mode Back lets go of the selected mark (SH-06) first
                         annotate.deselect()
@@ -589,7 +590,10 @@ class MainActivity : ComponentActivity() {
                     var menuOpen by viewerState::menuOpen
                     // The Document menu's rows: Annotate first (04 S-02; it was a button in the top bar), then the rows the other modules contribute. The Annotate row is the button's states (above) as a row.
                     val annotateRow = com.tworabbitssoftware.foldmark.feature.viewer.annotateMenuRow(app, annotateState, onEnter = { annotate.enter() }, onCheckAgain = { annotateScope.launch { annotate.refreshAnnotateAllowed() } })
-                    val menuRows = listOfNotNull(annotateRow) + documentMenuRows(app, WINDOW_KEY)
+                    // what a Discard would drop (the ledger's own number), and whether a save is pending: Discard changes is unavailable while nothing would be dropped (a ledger not built yet counts none)
+                    val discardable by remember(session) { try { session.edits.discardableCount } catch (_: com.tworabbitssoftware.foldmark.engine.api.NotImplementedYet) { kotlinx.coroutines.flow.MutableStateFlow(0) } }.collectAsStateWithLifecycle()
+                    val savePending by remember(controller) { controller?.savePending ?: kotlinx.coroutines.flow.flowOf(false) }.collectAsStateWithLifecycle(initialValue = false)
+                    val menuRows = listOfNotNull(annotateRow) + documentMenuRows(app, WINDOW_KEY, readOnlyReason, discardable, savePending)
                     // The top bar: the document's name and, while it is read-only, the lasting "Read-only" sign (it stays after the note is closed, spec 04 "Notices").
                     // It is above the save status line and the pages, so when a tap hides it or brings it back the pages move by exactly its height (the reading-place rule).
                     if (search.open) {
@@ -605,7 +609,7 @@ class MainActivity : ComponentActivity() {
                             val barChanges by (controller?.status ?: kotlinx.coroutines.flow.flowOf<com.tworabbitssoftware.foldmark.data.save.SaveStatus>(com.tworabbitssoftware.foldmark.data.save.SaveStatus.NoChanges)).collectAsStateWithLifecycle(initialValue = com.tworabbitssoftware.foldmark.data.save.SaveStatus.NoChanges)
                             val signShown = readOnly && !awaitingAnswer && (readOnlyReason == ReadOnlyReason.Format || viewerState.readOnlyNoteClosed) && (!annotating || barChanges !is com.tworabbitssoftware.foldmark.data.save.SaveStatus.NoChanges)
                             DocumentTopBar(
-                                name = barTitle, readOnly = signShown, onBack = { leaveDocument(session, controller) },
+                                name = barTitle, readOnly = signShown, onBack = { if (formsController.active != null) finishFilling() else leaveDocument(session, controller) },
                                 trailing = {
                                   if (annotating) {
                                     // S-03: Undo, Redo and Done take the bar

@@ -31,6 +31,7 @@ class FileBackedLedger(private val file: File, private val documentId: DocumentI
     private var nextSeq = 1L
 
     private val _unsaved = MutableStateFlow(0)
+    private val _discardable = MutableStateFlow(0)
     private val _last = MutableStateFlow(0L)
     private val _base = MutableStateFlow(0L)
     private val _saved = MutableStateFlow(0L)
@@ -85,6 +86,7 @@ class FileBackedLedger(private val file: File, private val documentId: DocumentI
         _last.value = nextSeq - 1 // a seq is never used again: it is not lowered by a Discard or a Restore (as the real ledger)
         // entries up to the "saved but not swapped" mark are in the user's file: not counted from Match on (as the real ledger does)
         _unsaved.value = seqs.count { it > maxOf(_saved.value, pending ?: 0L) }
+        _discardable.value = seqs.count { it > maxOf(_base.value, _saved.value, pending ?: 0L) }
     }
 
     /** Where the last committed swap said the working copy is (tests; the frozen interface has no getter). */
@@ -104,6 +106,7 @@ class FileBackedLedger(private val file: File, private val documentId: DocumentI
     }
 
     override val unsavedCount: StateFlow<Int> get() = _unsaved
+    override val discardableCount: StateFlow<Int> get() = _discardable
     override val lastSeq: StateFlow<Long> get() = _last
     override val baseUpToSeq: StateFlow<Long> get() = _base
     override val savedUpToSeq: StateFlow<Long> get() = _saved
@@ -157,7 +160,7 @@ class FileBackedLedger(private val file: File, private val documentId: DocumentI
 
     override suspend fun discardUnsaved(): Unit = synchronized(lock) {
         calls += "discardUnsaved"
-        val keep = maxOf(_base.value, _saved.value)
+        val keep = maxOf(_base.value, _saved.value, pending ?: 0L) // the bound discardableCount and the real ledger use
         seqs.removeAll { it > keep }
         persist()
         publish()
