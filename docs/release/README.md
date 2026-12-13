@@ -13,7 +13,7 @@ The application id is `com.tworabbitssoftware.foldmark`. The operator confirms i
 
 ```
 set FOLDMARK_RELEASE_SIGNING=C:\path\outside\the\repo\release-signing.properties
-powershell -File scripts\release\build-release-bundle.ps1 -Out C:\path\to\builds -VersionCode 3 -VersionName 0.9.2
+powershell -File scripts\release\build-release-bundle.ps1 -Out C:\path\to\builds -VersionCode 4 -VersionName 0.9.3
 ```
 
 (`powershell` or `pwsh`; run it from the repository, on the team computer: the script always uses the team's own JDK, SDK and Gradle home
@@ -58,7 +58,8 @@ Play takes a `versionCode` **once** and refuses it again, so it must go up on ev
 **The released bundles, and the options that built them.** The version is not in the source, only on the command line, so a build of the
 public source without these options gets the defaults above:
 - vc1, `foldmark-0.9.0-1-82d9a735.aab`: `-VersionCode 1 -VersionName 0.9.0`;
-- vc2, `foldmark-0.9.1-2-5f8ad3f0.aab`: `-VersionCode 2 -VersionName 0.9.1`.
+- vc2, `foldmark-0.9.1-2-5f8ad3f0.aab`: `-VersionCode 2 -VersionName 0.9.1` (the first upload to Play);
+- vc3, `foldmark-0.9.2-3-4fcd378c.aab`: `-VersionCode 3 -VersionName 0.9.2`.
 
 Rule: **the next upload's versionCode is the last upload's plus one.** Keep the list in the lead's notes (the file name of every bundle says its versionCode). The phone-test build keeps its own `-test` ending
 on the name.

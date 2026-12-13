@@ -17,14 +17,16 @@ page.**
    - `content-rating.md`;
    - `listing.md` (name, descriptions, icon, feature graphic, at least 2 phone screenshots).
 2. **Make two links work first:**
-   - **the source code** must be public before rollout. Everyone who gets the app, testers included, must be able to get its source (AGPL; your decision on when to publish the repository is pending);
+   - **the source code** must be public before rollout. Everyone who gets the app, testers included, must be able to get its source (AGPL). It is public at https://github.com/TwoRabbitsSoftware/foldmark, with a tag for each version
+     tested;
    - **the privacy policy** must open at its public address.
 3. **Upload the release:**
    - **where:** **Test and release → Testing → Closed testing**, then make a track (Play calls the
      first one "Alpha") and **Create new release**;
    - **what:** upload the signed app bundle (`.aab`) that the lead gives you;
-   - **then:** write a line of release notes ("First test version."; an update has its own line, step 6
-     below) and **Save → Review release → Start rollout**.
+   - **then:** write a line of release notes and **Save → Review release → Start rollout**;
+   - **the first upload** was version **0.9.1** (`foldmark-0.9.1-2-5f8ad3f0.aab`), with "First test
+     version." Version 0.9.0 never went to Play. An update has its own line (step 6 below).
 4. **Google reviews it.** This can take a few hours to a few days for a new account. The dashboard
    shows the status. Nothing is visible to testers until the review passes.
 
@@ -66,8 +68,12 @@ page.**
    Play update. The 14 days carry on.
    - **Each update needs its own line of release notes,** written when you upload it (**Create new
      release**, then the release notes box). Testers see it in Play. Don't reuse "First test version."
-   - **The first update** (version 0.9.1, the bundle `foldmark-0.9.1-2-5f8ad3f0.aab`): "Fixes the form count and the
-     fields you open after Recover changes → Restore: they now show your restored entries."
+   - **0.9.1** was the first upload, not an update, so it went out with "First test version." and the
+     update line once written for it was not used.
+   - **The update to 0.9.2** (the bundle `foldmark-0.9.2-3-4fcd378c.aab`): "Adds Discard changes at the
+     end of the ⋮ menu: after asking, it throws away your unsaved changes without leaving the document. The
+     back arrow at the top now finishes the form field you are typing in, instead of leaving the document and
+     losing what you typed."
 
 ## After the 14 days
 
