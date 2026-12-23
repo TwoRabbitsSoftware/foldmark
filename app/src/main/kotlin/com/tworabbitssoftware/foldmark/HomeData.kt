@@ -516,8 +516,8 @@ class HomeData(private val app: FoldmarkApp) {
      * **The grant of [keepGrantOf] is never let go** (cycle 40, the reviewer's MIN-2 and the architect's LOW-1): it is the address the moved document uses now, and
      * the retired document names the same one. Nothing has to be taken again afterwards, and a kill cannot fall between a release and a take.
      */
-    suspend fun retireClean(id: DocumentId, keepGrantOf: String? = null) {
-        retireLock.withLock { withContext(Dispatchers.IO) { retireCleanLocked(id, keepGrantOf) } }
+    suspend fun retireClean(id: DocumentId, keepGrantOf: String? = null, giveBookmarksTo: DocumentId? = null) {
+        retireLock.withLock { withContext(Dispatchers.IO) { retireCleanLocked(id, keepGrantOf, giveBookmarksTo) } }
         refresh()
     }
 
@@ -527,7 +527,7 @@ class HomeData(private val app: FoldmarkApp) {
     /** A test seam, called with "after-note", "after-entries" and "before-clear" as the retirement reaches those points (a kill there must leave nothing stray). */
     @Volatile var retireHook: (String) -> Unit = {}
 
-    private fun retireCleanLocked(id: DocumentId, keepGrantOf: String?) {
+    private fun retireCleanLocked(id: DocumentId, keepGrantOf: String?, giveBookmarksTo: DocumentId? = null) {
         if (isUnfinished(id)) return
         val dirs = DocumentDirs.of(app.appRoot, id)
         // (1) the note first
@@ -552,6 +552,13 @@ class HomeData(private val app: FoldmarkApp) {
         if (!listed && registryAddress != null && registryAddress != keepGrantOf) persisted.release(registryAddress) // no list entry to release it with
         File(thumbs, thumbName(id)).delete()
         app.registry.remove(id)
+        // F-21: nobody can reach the bookmarks of a retired document, and Settings would still count them
+        // [giveBookmarksTo] is the document that keeps the same file (Find file: both are that file, so the bookmarks are as good there); it gets them when it has none. A copy saved over another file passes none: the old bookmarks point into the old content.
+        try {
+            if (giveBookmarksTo != null) app.bookmarks.handOver(id, giveBookmarksTo) else app.bookmarks.forget(id)
+        } catch (e: IOException) {
+            FailureLog.warn(TAG, "The retired document's bookmarks could not be removed", e)
+        }
         retireHook("after-entries")
         // (3) the clearing, in one step
         clearRetiredDocument(id, checkOpenAndRemembered = true) { retireHook("before-clear") }
@@ -630,7 +637,7 @@ class HomeData(private val app: FoldmarkApp) {
             val keep = if (allClean) (app.registry.movedTo(address) ?: docs.first()) else null
             for (id in retirable) {
                 if (id == keep) continue
-                retireCleanLocked(id, keepGrantOf = address)
+                retireCleanLocked(id, keepGrantOf = address) // the bookmarks are not handed on here: this repair cannot tell Find file from a copy saved over a file
             }
         }
         for (id in app.registry.ids()) {

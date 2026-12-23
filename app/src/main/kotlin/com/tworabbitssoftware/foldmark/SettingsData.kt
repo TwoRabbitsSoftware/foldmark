@@ -37,6 +37,7 @@ class SettingsData(private val app: FoldmarkApp) : SettingsActions {
     private val draftsFlow = MutableStateFlow(0 to 0L)
     private val signaturesShownFlow = MutableStateFlow(false)
     @Volatile private var signatureCounts = 0 to 0
+    @Volatile private var bookmarkTotals = com.tworabbitssoftware.foldmark.core.model.BookmarkTotals(0, 0)
 
     /** True while S-06's page for the saved signatures (Manage) is the page shown; the app keeps it, so a turn of the phone keeps the page. */
     val signaturesShown: StateFlow<Boolean> = signaturesShownFlow.asStateFlow()
@@ -59,9 +60,10 @@ class SettingsData(private val app: FoldmarkApp) : SettingsActions {
     private fun read(): SettingsState {
         val (files, bytes) = draftsFlow.value
         return SettingsState(
-            authorName = prefs.authorName, rememberPosition = prefs.rememberPosition, defaultZoom = prefs.defaultZoom, askBeforeLinks = prefs.askBeforeLinks, pageColors = prefs.pageColors, keepScreenOn = prefs.keepScreenOn, drawWithStylusOnly = prefs.drawWithStylusOnly, saveAutomatically = prefs.saveAutomatically,
+            authorName = prefs.authorName, rememberPosition = prefs.rememberPosition, defaultZoom = prefs.defaultZoom, askBeforeLinks = prefs.askBeforeLinks, pageColors = prefs.pageColors, keepScreenOn = prefs.keepScreenOn, volumeKeys = prefs.volumeKeys, drawWithStylusOnly = prefs.drawWithStylusOnly, saveAutomatically = prefs.saveAutomatically,
             savedSignatures = signatureCounts.first, savedInitials = signatureCounts.second, rememberRecent = prefs.remember, colourMode = prefs.colourMode, colourTheme = prefs.colourTheme,
             wallpaperAvailable = FoldmarkTheme.wallpaperAvailable, draftFiles = files, draftBytes = bytes, appVersion = app.helpEnvironment.version,
+            bookmarks = bookmarkTotals.bookmarks, bookmarkFiles = bookmarkTotals.files, bookmarkUnreadable = bookmarkTotals.setAside,
         )
     }
 
@@ -102,6 +104,7 @@ class SettingsData(private val app: FoldmarkApp) : SettingsActions {
 
     override fun setRememberPosition(on: Boolean) = write("remember position") { prefs.rememberPosition = on }
     override fun setKeepScreenOn(on: Boolean) = write("keep screen on") { prefs.keepScreenOn = on }
+    override fun setVolumeKeys(on: Boolean) = write("volume keys") { prefs.volumeKeys = on }
     override fun setDefaultZoom(zoom: DefaultZoom) = write("default zoom") { prefs.defaultZoom = zoom }
     override fun setAskBeforeLinks(on: Boolean) = write("ask before links") { prefs.askBeforeLinks = on }
     override fun setPageColors(colors: com.tworabbitssoftware.foldmark.core.model.PageColors) = write("page colours") { prefs.pageColors = colors }
@@ -149,6 +152,24 @@ class SettingsData(private val app: FoldmarkApp) : SettingsActions {
 
     override suspend fun deleteSavedSignatures(): Boolean = app.signing.deleteAll().also { refreshSignatures() }
 
+    override suspend fun deleteAllBookmarks(): Boolean = withContext(Dispatchers.IO) {
+        val done = try {
+            app.bookmarks.deleteAll()
+            true
+        } catch (e: IOException) {
+            FailureLog.warn(TAG, "Delete all bookmarks failed", e)
+            false
+        }
+        refreshBookmarks()
+        done
+    }
+
+    /** Counts the bookmarks again for the row "Delete all bookmarks" (F-21). Reads small files: off the main thread. */
+    suspend fun refreshBookmarks() = withContext(Dispatchers.IO) {
+        bookmarkTotals = app.bookmarks.totals()
+        stateFlow.value = read()
+    }
+
     /** Counts the saved signatures again for the row "Saved signatures". Reads files: off the main thread. */
     suspend fun refreshSignatures() = withContext(Dispatchers.IO) {
         val list = app.signatureStore.list()
@@ -168,6 +189,7 @@ class SettingsData(private val app: FoldmarkApp) : SettingsActions {
     suspend fun refreshDrafts() = withContext(Dispatchers.IO) {
         val report = app.home.draftsReport()
         draftsFlow.value = report.deletableFiles to report.deletableBytes
+        refreshBookmarks()
         refreshSignatures()
     }
 }

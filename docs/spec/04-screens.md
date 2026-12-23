@@ -159,11 +159,12 @@ decision).
     page follows the finger in any direction** (F-11, cycle free-pan): a one-finger drag moves it
     sideways and through the pages at once, and stops sideways at the page's edges; when the page is
     no wider than the window, a drag moves up and down only.
-  - Open the navigation panel SH-01: contents in the MVP; pages, bookmarks and annotations from
-    v1.
+  - Open the navigation panel SH-01: contents in the MVP; bookmarks in 0.9.3 (F-21); pages and
+    annotations from v1.
   - Search (S-04), Go to page (SH-09), the scrubber (F-12; while it is dragged, a bubble beside the
     handle shows the page it would go to, hidden from TalkBack, cycle 52), the jump-back control after a jump
-    ("Back to page 3", F-12), add a bookmark (v1, F-21).
+    ("Back to page 3", F-12), add a bookmark (F-21, 0.9.3: "Bookmark this page" in SH-04, or
+    Ctrl+D; PDFs and fixed-page files only).
   - Select text (SH-07); select an annotation (SH-06) **from v1** (cycle 64: in the MVP annotations
     are selected in S-03).
   - **Annotate (S-03): the first row of the Document menu (⋮, SH-04), not a button in the top bar**
@@ -172,7 +173,8 @@ decision).
     (SH-10, X-05).
   - Undo and Redo (F-45); **Save**, a tonal button in the save status line only while there are
     unsaved changes (F-70); Share (SH-05); the document menu (SH-04).
-  - Volume keys and tap zones (v1, F-24); open a second window (v2, F-92).
+  - Volume keys (F-24, 0.9.3: "Volume keys turn pages", off by default) and tap zones (v1, F-24); open
+    a second window (v2, F-92).
 - **Gets here:** from S-01; directly from another app (F-02); after Save a copy, merge, extract or
   create, the new file opens here; after D-03.
 - **Leaves:** by the Back rule above. System Back closes an open sheet first; with nothing open,
@@ -439,6 +441,11 @@ decision).
   "Edit pages" opens S-05.
 - **Gets here:** from S-02 or S-03. **Leaves:** a jump closes it on Compact windows. On Medium and
   wider windows it may stay as a side pane (06). Back closes it.
+- **Contents and Bookmarks in 0.9.3** (F-21, cycle vc4-reading), **for PDFs and fixed-page files only**
+  (a flowing file keeps today's panel and its spoken name "Contents"): two tabs; the top bar's Contents
+  button opens the panel, spoken "Contents and bookmarks", on the tab last used while the app runs.
+  The Bookmarks tab: a button "Bookmark page *n*" at the top, the rows in page order, each with
+  More options (Rename, D-19; Remove). Pages and Annotations stay v1.
 - **States:** Empty per tab ("No contents list in this document", "No bookmarks yet", "No
   annotations"). Loading: progress on large files. **One entry only** (Contents; the operator's decision,
   2026-11-19; low priority, not an MVP blocker; cycle 52): no "You are here" mark, and the line
@@ -462,7 +469,8 @@ decision).
 ### SH-04 Document menu — MVP
 
 - **Shows:** **Annotate (S-03), the first row** (the operator's change, 2026-12-09: it was a button in the top bar; it
-  enters annotate mode and closes the menu; its states are those of S-03 "States"); Save a copy (F-71); Share (SH-05); **Zoom**: zoom out (−), Fit width ↔ Fit page,
+  enters annotate mode and closes the menu; its states are those of S-03 "States"); Save a copy (F-71); Share (SH-05); **Bookmark this page** (F-21, 0.9.3; on a bookmarked page it reads
+  **Remove bookmark**; unavailable, with its reason, at 500 bookmarks; absent for a flowing file); **Zoom**: zoom out (−), Fit width ↔ Fit page,
   zoom in (+) (designer addition 3). Tapping − or + **keeps the menu open** and announces the new
   zoom ("150% of fit width"), so zoom can be changed step by step without pinching. **For a flowing
   file (F-98, when possible): Text size,** A− and A+, which keep the menu open and announce the new
@@ -486,7 +494,7 @@ decision).
   Duplicate, Delete file (F-28, D-18), and "Keep the original when saving" (F-36). Unavailable
   items show why.
 - **Gets here:** from S-02, S-03, S-05. **Leaves:** an action, or Back.
-- **Features:** F-07, F-09, F-19, F-20, F-22, F-28, F-29, F-33, F-34, F-36, F-57, F-61, F-71, F-72, F-74, F-78.
+- **Features:** F-07, F-09, F-19, F-20, F-21, F-22, F-28, F-29, F-33, F-34, F-36, F-57, F-61, F-71, F-72, F-74, F-78.
 
 ### SH-05 Share and export — MVP
 
@@ -529,7 +537,9 @@ decision).
 
 - **Shows:** Copy; Highlight; Underline; Strike-out; Squiggly; Search for this; Share text;
   Select all on page. **Change mark**, when the long-pressed word lies in a mark (cycle
-  marks-in-reading, F-43): it selects that mark, with SH-06. From v1: Add note. From v2: other apps' text actions (F-35). **Until Foldmark
+  marks-in-reading, F-43): it selects that mark, with SH-06. **Look up** (F-35, 0.9.3), right after Search for this: one row for every app that takes text, which
+  opens SH-13; unavailable, with its reason, when no app takes text, when the author restricted
+  copying, or over 5,000 characters. From v1: Add note. **Until Foldmark
   has read what the file allows, Highlight, Underline, Strike-out and Squiggly are unavailable, with
   no reason shown**, as Annotate is (F-04, cycle 67).
 - **Gets here:** long-press on text. **Leaves:** an action, tap elsewhere, Back, **or choosing a
@@ -664,6 +674,15 @@ decision).
 
 ---
 
+### SH-13 Look up with — 0.9.3
+
+- **Shows:** the apps that take text (Android's "process text", F-35): each app's icon, the action's
+  name, and the app's name under it when different. Shown even when there is one app.
+- **Gets here:** Look up in SH-07. **Leaves:** picking an app (the selected words go to it, read
+  only, and the selection goes); Back or a tap outside, which sends nothing and keeps the selection.
+- **States:** "Couldn't open *app*." when the picked app can't be started.
+- **Features:** F-35.
+
 ## Dialogs
 
 | ID | Name | Tier | When it appears | What it must say and offer | Feature |
@@ -686,6 +705,7 @@ decision).
 | D-16 | About drawn signatures | MVP | The first time the user signs (drawn or typed) | "This places a picture of your signature. It is not a certificate-based digital signature." OK, with Learn more (S-09) | F-51, F-55 |
 | D-17 | The last save did not finish | MVP | Opening a file whose copy over the original was interrupted | "The last save of *name* did not finish. Your changes are safe." The info box depends on the situation (the design's D-17 table): if the copy never started, the file is still the version saved at *time* and the newer changes are kept on this phone; if the copy **had started** (the **"copy started" form**, also used after S1 in F-70): "The file may be incomplete. Your complete new version is safe on this phone." **Finish saving** / **Save a copy** / **Restore the old version** / **Later**. **Restore the old version is offered when the file still matches the pre-copy record** (the copy never started writing; once a read-back confirms the file intact as the old version, Restore deletes the kept new version) **or when the backup of the original is intact** (Restore runs the changed-elsewhere check, writes the backup back, and deletes the kept new version only once the read-back has confirmed it intact). It is unavailable, with a reason, only when neither holds: "The file was partly overwritten by the interrupted save, and the backup of the old version can't be used, so the old version can't be restored here. Save a copy keeps your work." **If the file is there but can't be read (the app can't confirm the old version)** and the backup can't be used (cycle 45, NIT-1; a file that can't even be described is one the app can't reach, which is the "Not available" form): "The app can't confirm that the old version is still intact, so it can't be restored here. Save a copy keeps your work." Restore asks first, in the style of D-11: "Restore the old version of *name*? Your newer changes will be deleted." Restore / Cancel. **Back or a tap outside means Later**, the safe default. **Save a copy** here writes the new file only: the backup, the journal and this dialog stay for the original (NEW-1, INV-1). **"Not available" form** (MIN-3), when the file is gone or can't be reached: "This unfinished save holds *size* on this phone. The file can't be found, so the save can't be finished here." **Find file** (the default, filled: it only opens the system picker and writes nothing; once the file is found, the normal D-17 and its checks apply) / **Save the new version as a copy** / **Save the old version as a copy** (if the backup's hash matches) / **Later** (also Back and a tap outside) (design round 4); once a copy of the new version is confirmed intact, also **Remove this unfinished save**, which asks: "Remove the unfinished save of *name*? This deletes the newer version and the backup of the old version kept on this phone (*size*). Your newer version is safe in *copy name*." Remove / Cancel (Cancel is the default) **Finish saving** first runs the same "changed elsewhere" check as Save (F-70): if the file was changed elsewhere, or the app can't tell, **D-07** appears (in its normal or "can't tell" form) **before anything is written**. **Later** opens the document from the kept new version, marked unsaved; the original is not shown until the save is finished or the old version is restored **The can't-tell form** (cycle 28, WO-2 round 3): when the save journal can't be read, D-17 shows "An unfinished save can't be read", the body "The note about the last save is damaged, so the app can't tell whether a save was left unfinished. Nothing was deleted and nothing was changed in your file. Save a copy keeps your work as a new file.", and **Save a copy** / **OK**. **The way out** (cycle 29): once a Save a copy is confirmed intact by its read-back, **Remove this unfinished save** is offered too; nothing else is offered. **Its confirmation** (cycle 30, from the reviewer's MIN-2), in the "Not available" form's words: "Remove the unfinished save of *name*? This deletes the damaged note, the newer version and the backup of the old version kept on this phone (*size*). *name* itself may be incomplete. Your newer version is safe in *copy name*." Remove / Cancel (Cancel is the default). The confirmed copy and the open document's working copy keep the newest complete version; Remove never deletes them. **While the document is read-only** (cycle 31): no Save a copy can be made of it, so the can't-tell form shows **OK** only, with the line "You can save a copy once this document can be edited again.", and "can't tell" stays until WO-11's D-03 ends the read-only state. **Finish saving is not offered when the backup is missing or doesn't match** ("the backup of your original is missing"; cycle 45, the lead's decision on the reviewer's MIN-1 in rq-d2d28e4c00b0: Finish saving needs an intact backup, so a failed copy always has something to put back). **So whenever Restore is unavailable, Finish saving is not offered either**, and both reasons name only Save a copy. **While the document is read-only** (cycle 28, from the reviewer's NIT-2): D-17 offers no action that swaps or writes the open document, so **Finish saving, Restore the old version and Later are not offered**; what stays is **Save a copy** (of the kept new version, not of the open document), **Save the old version as a copy** (when the backup is intact), **Find file**, and, in the "Not available" form, **Remove this unfinished save** under its own rules. **The copy-finished situation while read-only** (cycle 32, the lead's decision on the reviewer's MIN-2 in rq-08788ebef400): when the user's file reads back as the new version, start-up Match stays off while read-only, and the info box says "Your file holds the new version. It couldn't be switched to here." in place of the "may be incomplete" text; only the copy-out actions are offered, **Save a copy** (of the kept new version) and **Save the old version as a copy** (when the backup is intact). **Find file onto a file that already has a document** (cycle 38, F-03 "One document per file"; **a Find file that would move a document**, cycle 40: D-17's always is, because its document has a pending save): a clean document there is retired and this one takes the file; one with unsaved changes, a pending save or a save note that can't be read makes Find file refuse, with "This file already has unsaved changes or an unfinished save in Foldmark. Open it from Home to finish them first.", and the pending save keeps its old address. | F-70 |
 | D-18 | Delete file | v1 | Delete file in SH-04 or SH-11 | "Delete *name* from *place*? This deletes the file itself, not just the list entry. It can't be undone here." Delete / Cancel. Not offered while a save is pending (INV-1) | F-28 |
+| D-19 | Name this bookmark | 0.9.3 | Rename in a bookmark's More options (SH-01) | One text field with the current name, at most 80 characters, with a counter; an empty name removes the name. Save / Cancel. Scrolls above the keyboard; Save stays reachable at 200 % text | F-21 |
 
 All dialogs: system Back or tapping outside means the safe choice (Cancel, Keep editing or
 Later), never Discard, Delete, Overwrite or Apply.

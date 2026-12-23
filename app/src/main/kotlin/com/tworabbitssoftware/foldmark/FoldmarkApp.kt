@@ -161,6 +161,9 @@ class FoldmarkApp : Application() {
     val viewerStates = ViewerStates()
     val placeNotes: PlaceNoteStore by lazy { PlaceNoteStore(File(noBackupFilesDir, "place-notes")) }
 
+    /** The bookmarks of every file (F-21): small files of their own, in the no-backup folder like the place notes, never inside a PDF. */
+    val bookmarks: com.tworabbitssoftware.foldmark.core.model.BookmarkStore by lazy { com.tworabbitssoftware.foldmark.data.store.FileBookmarks(File(noBackupFilesDir, "bookmarks")) }
+
     /**
      * The edit ledger of each document. **The same id always gives the same ledger**: a session gets its ledger from here when it is made, and the
      * start-up recovery (WO-2) asks here too, so both work on one journal and one set of marks.
@@ -344,6 +347,9 @@ class FoldmarkApp : Application() {
 
     /** The rows other modules contribute to SH-07's menu (WO-18's markups, later the other apps' text actions), added to the ones the text selection itself has (WO-16). Empty now. */
     var selectionActions: List<com.tworabbitssoftware.foldmark.core.model.SelectionAction> by androidx.compose.runtime.mutableStateOf(emptyList())
+
+    /** A test seam (F-35): the apps that take text and the call that sends words to one, instead of the phone's; null in the app, which asks Android. A test sets a fake (no app at all, an app that cannot be started). */
+    @Volatile var lookUpAppsOverride: com.tworabbitssoftware.foldmark.feature.search.LookUpApps? = null
 
     /** A test seam: what runs a search instead of the session's (a search that is cut short, or one that fails). Read when a window's search is made; null in the app. */
     @Volatile var searchOverride: ((String, com.tworabbitssoftware.foldmark.core.model.SearchOptions) -> kotlinx.coroutines.flow.Flow<com.tworabbitssoftware.foldmark.core.session.SearchUpdate>)? = null
@@ -551,6 +557,15 @@ class FoldmarkApp : Application() {
         // only after both name the copy: with the identity moved, an open of the file it came from finds no document of ours
         updateEntry(id, "the copy's identity and name") { it.copy(identity = DocumentIdentity.of(saved.address), displayName = saved.displayName) }
         displayNames[windowKey] = saved.displayName // the window says the copy's name from here, also when the take-over below takes nothing
+        // F-21: the open document is now the copy and keeps its id, so its bookmarks stay with it; the file it came from, opened again, is a new document under the next id and gets the same bookmarks as its own.
+        // A bookmark is small and kept apart from the document, so a failure here is logged and does not stop the move.
+        withContext(Dispatchers.IO) {
+            try {
+                bookmarks.copy(id, registry.ownIdFor(oldAddress))
+            } catch (e: java.io.IOException) {
+                FailureLog.warn(TAG, "The bookmarks could not be copied to the file the copy came from", e)
+            }
+        }
         movedFlow.update { it + 1 }
         // 3
         val record = saver.adoptCopy(saved.address) ?: return
@@ -977,7 +992,7 @@ class FoldmarkApp : Application() {
         }
         // the moved document has the file now: a clean one that had it is retired. Its grant is NOT let go: it can be this very address (the same text), which the
         // moved document uses now (cycle 40), so nothing has to be taken again and a kill between the retirement and the end cannot leave the document without access
-        for (other in others) home.retireClean(other, keepGrantOf = uri.toString())
+        for (other in others) home.retireClean(other, keepGrantOf = uri.toString(), giveBookmarksTo = if (forCopy) null else id) // F-21: Find file hands the bookmarks on; a copy over another file does not
         afterRetireHook() // a test seam: a kill right after the retirement
         // the access to the new place is the picker's to take; if it is not held (a provider that gives none), say so: the file still works for this run
         // a file of Downloads that Foldmark made needs no grant: it is the app's own

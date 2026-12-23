@@ -84,6 +84,7 @@ private fun iconOf(id: SelectionActionId): DrawScope.(androidx.compose.ui.graphi
     SelectionActionId.StrikeOut -> { c -> strikeOut(c) }
     SelectionActionId.Squiggly -> { c -> squiggly(c) }
     SelectionActionId.SearchForThis -> { c -> magnifier(c) }
+    SelectionActionId.LookUp -> { c -> lookUp(c) }
     SelectionActionId.ShareText -> { c -> share(c) }
     SelectionActionId.SelectAllOnPage -> { c -> selectAll(c) }
     SelectionActionId.ChangeMark -> { c -> highlighter(c) } // F-43: the mark under the word (its kind is the reader's most common mark, a highlight)
@@ -148,8 +149,9 @@ fun SelectionMenu(
                             controller.failure = null
                             scope.launch {
                                 action.action(selected)
-                                // the selection goes with the action, unless the action says it could not do it (the menu then says so and stays) or it made a new selection (Select all on page)
-                                if (action.id != SelectionActionId.SelectAllOnPage && controller.failure == null) controller.clear()
+                                // the selection goes with the action, unless the action says it could not do it (the menu then says so and stays), or it made a new selection (Select all on page), or it only opened SH-13 (Look
+                                // up: the words go, and the selection with them, when an app is picked there; Back keeps it, F-35)
+                                if (action.id != SelectionActionId.SelectAllOnPage && action.id != SelectionActionId.LookUp && controller.failure == null) controller.clear()
                             }
                         }
                     }

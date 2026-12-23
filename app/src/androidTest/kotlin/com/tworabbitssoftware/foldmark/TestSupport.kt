@@ -94,6 +94,10 @@ internal fun resetApp(compose: ComposeTestRule? = null) {
     app.freeSpace = com.tworabbitssoftware.foldmark.data.save.StatFsFreeSpace()
     // the place notes written in onStop would bring the next test back to where the last one ended
     File(app.noBackupFilesDir, "place-notes").deleteRecursively()
+    // the bookmarks of the last test's files (F-21)
+    File(app.noBackupFilesDir, "bookmarks").deleteRecursively()
+    // the panel opens on Contents the first time (F-21); the state is written on the main thread
+    runBlocking { withContext(Dispatchers.Main) { com.tworabbitssoftware.foldmark.feature.viewer.ContentsTabMemory.reset() } }
     // the edit journals and the remembered document would bring the next test's file back with the last test's highlights
     (app.editLedgers as? com.tworabbitssoftware.foldmark.core.session.FileEditLedgers)?.clearAll()
     app.resetEditLedgers() // a test may have put its own set there; the next one starts with the app's real ledgers again
@@ -107,6 +111,7 @@ internal fun resetApp(compose: ComposeTestRule? = null) {
     // the signing flow (WO-23): closed, the saved signatures gone, and the placing seam back to "nothing to place with"
     File(app.filesDir, "signatures").deleteRecursively()
     app.signaturePlacer = com.tworabbitssoftware.foldmark.feature.sign.UnavailablePlacer
+    app.lookUpAppsOverride = null // F-35: the phone's own list of apps that take text again
     runBlocking { withContext(Dispatchers.Main) { app.signing.cancel(); app.signing.dismissNotice(); app.settings.showSignatures(false) } }
     // SH-02 closed and the tool back to Select (WO-19): the styles are the new Home's, so they are the defaults again
     runBlocking { withContext(Dispatchers.Main) { app.toolOptions.close(); app.activeTool.tool = com.tworabbitssoftware.foldmark.core.model.ToolKind.Select } }

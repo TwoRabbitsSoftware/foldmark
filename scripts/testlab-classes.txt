@@ -20,6 +20,7 @@ AnnotationCoreInstrumentedTest                             core
 AuthorNameInstrumentedTest                                 core
 AuthorNameRealTouchInstrumentedTest                        screens-2 # guarded: skips on a real phone (changes the phone)
 BinderBudgetInstrumentedTest                               core
+BookmarksInstrumentedTest                                   viewer    # guarded in part: the 200 % text test changes the phone and skips on a real phone
 ContentsAndLinksInstrumentedTest                           viewer    # guarded in part: the tests that change the phone skip on a real phone
 ControlsClearOfSystemBarsTest                              screens-1 # guarded: skips on a real phone (changes the phone)
 CopyCardCancelInstrumentedTest                             annotate
@@ -66,6 +67,7 @@ LastLineOfDefenceTest                                      core
 LastPageClearOfPillTest                                     viewer
 LaunchRulesTest                                            screens-1
 LoadingCardsTest                                           screens-1
+LookUpInstrumentedTest                                      viewer # guarded in part: the 200 % text test skips on a real phone (it changes the phone's text size)
 MarksInReadingInstrumentedTest                             annotate
 MemoryBudgetInstrumentedTest                            core
 NightStartupScriptStep                                      host      # a step of scripts\device-tests\night-startup.ps1: skips itself without its argument
@@ -145,3 +147,5 @@ ViewerWindowChangeTest                                     viewer
 WindowsInstrumentedTest                                    viewer    # guarded: skips on a real phone (changes the phone)
 WriteMeasurementInstrumentedTest                           core
 ZoomInstrumentedTest                                       viewer
+VolumeKeysInstrumentedTest                                viewer    # guarded: skips on a real phone (changes the volumes and sends volume keys)
+VolumeKeysBothInstrumentedTest                            host      # guarded: skips on a real phone; run by scripts\device-tests\volume-keys-both.ps1 with its argument

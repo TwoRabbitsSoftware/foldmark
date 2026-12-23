@@ -117,6 +117,16 @@ function Test-Bundle([string]$aab, [int]$expectedVersionCode) {
     $others = @($permissions | Where-Object { $_ -ne $ownSignaturePermission })
     if ($others.Count -gt 0) { throw "the bundle asks for permissions the app does not ask for: $($others -join ', ')" }
     if ($m -match 'android:debuggable="true"') { throw 'the bundle is debuggable' }
+    # Look up (F-35, 0.9.3): the merged manifest keeps the one queries entry that lets the app list the apps that take text, and names no package. It is not a permission (the list above stays empty).
+    $queries = @([regex]::Matches($m, '(?s)<queries>(.*?)</queries>') | ForEach-Object { $_.Groups[1].Value })
+    if (-not ($queries -match 'android\.intent\.action\.PROCESS_TEXT' -and $queries -match 'android:mimeType="text/plain"')) { throw 'the bundle has lost the queries entry of Look up (PROCESS_TEXT, text/plain; F-35)' }
+    # every intent in it asks about process-text and nothing else (an entry for another action would let the app list other apps)
+    $queryActions = @([regex]::Matches(($queries -join ' '), '<action\s+android:name="([^"]*)"') | ForEach-Object { $_.Groups[1].Value })
+    $other = @($queryActions | Where-Object { $_ -ne 'android.intent.action.PROCESS_TEXT' })
+    if ($other.Count -gt 0) { throw "a queries entry asks about another action ($($other[0])): only the process-text intent of Look up is allowed (F-35)" }
+    if ($queries -match '<provider ') { throw 'a queries entry names a provider: only the process-text intent of Look up is allowed (F-35)' }
+    if ($queries -match '<package ') { throw 'a queries entry names a package: the app asks which apps are installed (F-35 allows only the process-text intent)' }
+    Say '   queries: the process-text intent only'
 
     Say '--- native libraries: 64-bit only, LOAD segments 16 KB aligned'
     $zip = [System.IO.Compression.ZipFile]::OpenRead($aab)

@@ -16,6 +16,8 @@ data class SettingsState(
     val pageColors: PageColors = PageColors.Normal,
     /** "Keep screen on while reading" (F-99; off by default): while the viewer is shown, the window does not let the screen time out. */
     val keepScreenOn: Boolean = false,
+    /** "Volume keys turn pages" (F-24, 0.9.3; off by default): while the viewer shows pages in plain reading, volume down shows the next screen and volume up the previous one. */
+    val volumeKeys: Boolean = false,
     /** How many saved signatures and initials are kept (F-51; up to five in all): the row "Saved signatures" says so. */
     val savedSignatures: Int = 0,
     val savedInitials: Int = 0,
@@ -34,6 +36,11 @@ data class SettingsState(
     val draftBytes: Long = 0L,
     /** The version the build says, for the About row of Help and about (S-09). */
     val appVersion: String = "",
+    /** How many bookmarks there are in all, and in how many files ("Delete all bookmarks", F-21). */
+    val bookmarks: Int = 0,
+    val bookmarkFiles: Int = 0,
+    /** Damaged bookmarks files set aside: not bookmarks, but "Delete all bookmarks" is available for them too. */
+    val bookmarkUnreadable: Int = 0,
 )
 
 /** Why a file is on the list of drafts (S-06, F-72). */
@@ -83,6 +90,9 @@ interface SettingsActions {
     /** "Page colours" (F-20). The default does nothing, for a stand-in that has no such setting. */
     fun setPageColors(colors: PageColors) {}
     fun setKeepScreenOn(on: Boolean)
+
+    /** "Volume keys turn pages" (F-24). The default does nothing, for a stand-in that has no such setting. */
+    fun setVolumeKeys(on: Boolean) {}
     /** Keeps the author name (the app cleans it: one line, at most 100 characters; blank means no author). */
     fun setAuthorName(text: String)
     fun setDrawWithStylusOnly(on: Boolean)
@@ -106,6 +116,9 @@ interface SettingsActions {
     /** "Delete saved signatures", after the question: every saved signature and initials goes (F-51). False when one could not be deleted. */
     suspend fun deleteSavedSignatures(): Boolean
 
+    /** "Delete all bookmarks", after the question (F-21): every bookmark of every file goes. False when one could not be deleted. The default does nothing, for a stand-in that has none. */
+    suspend fun deleteAllBookmarks(): Boolean = true
+
     /** "Reset all settings", after the question: every setting goes back to its default; recent files, drafts and signatures are not touched. */
     fun resetAll()
 }
@@ -121,6 +134,7 @@ object SettingsTags {
     const val REMEMBER_POSITION = "settings-row-remember-position"
     const val ASK_LINKS = "settings-row-ask-links"
     const val KEEP_SCREEN_ON = "settings-row-keep-screen-on"
+    const val VOLUME_KEYS = "settings-row-volume-keys"
     const val SIGNATURES = "settings-row-saved-signatures"
     const val DELETE_SIGNATURES = "settings-row-delete-signatures"
     const val DELETE_SIGNATURES_DIALOG = "settings-delete-signatures-dialog"
@@ -134,6 +148,11 @@ object SettingsTags {
     const val REMEMBER_RECENT = "settings-row-remember-recent"
     const val CLEAR_RECENT = "settings-row-clear-recent"
     const val DELETE_DRAFTS = "settings-row-delete-drafts"
+    const val DELETE_BOOKMARKS = "settings-row-delete-bookmarks"
+    const val DELETE_BOOKMARKS_DIALOG = "settings-delete-bookmarks-dialog"
+    const val DELETE_BOOKMARKS_CONFIRM = "settings-delete-bookmarks-confirm"
+    const val DELETE_BOOKMARKS_CANCEL = "settings-delete-bookmarks-cancel"
+    const val DELETE_BOOKMARKS_RESULT = "settings-delete-bookmarks-result"
     const val RESET_ALL = "settings-row-reset-all"
     const val HELP = "settings-row-help"
     const val ABOUT = "settings-row-about"

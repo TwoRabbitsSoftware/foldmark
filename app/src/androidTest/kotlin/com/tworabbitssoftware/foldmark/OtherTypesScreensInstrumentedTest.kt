@@ -6,7 +6,13 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -25,6 +31,7 @@ import com.tworabbitssoftware.foldmark.feature.viewer.OpeningTags
 import com.tworabbitssoftware.foldmark.feature.viewer.ViewerTags
 import com.tworabbitssoftware.foldmark.testing.fixtures.Fixtures
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -33,6 +40,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.security.MessageDigest
 
 /**
  * WO-28 phase B (F-98), the screens, with the real engine, the app's own open path and **real touch** for what a finger does: a file that is not a PDF is read only for good (the sign at once, no Save; Save a copy keeps the file's bytes, cycle keep-a-copy),
@@ -92,12 +100,15 @@ class OtherTypesScreensInstrumentedTest {
 
     private var lastAddress: String? = null
 
+    private var lastProvider: DeviceProvider? = null
+
     private fun sample(asset: String): ByteArray = Fixtures.copyOtherTo(context, asset, folder, asName = "blob").readBytes()
 
     /** Opens [bytes] in the app's Activity as a provider that said [mime] and [name] would give it, and runs [block] with the open document. */
     private fun withFile(bytes: ByteArray, mime: String?, name: String?, block: (ActivityScenario<MainActivity>, DocumentSession) -> Unit) {
         val provider = DeviceProvider(context, "normal", bytes, displayName = name) // the provider gives the file the name the test chose
         lastAddress = provider.address
+        lastProvider = provider
         app().typeLookup = { mime }
         app().nameLookup = { name ?: "" }
         val intent = Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_DEBUG_OPEN_URI, provider.address)
@@ -142,6 +153,84 @@ class OtherTypesScreensInstrumentedTest {
         }
     }
 
+    /** What is under the app's own folder (the working copies, the journals, the registry): path to a hash of the bytes. */
+    private fun appFiles(): Map<String, String> {
+        val root = app().appRoot
+        val sha = MessageDigest.getInstance("SHA-256")
+        return root.walkTopDown().filter { it.isFile }.associate { f -> f.relativeTo(root).path to sha.digest(f.readBytes()).joinToString("") { "%02x".format(it) } }
+    }
+
+    private fun pressCtrlD() {
+        compose.onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.D) } }
+    }
+
+    /**
+     * F-21 on the fixed-page files that are never written (an XPS file, a comic CBZ): the row is there, a real touch bookmarks the page, **the file is byte for byte as it was** and so is everything the app keeps of
+     * it, and nothing offers to save. (The spec review's MINOR-10: the read-only proof is on these, not on an e-book, which has no bookmarks in 0.9.3.)
+     */
+    @Test fun aFixedPageFileHasBookmarksAndIsNeverWrittenByThem() {
+        for ((asset, mime, name) in listOf(
+            Triple("sample.xps", "application/vnd.ms-xpsdocument", "Sabac.xps"),
+            Triple("sample.cbz", "application/vnd.comicbook+zip", "Zabalj.cbz"),
+        )) {
+            val bytes = sample(asset)
+            withFile(bytes, mime, name) { _, session ->
+                assertEquals("$name is read-only", ReadOnlyReason.Format, session.readOnlyReason.value)
+                compose.waitForIdle()
+                Thread.sleep(1_500)
+                val before = appFiles()
+                openMenu()
+                runCatching { compose.onNodeWithTag(MenuTags.row(DocumentMenuRowId.Bookmark), useUnmergedTree = true).performScrollTo() }
+                waitFor("$name: the Bookmark this page row") { present(MenuTags.row(DocumentMenuRowId.Bookmark)) }
+                RealTouch.tap(node(MenuTags.row(DocumentMenuRowId.Bookmark)))
+                // the page shown is the one bookmarked (a comic can open on its second page: the pill says which)
+                waitFor("$name: one bookmark") { app().bookmarks.list(session.id).bookmarks.size == 1 }
+                val page = app().bookmarks.list(session.id).bookmarks.single().page
+                assertTrue("$name: the bookmark is of the page the pill shows (${node(NavigationTags.PILL).config[SemanticsProperties.ContentDescription].joinToString()})", node(NavigationTags.PILL).config[SemanticsProperties.ContentDescription].joinToString().startsWith("Page ${page + 1} "))
+                pressCtrlD() // the page has one now: Ctrl+D removes it
+                waitFor("$name: the bookmark to be gone by Ctrl+D") { app().bookmarks.list(session.id).bookmarks.isEmpty() }
+                pressCtrlD()
+                waitFor("$name: the bookmark to be back by Ctrl+D") { app().bookmarks.list(session.id).bookmarks.map { it.page } == listOf(page) }
+                compose.waitForIdle()
+                Thread.sleep(1_000)
+                assertArrayEquals("$name is byte for byte as it was", bytes, lastProvider!!.bytes())
+                assertEquals("$name: what the app keeps of the file is as it was", before, appFiles())
+                assertFalse("$name: no Save", present(RecoveryTags.SAVE_BUTTON))
+                assertFalse("$name: no save status line", present(RecoveryTags.STATUS))
+            }
+            resetApp(compose)
+        }
+    }
+
+    /**
+     * F-21 cut 2: every flowing file has no bookmarks in 0.9.3, not only an e-book (11 of the 16 formats): text, Markdown, web, Word, Excel, PowerPoint, Hancom, FB2 and MOBI show no
+     * "Bookmark this page" row, and Ctrl+D adds nothing.
+     */
+    @Test fun noFlowingFileOfAnyKindHasTheBookmarkRowOrCtrlD() {
+        for ((asset, mime) in listOf(
+            "sample.fb2" to "application/x-fictionbook",
+            "sample.mobi" to "application/x-mobipocket-ebook",
+            "sample.txt" to "text/plain",
+            "sample.md" to "text/markdown",
+            "sample.html" to "text/html",
+            "sample.docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "sample.xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "sample.pptx" to "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "sample.hwpx" to "application/vnd.hancom.hwpx",
+        )) {
+            withFile(sample(asset), mime, "Cacak-$asset") { _, session ->
+                pressCtrlD()
+                compose.waitForIdle()
+                Thread.sleep(500)
+                assertTrue("$asset: Ctrl+D adds no bookmark", app().bookmarks.list(session.id).bookmarks.isEmpty())
+                openMenu()
+                assertTrue("$asset: the menu is the ordinary one (Share)", present(MenuTags.row(DocumentMenuRowId.Share)))
+                assertFalse("$asset: no Bookmark this page", present(MenuTags.row(DocumentMenuRowId.Bookmark)))
+            }
+            resetApp(compose)
+        }
+    }
+
     /** The Document menu of a flowing file: Zoom and Text size, Save a copy (it keeps the file's bytes: F-71, F-98, cycle keep-a-copy), Share, Settings, Help. A picture (fixed): Zoom but no Text size. */
     @Test fun theDocumentMenuShowsOnlyTheRowsThatApplyAndTextSizeOnlyForAFlowingFile() {
         withFile(sample("sample.epub"), "application/epub+zip", "Cacak.epub") { _, _ ->
@@ -155,6 +244,15 @@ class OtherTypesScreensInstrumentedTest {
             assertTrue("Help", present(MenuTags.row(DocumentMenuRowId.Help)))
             assertTrue("Save a copy keeps the file itself (cycle keep-a-copy)", present(MenuTags.row(DocumentMenuRowId.SaveACopy)))
             assertFalse("no Discard changes", present(MenuTags.row(DocumentMenuRowId.DiscardChanges)))
+            assertFalse("no Bookmark this page for an e-book yet (F-21, 0.9.3)", present(MenuTags.row(DocumentMenuRowId.Bookmark)))
+            // and no Bookmarks tab: the panel stays as it is, and the button keeps its old name
+            RealTouch.back() // closes the menu
+            waitFor("the menu to close") { !present(MenuTags.MENU) }
+            RealTouch.tap(node(com.tworabbitssoftware.foldmark.feature.viewer.ContentsTags.BUTTON))
+            waitFor("the panel") { present(com.tworabbitssoftware.foldmark.feature.viewer.ContentsTags.SHEET) || present(com.tworabbitssoftware.foldmark.feature.viewer.ContentsTags.PANEL) }
+            assertEquals("Contents", node(com.tworabbitssoftware.foldmark.feature.viewer.ContentsTags.BUTTON).config[SemanticsProperties.ContentDescription].single())
+            assertFalse("no Bookmarks tab for an e-book", present(com.tworabbitssoftware.foldmark.feature.viewer.BookmarkTags.TAB_BOOKMARKS))
+            assertFalse("no Contents tab either: the panel is as it was", present(com.tworabbitssoftware.foldmark.feature.viewer.BookmarkTags.TAB_CONTENTS))
         }
         withFile(sample("sample.png"), "image/png", "Cuprija.png") { _, session ->
             assertEquals(DocumentFormat.Image, session.format.value)
@@ -163,6 +261,7 @@ class OtherTypesScreensInstrumentedTest {
             assertTrue("a picture has Zoom", present(MenuTags.ZOOM_OUT))
             assertFalse("and no Text size", present(MenuTags.TEXT_SMALLER))
             assertTrue("Save a copy keeps the picture itself (cycle keep-a-copy)", present(MenuTags.row(DocumentMenuRowId.SaveACopy)))
+            assertTrue("a picture has Bookmark this page (F-21)", present(MenuTags.row(DocumentMenuRowId.Bookmark)))
         }
     }
 

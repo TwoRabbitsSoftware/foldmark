@@ -26,7 +26,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import com.tworabbitssoftware.foldmark.feature.ink.StylusOfferDialog
 import com.tworabbitssoftware.foldmark.feature.ink.InkBackGestureBand
 import com.tworabbitssoftware.foldmark.feature.forms.FormsLayer
+import com.tworabbitssoftware.foldmark.feature.viewer.BookmarkController
 import com.tworabbitssoftware.foldmark.feature.viewer.ContentsButton
+import com.tworabbitssoftware.foldmark.feature.viewer.LocalVolumeKeys
+import com.tworabbitssoftware.foldmark.feature.viewer.VolumeKeyGate
+import com.tworabbitssoftware.foldmark.feature.viewer.bookmarkMenuRow
 import com.tworabbitssoftware.foldmark.feature.viewer.rememberSidePanel
 import com.tworabbitssoftware.foldmark.feature.viewer.avoidingFold
 import com.tworabbitssoftware.foldmark.feature.viewer.rememberWindowClass
@@ -107,11 +111,15 @@ import com.tworabbitssoftware.foldmark.feature.search.SearchButton
 import com.tworabbitssoftware.foldmark.feature.search.SearchPanels
 import com.tworabbitssoftware.foldmark.feature.search.SearchResultsBar
 import com.tworabbitssoftware.foldmark.feature.search.SearchResultsList
+import com.tworabbitssoftware.foldmark.feature.search.AndroidLookUpApps
+import com.tworabbitssoftware.foldmark.feature.search.LookUpController
+import com.tworabbitssoftware.foldmark.feature.search.LookUpSheet
 import com.tworabbitssoftware.foldmark.feature.search.SearchTopBar
 import com.tworabbitssoftware.foldmark.feature.search.SearchView
 import com.tworabbitssoftware.foldmark.feature.search.SelectionMenu
 import com.tworabbitssoftware.foldmark.feature.search.chooseMenuPlacement
 import com.tworabbitssoftware.foldmark.feature.search.menuTopOf
+import com.tworabbitssoftware.foldmark.feature.search.pickLookUp
 import com.tworabbitssoftware.foldmark.feature.search.showsResultsBeside
 import com.tworabbitssoftware.foldmark.feature.search.standardSelectionActions
 import com.tworabbitssoftware.foldmark.feature.viewer.CannotOpenDialog
@@ -150,6 +158,12 @@ class MainActivity : ComponentActivity() {
     /** NFR-14: the screen's highest refresh rate while anything moves, nothing at rest (RefreshRate.kt). */
     internal val refresh by lazy { RefreshRateController(this) }
 
+    /**
+     * F-24 ("Volume keys turn pages", 0.9.3): the volume keys are offered to this gate before anything else. It keeps, **per key code, whether this Activity took the down** (so a press is taken whole, whatever the
+     * viewer's registration is by the up), and the viewer registers itself with it while it is in front. The setting is read from the settings in memory; the phone's state is read at each press.
+     */
+    internal val volumeKeys by lazy { VolumeKeyGate(AndroidVolumeKeyFacts(this) { app.settings.state.value.volumeKeys }) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // A file asked for in the launching Intent (only a debug build's tests do this) is opened once, not again after a rebuild.
@@ -170,7 +184,7 @@ class MainActivity : ComponentActivity() {
                 ReportingScrolls(refresh.onInput) {
                     // a keyboard's own action (search, Go) is another input the window never sees
                     // and a menu is a window of its own, which gets the request too (K5)
-                    CompositionLocalProvider(LocalRefreshInput provides refresh.onInput, LocalRefreshWindow provides refresh.onWindow) {
+                    CompositionLocalProvider(LocalRefreshInput provides refresh.onInput, LocalRefreshWindow provides refresh.onWindow, LocalVolumeKeys provides volumeKeys) {
                         SystemBarsLook(dark)
                         Root()
                     }
@@ -190,7 +204,15 @@ class MainActivity : ComponentActivity() {
     @android.annotation.SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         refresh.key(event)
+        // F-24: a volume key is taken whole or not at all (VolumeKeyGate); what it does not take goes on as before
+        if (volumeKeys.onKey(event.keyCode, event.action, event.repeatCount)) return true
         return super.dispatchKeyEvent(event)
+    }
+
+    /** F-24: the keys that were down when the window lost the focus will not send their ups here. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        if (!hasFocus) volumeKeys.reset()
+        super.onWindowFocusChanged(hasFocus)
     }
 
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
@@ -230,6 +252,7 @@ class MainActivity : ComponentActivity() {
 
     /** The small place note is written whenever the app goes to the background (technical-approach section 6), off the main thread. */
     override fun onStop() {
+        volumeKeys.reset()
         app.saveNote(WINDOW_KEY)
         // Save automatically: when leaving (a no-op while it is off). Not when the Activity is only being rebuilt (a rotation, a fold): that is not leaving (the reviewer's F-5)
         if (!isChangingConfigurations) app.appScope.launch { app.saveAutomaticallyWhenLeaving(WINDOW_KEY) }
@@ -593,7 +616,19 @@ class MainActivity : ComponentActivity() {
                     // what a Discard would drop (the ledger's own number), and whether a save is pending: Discard changes is unavailable while nothing would be dropped (a ledger not built yet counts none)
                     val discardable by remember(session) { try { session.edits.discardableCount } catch (_: com.tworabbitssoftware.foldmark.engine.api.NotImplementedYet) { kotlinx.coroutines.flow.MutableStateFlow(0) } }.collectAsStateWithLifecycle()
                     val savePending by remember(controller) { controller?.savePending ?: kotlinx.coroutines.flow.flowOf(false) }.collectAsStateWithLifecycle(initialValue = false)
-                    val menuRows = listOfNotNull(annotateRow) + documentMenuRows(app, WINDOW_KEY, readOnlyReason, discardable, savePending)
+                    // F-21: own bookmarks, for a file that has pages of a fixed size (not a flowing file: e-books, text, web, Word, Excel, PowerPoint and Hancom files don't have bookmarks yet). "Bookmark this page" follows Share in the menu; Ctrl+D does the same.
+                    val bookmarkScope = rememberCoroutineScope()
+                    val bookmarks = remember(session, docKind) { if (docKind == DocumentKind.Flowing) null else BookmarkController(app.bookmarks, session.id, bookmarkScope) }
+                    // read again when the document opens and whenever the menu is opened: another window may have changed the list of this file (two windows on one file, F-21)
+                    LaunchedEffect(bookmarks, menuOpen) { bookmarks?.load() }
+                    val bookmarkState by session.state.collectAsStateWithLifecycle()
+                    // the place changes at every scroll frame: only its page number may be read while composing (as the viewer does)
+                    val bookmarkPlace = session.place.collectAsStateWithLifecycle()
+                    val bookmarkPage by remember(session, viewerState) { androidx.compose.runtime.derivedStateOf { viewerState.placeShown(bookmarkPlace.value).page } }
+                    val bookmarkPages = (bookmarkState as? SessionState.Open)?.pageCount ?: 0
+                    val bookmarkContext = androidx.compose.ui.platform.LocalContext.current
+                    val bookmarkRow = if (bookmarks != null && bookmarkPages > 0) bookmarkMenuRow(bookmarkContext, bookmarks, bookmarkPage.coerceIn(0, bookmarkPages - 1), bookmarkPages) else null
+                    val menuRows = listOfNotNull(annotateRow) + documentMenuRows(app, WINDOW_KEY, readOnlyReason, discardable, savePending) + listOfNotNull(bookmarkRow)
                     // The top bar: the document's name and, while it is read-only, the lasting "Read-only" sign (it stays after the note is closed, spec 04 "Notices").
                     // It is above the save status line and the pages, so when a tap hides it or brings it back the pages move by exactly its height (the reading-place rule).
                     if (search.open) {
@@ -616,7 +651,7 @@ class MainActivity : ComponentActivity() {
                                     com.tworabbitssoftware.foldmark.feature.viewer.AnnotateTopActions(annotate, onOptions = if (windowClass.width != com.tworabbitssoftware.foldmark.feature.viewer.WidthClass.Compact) ({ app.toolOptions.open() }) else null)
                                   } else {
                                     SearchButton(onClick = { search.open() })
-                                    ContentsButton(open = viewerState.contentsOpen, onClick = { viewerState.contentsOpen = !viewerState.contentsOpen })
+                                    ContentsButton(open = viewerState.contentsOpen, onClick = { viewerState.contentsOpen = !viewerState.contentsOpen }, withBookmarks = bookmarks != null)
                                     DocumentMenuButton(expanded = menuOpen, onExpandedChange = { menuOpen = it }, rows = menuRows, zoom = zoom, textSize = textSizeSetting.takeIf { docKind == DocumentKind.Flowing }, pageColors = pageColorsSetting)
                                   }
                                 },
@@ -669,13 +704,15 @@ class MainActivity : ComponentActivity() {
                             // not on a document whose earlier changes are held back (04 "Earlier changes held back")
                             val keepLine = if (noLastingAccess && readOnlyReasonNow != com.tworabbitssoftware.foldmark.core.session.ReadOnlyReason.HeldBack && controller != null) com.tworabbitssoftware.foldmark.feature.viewer.KeepLine(app.providerName(WINDOW_KEY)) { controller.onSaveACopy() } else null
                             ViewerScreen(
-                                session, viewerState, highlightTool = app.highlightTool, menuRows = menuRows, textSize = textSizeSetting, pageColors = pageColorsSetting, officeNotices = officeNotices, keepLine = keepLine,
+                                session, viewerState, highlightTool = app.highlightTool, menuRows = menuRows, textSize = textSizeSetting, pageColors = pageColorsSetting, officeNotices = officeNotices, keepLine = keepLine, bookmarks = bookmarks,
                                 onCancelLoading = { app.closeDocument(WINDOW_KEY) },
                                 aboveSettled = settled,
                                 zoom = zoom,
                                 showMenuButton = !barsVisible && !windowClass.compactHeight && !search.open,
                                 overlays = overlays,
                                 annotate = annotate,
+                                // F-24: what lies over the pages that the viewer does not know: the search bar, annotate mode, a selection or a mark card, the form's pick list
+                                volumeKeysBlocked = { search.open || annotating || selection.active || annotate.selected.value != null || formsController.editing || formsController.sheetOpen },
                                 modifier = behindTheList,
                             )
                             // F-50: the text editor over the field being filled in, the form bar above the keyboard, SH-10 and the short message
@@ -719,6 +756,15 @@ class MainActivity : ComponentActivity() {
                             val changeMark = markUnderWord?.let { mark ->
                                 listOf(com.tworabbitssoftware.foldmark.core.model.SelectionAction(com.tworabbitssoftware.foldmark.core.model.SelectionActionId.ChangeMark, changeMarkLabel, changeMarkLabel, enabled = true, disabledReason = null) { annotate.select(mark) })
                             }.orEmpty()
+                            // F-35 (0.9.3): SH-07's Look up row, right after Search for this, and SH-13 under it. The apps that take text are asked each time the card opens (an app installed meanwhile shows); nothing is
+                            // sent until one is picked in SH-13
+                            val lookUp = remember { LookUpController() }
+                            val phoneApps = remember(context) { AndroidLookUpApps(context) }
+                            val lookUpApps = app.lookUpAppsOverride ?: phoneApps
+                            val lookUpAny = remember(selection.active, lookUpApps) { selection.active && lookUpApps.hasApps() }
+                            val lookUpRow = if (selection.active) listOf(com.tworabbitssoftware.foldmark.feature.search.lookUpSelectionAction(context, lookUp, selection, lookUpAny, { lookUpApps.apps() }, selection.selection?.text?.length ?: 0)) else emptyList()
+                            LaunchedEffect(selection.active) { if (!selection.active) lookUp.dismiss() }
+                            LookUpSheet(lookUp) { picked, words -> pickLookUp(context, lookUpApps, selection, picked, words) }
                             if (selection.active) {
                                 val searchBar = if (search.open && !wide && matchesShown && !search.resultsOpen) 68.dp else 0.dp
                                 // The card keeps clear of the handles (the operator's intermittent "the selection cannot be changed", APK 30: a touch on a knob under the card was the card's). Where the handles
@@ -763,9 +809,14 @@ class MainActivity : ComponentActivity() {
                                     MenuPlacement.Bottom -> Modifier.align(Alignment.BottomCenter).then(inPane).clearOfSystemBars(WindowInsetsSides.Horizontal).padding(horizontal = 8.dp).padding(bottom = with(screenDensity) { (areaHeightPx - menuTopOf(MenuPlacement.Bottom, paneTop, paneBottom, 0, topGap, bottomGap)).toDp() })
                                     is MenuPlacement.At, is MenuPlacement.Compact -> Modifier.align(Alignment.TopStart).offset { IntOffset(0, menuTopOf(here, paneTop, paneBottom, 0, topGap, bottomGap)) }.fillMaxWidth().then(inPane).clearOfSystemBars(WindowInsetsSides.Horizontal).padding(horizontal = 8.dp).wrapContentWidth(Alignment.CenterHorizontally)
                                 }
+                                // the card that has come down into the page pill's room lies over the pill: the pill leaves the accessibility tree while it does (only a strip of it would show)
+                                val cardBottomPx = menuTopOf(here, paneTop, paneBottom, cardHeightPx, topGap, bottomGap) + ((here as? MenuPlacement.Compact)?.maxHeightPx ?: cardHeightPx)
+                                val overPill = cardHeightPx > 0 && cardBottomPx > paneBottom - bottomGap + 1
+                                SideEffect { viewerState.pillUnderCard = overPill }
+                                DisposableEffect(viewerState) { onDispose { viewerState.pillUnderCard = false } }
                                 SelectionMenu(
                                     selection,
-                                    standard + app.selectionActions + changeMark + com.tworabbitssoftware.foldmark.feature.annotate.markupSelectionActions(session, app.toolStyles, com.tworabbitssoftware.foldmark.feature.annotate.markupRowLabels(context), readOnly, annotateRestricted = annotateAllowed == false, annotateUnknown = annotateAllowed == null),
+                                    standard + lookUpRow + app.selectionActions + changeMark + com.tworabbitssoftware.foldmark.feature.annotate.markupSelectionActions(session, app.toolStyles, com.tworabbitssoftware.foldmark.feature.annotate.markupRowLabels(context), readOnly, annotateRestricted = annotateAllowed == false, annotateUnknown = annotateAllowed == null),
                                     place,
                                     maxHeight = (here as? MenuPlacement.Compact)?.let { with(screenDensity) { it.maxHeightPx.toDp() } },
                                     onFullHeight = { cardHeightPx = it },

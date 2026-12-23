@@ -995,16 +995,189 @@ change). "Keep pictures natural" (v1) needs image areas from the engine (ESTIMAT
 
 ### F-21 Own bookmarks — v1
 
-**What:** Bookmark pages with an optional name, list them, and jump.
+**Ships in 0.9.3 (vc4)**, the operator's decision of 2026-12-22 (cycle vc4-reading, `tk-a8898e8a2cd4`; the build split and the merge order are in `docs/plan/vc4-reading.md`).
 
-**Rules and limits:** Stored by the app, so they work on read-only files (OD-14).
+**What:** Bookmark pages with an optional name, list them, and jump to them. Foldmark keeps them
+itself: **the file is never written.**
 
-**Acceptance criteria:**
-- Given a bookmark on page 30, when tapped, then the view jumps to page 30.
+**What 0.9.3 has** (round 2, `tk-16a44c751f58`: the lead took both cuts of the first round's list, so that
+bookmarks fit the one update merged by the end of 2026-12-26):
+- **Bookmarks for files with fixed pages only:** PDFs and F-98's fixed files (XPS, comic archives,
+  pictures, SVG; `DocumentKind.Pdf` and `DocumentKind.Fixed`).
+- **Not for flowing files** (`DocumentKind.Flowing`: EPUB, FB2, MOBI, plain text, Markdown, HTML and
+  the Office files). For them **the menu row, the Bookmarks tab and Ctrl+D are absent**, not
+  unavailable. The navigation panel stays as it is today, with its old spoken name, "Contents".
+- **No mark in the page pill:** the pill and its spoken text stay as they are.
+- Both cut parts are kept, as designed, in **"After 0.9.3"** at the end of this entry.
+
+**Rules and limits:**
+- **Adding** (S-02, S-03), for **the page the page indicator shows** (F-12):
+  - **the Document menu's row "Bookmark this page"** (SH-04, right after Share). It adds at once,
+    asks for no name, closes the menu and is announced: "Page 30 bookmarked". **On a page that has
+    one, the same row reads "Remove bookmark"** and removes it (announced "Bookmark removed");
+  - **the button at the top of the Bookmarks tab**, "Bookmark page 30". On a page that has one, it is
+    unavailable and reads "Page 30 is bookmarked";
+  - **Ctrl+D**, which adds or removes, as the menu row does (07).
+  - **One bookmark per page.**
+- **Listing** (SH-01): **the navigation panel gets two tabs, Contents and Bookmarks.**
+  - **The top bar's Contents button opens it.** Its spoken name becomes "Contents and bookmarks".
+    It is shown for every PDF or fixed-page file with pages, also one with no contents list. (For a
+    flowing file, the button and the panel are as they are today.)
+  - **It opens on the tab last used** while the app runs (not stored); the first time, on Contents.
+  - **The rows, in page order:** the name, or "Page 30" when there is none. A named one has "Page 30"
+    under its name. The bookmark of the page shown is marked, as Contents marks its entry.
+  - **A tap jumps there.** It is a jump like a Contents entry's: it offers "Back to page" (F-12). On a
+    Compact window the sheet closes. On a wide window and on the open fold, SH-01 is the side panel
+    and stays open (06): beside the page, never across the fold.
+  - **Empty:** "No bookmarks yet", and the line "Use Bookmark this page in the ⋮ menu, or the button
+    above."
+- **Renaming and removing:** each row has a **More options** button (⋮) with **Rename** and **Remove**.
+  The same two are the row's accessibility actions.
+  - **Rename** opens **D-19, "Name this bookmark"**: one text field with the current name, **Save**
+    and **Cancel**. An empty name removes the name.
+  - **Remove** acts at once, without asking, and is announced "Bookmark removed". A bookmark is quick
+    to add again.
+- **Limits:**
+  - **a name is at most 80 characters.** The field stops there and its counter shows it. Line breaks
+    become spaces, and spaces at either end are dropped. A name is never cut in the list: it wraps;
+  - **at most 500 bookmarks per file** (ESTIMATE: far more than a book needs, and the list stays
+    quick). At the limit, adding is unavailable with the reason "This file has 500 bookmarks, the
+    most it can have. Remove one to add another." **Ctrl+D at the limit announces the same reason**
+    (NIT-6d of rq-a9525966841f). On a page that already has one, the row still reads "Remove bookmark"
+    and Ctrl+D still removes it.
+- **How a file is recognised: the same identity as the reading place** (F-16): the storage provider
+  and its document id (`DocumentIdentity`, technical-approach section 4, "one identity per file").
+  - **The file renamed in its place keeps its bookmarks only where the storage keeps the file's id
+    across a rename** (MINOR-6 of rq-a9525966841f): Downloads' MediaStore ids (`msf:`) and Drive usually
+    do. **The phone's own folders don't:** there (`com.android.externalstorage.documents`, and
+    Downloads' `raw:` ids) the id is the path, so a renamed file is a new file without them, as for
+    the reading place. No text for Help or the listing may promise that a rename keeps them.
+  - The same bytes reached another way (a new download, another provider) are another file, without
+    them.
+  - A file opened from another app (Open with, share) is known by the address that app gives. An app
+    that gives a new address each time (some mail apps do) means the bookmarks aren't found next
+    time. The reading place has the same limit.
+- **Where they are kept:** one small file per document in Foldmark's private storage, excluded from
+  backups like the place notes. It is written whole at each change (a temporary file, then replaced),
+  so a kill leaves the old list or the new one. Reading it never throws.
+  - **What it holds** (MINOR-7 of rq-a9525966841f): the file is named by the `DocumentId` (the hash,
+    `doc-…`) and holds **only the bookmarks**: for each, the page, the file's page count then, and
+    the name. **No address and no file name.** So bookmarks that stay after "Clear recent files"
+    leave no list of the files a person read.
+  - **A damaged file:** a file that can't be read is kept aside (renamed). **The newest damaged file
+    replaces an older one kept aside** (NIT-6a). The tab says "The bookmarks of this file couldn't
+    be read" whoever read the file first (Settings' count, an add, the tab), and also after a
+    restart (the file kept aside answers), until a bookmark is written; the list starts empty.
+  - **One holder** (NIT-6b): the store is the only holder of each file's list, and each change
+    (add, rename, remove, delete all, the copy for Save a copy) is a read-modify-write inside it, one
+    at a time, so two windows never lose each other's changes.
+- **The file is never written:** a bookmark never goes into the PDF, its working copy, its edit
+  journal or a save. Adding or removing one is **not an unsaved change**: no Save button, no draft,
+  and Undo (F-45) doesn't see it. So bookmarks work on read-only files (OD-14), on files whose author
+  restricted changes, on a file with a pending save, and on F-98's fixed-page files.
+- **Save a copy** (F-71): **when the copy becomes the open document, its bookmarks are copied to the
+  copy** (it has the same pages). The original keeps its own. When the copy is only written and the
+  document stays as it was, nothing changes. **A copy written over a file that already has bookmarks:
+  its bookmarks are replaced by the original's** (NIT-6c of rq-a9525966841f), since its pages are now the
+  original's.
+- **A file changed elsewhere, or one with fewer pages:** bookmarks keep their page numbers. Each also
+  keeps the file's page count from when it was made.
+  - When the file's page count is now different, the tab shows the line "This file has changed since
+    some bookmarks were made, so they may point to other pages."
+  - A bookmark past the last page stays in the list as "Page 40 · not in this file now". It is
+    unavailable (a tap says why), and can still be renamed or removed.
+- **The recent list and the reading place leave bookmarks alone.** "Remove from list" (SH-11), "Clear
+  recent files", "Remember recent files" off and "Remember reading position" off don't touch them.
+  - **Why:** they are something the person made, not something Foldmark remembered for them. Also,
+    with "Remember recent files" off, a clean entry leaves the list at once (F-03): bookmarks tied to
+    the list would be lost each time.
+  - **Deleting them:** **Settings, Saving and files, "Delete all bookmarks"** (10). It shows, for
+    example, "12 bookmarks in 3 files", and asks "Delete all 12 bookmarks? This can't be undone."
+    Delete / Cancel (Cancel is the default). Uninstalling Foldmark removes them too. "Reset all
+    settings" doesn't: they aren't settings.
+- **Dim and Night** (F-20): nothing is drawn on the page. The tab and D-19 use the app's own colours,
+  as Contents does.
+- **TalkBack** (08):
+  - a row is read as "Chapter one, page 30, bookmark" (with no name: "Page 30, bookmark"), and the
+    one of the page shown adds "current";
+  - its More options button is "More options for Chapter one";
+  - adding and removing are announced, and the empty tab's line is read.
+- **200 % text** (08): the rows grow and wrap. The tabs stay two, and their labels may wrap. D-19
+  scrolls above the keyboard, and Save stays reachable.
+- **Keyboard** (07): Ctrl+D adds or removes. In the tab, the arrow keys move between rows, Enter
+  jumps, and Tab reaches More options. Delete removes the focused bookmark, as it removes a selected
+  mark.
+- **Two windows on one file** (F-81): the list belongs to the file. A change in one window shows in
+  the other the next time its tab is shown. Both go through the one store (NIT-6b above).
+
+**Acceptance criteria** (the builder's tests):
+- Given a PDF on page 30, when "Bookmark this page" is chosen, then the Bookmarks tab lists "Page
+  30", the pill is unchanged (no mark, the same spoken text), and from page 1 a tap on the row
+  shows page 30 with "Back to page" offered.
+- Given page 30 bookmarked, then the menu row reads "Remove bookmark", and choosing it empties the list
+  ("No bookmarks yet").
+- Given a bookmark renamed "Čačak Ćuprija", then its row reads that name with "Page 30" under it. An
+  81st character can't be typed. An empty name gives "Page 30" again.
+- Given bookmarks added on pages 5, 30 and 12, in that order, then the list is 5, 12, 30.
+- Given a bookmark, when the app is killed and started again and the file is opened from Home, then
+  the bookmark is there.
+- Given a bookmark added and then removed, then the file's bytes, its working copy and its edit
+  journal are unchanged (compared byte for byte), the save status line shows no unsaved changes, and
+  Undo is as it was.
+- Given a read-only file (an arrival, a PDF whose author restricted changes, and a comic archive), then
+  bookmarks can be added, listed, renamed and removed.
+- Given 500 bookmarks, then adding is unavailable with its reason, in the menu row and the tab.
+- Given a file with bookmarks, when Save a copy makes the copy the open document, then the copy has the
+  same bookmarks, and the original, opened from Home, keeps its own.
+- Given a bookmark on page 30, when the file is removed from the list (or the recent files are
+  cleared, or "Remember reading position" is off) and opened again, then the bookmark is still there.
+- Given bookmarks in two files, then "Delete all bookmarks" shows their count. Cancel keeps them;
+  Delete empties both lists.
+- Given a 40-page file with a bookmark on page 40, when another app makes it a 32-page file and it is
+  opened again, then the row shows "not in this file now", is unavailable, and the "has changed" line
+  shows.
+- Given an EPUB (and a DOCX), then the ⋮ menu has no Bookmark row, the panel has no tabs and its button
+  is spoken "Contents", and Ctrl+D does nothing.
+- Given a damaged bookmarks file, then the document opens, the tab says the bookmarks couldn't be read,
+  and a new bookmark can be added (the damaged file is set aside; a newer damaged one replaces an older one set aside).
+- **The store, as unit tests:** names with any characters survive a write and a read ("|", line
+  breaks, "Čačak Ćuprija Đurđevdan Šabac Žabalj"); a missing file, a damaged header and a cut last line
+  read as described; the 80 and 500 limits.
+- **TalkBack** (semantics, instrumented): a row's spoken text, its Rename and Remove actions, and the
+  announcement on adding.
+- **Window sizes:** on `pdf-fold` open, the tab is in the side panel and stays open after a jump; on
+  `pdf-phone` the sheet closes. On `pdf-phone-360` at 200 % text, an 80-character name wraps whole, and
+  D-19's Save is reachable with the keyboard up.
+- Ctrl+D adds and removes the bookmark of the page shown. At 500, Ctrl+D on a page without one adds
+  nothing and announces the limit's reason.
+- **The store** (rq-a9525966841f): its file is named `doc-…` and holds no address and no file name (the
+  test reads the file); a second damaged file replaces the first one kept aside; two adds made at
+  once from two callers both stay; a copy written over a file with bookmarks gets the original's.
 
 **Feasibility:** Own storage. Offline: yes.
 **Licence:** Own code. Fits.
-**Where:** SH-01, S-02.
+**Where:** SH-01, SH-04, S-02, S-03, S-06, D-19.
+
+**After 0.9.3** (cut in round 2, `tk-16a44c751f58`; kept as designed, for a later update):
+- **The page pill's mark** (about 0.25 builder-day): while the page shown has a bookmark, the
+  page-number pill shows a small bookmark mark before the number, in the pill's own colours, and is
+  spoken "Page 30 of 120, bookmarked". Its test: the pill shows the mark on a bookmarked page and
+  not on another, and its spoken text.
+- **Flowing files** (about 0.5 builder-day; F-98's files whose pages move with the text size: EPUB,
+  FB2, MOBI, plain text, Markdown, HTML and the Office files, `DocumentKind.Flowing`): a bookmark
+  keeps **the place, not a page number**.
+  - **What it keeps:** the layout it was made in, the chapter place and the first words of the page.
+    That is the reading place's own note (`FlowPlace`, F-98 cycle 59), **never a MuPDF bookmark**
+    (`makeBookmark` gives a pointer into one open document, useless after a reopen; lesson
+    `mupdf-bookmark-is-a-pointer-into-one-open-document`).
+  - **A tap** goes through **the reading place's own restore rule**: the chapter estimate, then the
+    first words searched for in that chapter.
+  - **The list** shows each one's page in the current layout from the chapter estimate alone (no word
+    search), as "About page 112". "One per page" and the pill's mark (above) use that estimate too.
+  - **Its test:** given an EPUB with a bookmark made at text size 100 % on a page that starts with
+    words W, when the text size is 150 % and the bookmark is tapped, then the page shown holds W.
+  - **What it touches:** `core/session/.../DocumentSession.kt`, to make a flowing page's place
+    (`FlowPlace`) and resolve one through the existing restore rule (`flowPage`, now private).
 
 ### F-22 Text view — v2
 
@@ -1031,13 +1204,146 @@ Offline: yes.
 ### F-24 Reading comfort options — v1
 
 **What:** Turn pages with the volume keys, tap the screen edges to turn. (Keeping the screen on
-moved to **F-99**, MVP, in cycle keep-screen-on.)
+moved to **F-99**, MVP, in cycle keep-screen-on.) **The volume keys ship in 0.9.3 (vc4)**, the
+operator's decision of 2026-12-22 (cycle vc4-reading, `tk-a8898e8a2cd4`; `docs/plan/vc4-reading.md`).
+**Tapping the screen edges stays v1**: it is not in 0.9.3.
 
 **Rules and limits:** All are off by default. Volume keys only work while the viewer is in front.
+
+**Volume keys turn pages** (0.9.3):
+- **The setting** (S-06, Reading; 10): **"Volume keys turn pages"**, with the description **"Volume
+  down goes forward and volume up goes back while you read. Not during a call, while sound is playing or
+  while TalkBack is on."** On / Off, **off by default**: only an explicitly stored "on" turns it on.
+  It is kept after a restart, and "Reset all settings" turns it off (F-80).
+- **When the keys turn pages:** all of these must hold, checked at each press. Otherwise **the keys
+  keep their normal job**: Foldmark leaves them to Android and changes nothing.
+  - the setting is on;
+  - a document's pages are shown in reading mode (S-02), in front. Not while it loads, or shows an
+    error card or D-01;
+  - **nothing is open over the pages:** no sheet, dialog or menu; no text selection card (SH-07) or
+    mark card (SH-06); no search bar (S-04); no Go to page (SH-09); no navigation panel as a sheet. A
+    side panel **beside** the page (a wide window, 06) doesn't stop them. **Neither do the bars that
+    don't cover the pages** (NIT-4 of rq-a9525966841f): the save status line, "Back to page" and the form
+    bar; **nor fill mode** between form fields while no field has the keyboard up (F-50);
+  - **no typing:** no text field has focus, and the keyboard isn't up (a form field being filled,
+    F-50). **Not stopped by:** the non-modal bars (the save status line, "Back to page", the form bar),
+    fill mode (F-50) while the keyboard is down, and a fling or zoom still running (a press first stops
+    a running fling, and the step starts from where the view stopped);
+  - **not annotate mode** (S-03): there the keys keep their normal job;
+  - **nothing is playing or calling:** no sound playing on the phone at all (media, an alarm or timer,
+    a navigation voice, the assistant, a screen reader's voice other than TalkBack):
+    `AudioManager.getActivePlaybackConfigurations()` is empty (API 26; no permission; other apps'
+    entries come anonymised; `isMusicActive` looks at the music stream only, so it is not used). And no
+    call, ringing or call app (`AudioManager.getMode` is `MODE_NORMAL`). A press then changes the
+    volume, or silences the ringer, as the person expects;
+  - **no screen reader:** touch exploration is off (`AccessibilityManager.isTouchExplorationEnabled`).
+    TalkBack's users need the volume keys for its speech, and TalkBack's own gestures move through
+    pages.
+- **What a press does:**
+  - **Volume down shows the next screen:** the view moves down by the page area's height less 48 dp,
+    so the last lines read stay in view. **But it stops at the top of the next page** when that comes
+    first.
+  - **Volume up mirrors it:** the view moves up by the same amount, but stops where a page's top
+    reaches the top of the page area.
+  - So when a whole page fits (Fit page, or Fit width with a short page), each press shows the next
+    page, from its top. When the page is zoomed in, presses go down the page one screen at a time,
+    then to the next page's top.
+  - A page top already within 1 dp of the page area's top counts as being at the top, so a press never
+    sticks.
+  - **A press never skips what has not been seen.** When the rest of the page is already in the page
+    area (the next page's top is no further than the page area's height and the gap between pages), the
+    press goes to the next page's top. So a page that fits (Fit page, or a short page at Fit width) takes
+    one press, as above, and the 48 dp overlap applies only where part of a page is still below the area.
+    Up mirrors it.
+  - **A press first stops a running fling or zoom** (NIT-4 of rq-a9525966841f); the step starts from where
+    the view stopped.
+  - **The sideways place doesn't change.** **The move is instant** (no scroll animation). The reading
+    place, the page indicator and the scrubber follow, as after Go to page.
+  - **It isn't a jump:** it offers no "Back to page" (F-12).
+  - **A flowing file** (F-98) has pages the size of the window, so a press is one page.
+- **At the ends:** at the end of the last page, volume down moves nothing; at the top of the first
+  page, volume up moves nothing. **The key is still taken:** the volume doesn't change, and the volume
+  panel doesn't show.
+- **A held key:** one press, one step. Its repeats are taken and do nothing. A held key flipping
+  through pages would overshoot, and holding both keys starts Android's accessibility shortcut.
+- **A press is taken whole or not at all:** Foldmark decides at the key's down. If it takes the down,
+  it also takes that key's repeats and its up, so the volume never moves halfway. If it lets the down
+  through, it lets the repeats and the up through too. **`MainActivity` keeps, per key code, "this down
+  was taken"**, so it holds whatever the viewer's handler is doing: the viewer can leave the front, or a
+  fold or a turn can rebuild the Activity, between the down and the up. The mark is cleared by the up,
+  or by an up with `FLAG_CANCELED`. An up whose down this Activity never saw (after a rebuild) goes to
+  Android unchanged.
+- **Both keys together:** Android itself watches for both volume keys held together (the
+  accessibility shortcut), and for volume down with power (a screenshot), before an app sees the keys.
+  Foldmark doesn't try to. **While one volume key is held, Foldmark lets the other one through
+  untouched** and turns nothing for it. **Both keys pressed together:** the first key Foldmark receives
+  turns one screen (volume down forward, volume up back), because Foldmark acts on a key's down at
+  once. Waiting about 150 ms for a possible second key would slow every page turn, so it doesn't wait
+  (decided 2026-12-22). The second key goes to Android untouched, so the shortcut still has its path.
+  Whether it starts is checked on a real phone. Keys **one after the other** behave the same way: the
+  first turns a page, the second is Android's. **What is known (2026-12-22):** the app takes the first key's
+  press whole (a page turns on its down, as for any single key) and leaves the second key to Android,
+  as a test on `pdf-phone-api29` and `pdf-phone-api34` shows (`VolumeKeysBothInstrumentedTest`, run
+  by `scripts/device-tests/volume-keys-both.ps1`). Android sees the first key's down too, so
+  "pressed together" turns one page, as above. **What is not known:** whether the shortcut then starts, and whether the screenshot chord
+  (volume down with power) still takes its screenshot. The team's headless emulators do not start
+  Android's own chords from any key the lab can send (the control with the setting off fails too), so
+  this is an ESTIMATE until it is looked at on a real phone.
+- **How:** MainActivity's `dispatchKeyEvent` offers the volume keys first to a small handler (and
+  keeps the "taken" mark itself, MINOR-4 above). The
+  viewer registers the handler while it is in front, as it sets the keep-screen-on flag (F-99). So
+  the handler doesn't depend on which element holds the focus. It checks the conditions above at each
+  press. **No permission:** `AudioManager.getActivePlaybackConfigurations`
+  (API 26; other apps' entries come without their names), `AudioManager.getMode` and
+  `AccessibilityManager.isTouchExplorationEnabled` need none, and nothing is added to the manifest.
+- **The refresh request** (NFR-14; the backlog's NIT-3 of refresh round 2): **a press that moved the
+  view counts as input.** It goes through the viewer's existing `LocalRefreshInput`, as a jump from Go
+  to page does. `keyCounts` in `RefreshRate.kt` stays as it is: a volume key that changed the volume
+  moved nothing on the screen. A press that moved nothing (at an end, or a repeat) makes no request.
+- **Page Down and Page Up** (07) will use the same step. This cycle wires only the volume keys.
 
 **Acceptance criteria:**
 - Given "Volume keys turn pages", when the user presses volume down, then the next page appears
   and the volume does not change.
+- Given the setting on and Fit width with a page shorter than the page area, when volume down is
+  pressed, then the next page's top is at the top of the page area, and the media volume
+  (`AudioManager.getStreamVolume`) is unchanged. Volume up brings the previous page's top back.
+- Given a page zoomed to 300 %, then volume down moves the view by the page area's height less 48 dp,
+  and the press that would pass the next page's top stops there. The sideways place is unchanged.
+- Given the end of the last page, then volume down moves nothing and the volume doesn't change; at the
+  top of the first page, volume up likewise.
+- Given a key held for 2 seconds (its repeats), then the view moves one step only.
+- Given the setting off (the default), then volume down changes the volume and the view doesn't move.
+- Given the setting on and any one of these: SH-04 open, SH-07 shown, a dialog (D-02), the search bar,
+  Go to page, a form field being typed in, annotate mode, the navigation panel as a sheet on a phone;
+  then volume down changes the volume and the view doesn't move.
+- Given the setting on and a sound playing (the test plays a silent track with `USAGE_MEDIA`, and again
+  with `USAGE_ALARM`), then volume down changes the volume.
+- **The decision, as a unit test** with a fake of the phone's state: each condition above on its own
+  (also a call, ringing and `MODE_IN_COMMUNICATION`, an alarm playing (`USAGE_ALARM`), and touch
+  exploration on) leaves the key to Android. **The press taken whole, as a unit test:** a down taken,
+  the viewer's handler unregistered, the up is still taken; an up whose down was not seen goes to
+  Android.
+- **Bars and flings:** with the save status line or "Back to page" showing, or in fill mode with no
+  keyboard, volume down turns the page; during a fling, a press stops it and steps from there.
+- **The step, as a unit test:** page tops, the page area's height, the 48 dp, both ends, a page
+  shorter and a page longer than the page area, and the 1 dp rule.
+- **The refresh request:** with the setting on, a press that moved the view makes the request (the
+  diagnostic "Refresh request" line, as `RefreshRateInstrumentedTest` reads it); a press at an end
+  doesn't. `keyCounts` still returns false for the volume keys.
+- Given an EPUB, then volume down shows the next page.
+- Given the setting on, when the app is closed and started again, then it is still on. After "Reset all
+  settings" it is off.
+- **Both keys** (a recorded check on `pdf-phone-api29` and `pdf-phone-api34`, with the accessibility
+  shortcut set up and the setting on; MINOR-5 of rq-a9525966841f, and MINOR-1 of rq-cc202c3baade):
+  - **Pressed together, the first key turns one screen** (no waiting for a second key, decided
+    2026-12-22). **What the emulators show:** the app takes at most the first key's press, and the second key goes to
+    Android untouched (`VolumeKeysBothInstrumentedTest`, run by `scripts/device-tests/volume-keys-both.ps1`,
+    with UiAutomation keys). **Whether Android's shortcut and its screenshot chord (volume down with
+    power) then start is not shown:** injected keys don't start them on the team's emulators, even with
+    the setting off, and the emulator console's `event send` reaches a headless phone as no key at all.
+  - **It is looked at on a real phone** (the operator's session): both keys together start the shortcut
+    and the screenshot chord takes its screenshot, with the setting on. Until then, an ESTIMATE.
 
 **Feasibility:** Platform key events and screen flags (ESTIMATE; standard APIs). Offline: yes.
 **Licence:** Platform. Fits.
@@ -1214,12 +1520,98 @@ memos). Offline: yes if the phone has an offline voice.
 
 ### F-35 Look up and translate with other apps — v2
 
-**What:** The selection menu lists other apps that can act on text (dictionary, translator).
+**Ships in 0.9.3 (vc4)**, the operator's decision of 2026-12-22 (cycle vc4-reading, `tk-a8898e8a2cd4`; the build split and the merge order are in `docs/plan/vc4-reading.md`): it moves from v2 to this update.
 
-**Feasibility:** Android's "process text" mechanism (ESTIMATE; not in the memos). Offline:
-depends on the other app.
+**What:** **Look up**, in the selection card, hands the selected words to a dictionary, a translator
+or another app on the phone that offers to act on text (Android's "process text").
+
+**Rules and limits:**
+- **One row in SH-07: "Look up"**, right after Search for this. It is spoken "Look up or translate with
+  another app". **There is one row for all the apps, never a row per app,** so the card grows by one
+  row at most. The card's rows flow with its width and the text size (a `FlowRow`); **on a usual
+  phone, for example, a usual PDF's card is still three rows of three** (NIT-3 of rq-a9525966841f): Copy,
+  Highlight, Underline;
+  Strike-out, Squiggly, Search for this; Look up, Share text, Select all on page. SH-07's rules for a
+  short window (the pill's room, the cut card with its scroll mark) are unchanged.
+- **The apps: SH-13, "Look up with".** A tap on Look up opens a small sheet listing the apps that take
+  text.
+  - **Each row** shows the app's icon and the action's own name (for example "Translate"), with the
+    app's name under it when that is different. The rows are in the order Android gives. Foldmark
+    itself is never in the list.
+  - **Picking one** sends the words to that app. The sheet closes, and the selection and its card go,
+    as after any action.
+  - **Back or a tap outside sends nothing,** and the selection stays.
+  - **The sheet always shows, even with one app,** so the person always sees which app gets the words
+    before they leave.
+- **No app:** when no app takes text, the row is unavailable with the reason "No app on this phone can
+  look up text. A dictionary or translator app adds itself here." (D-12, as for Copy). The list is asked
+  again each time the card opens, so an app installed meanwhile shows.
+- **How:**
+  - the intent is `Intent.ACTION_PROCESS_TEXT` with the type `text/plain`;
+  - `EXTRA_PROCESS_TEXT` holds the words exactly as Copy puts them on the clipboard;
+  - **`EXTRA_PROCESS_TEXT_READONLY` is true**: the other app may show or translate the words but can't
+    hand back a replacement, and Foldmark asks for no result;
+  - it starts with `startActivity` to the picked app's own activity (an explicit component);
+  - the list comes from `PackageManager.queryIntentActivities` for that intent, **with flags 0**, as
+    Android's own text toolbar does (NIT-2 of rq-a9525966841f): `MATCH_DEFAULT_ONLY` would drop apps whose
+    filter lacks `CATEGORY_DEFAULT`. In a work profile with cross-profile rules, Android's forwarder
+    ("Switch to work") can be a row; picking it forwards the words, which is harmless;
+  - **only activities that can be started are listed** (MINOR-1): `exported`, and with no
+    `android:permission` or one Foldmark holds (`checkSelfPermission`). A guarded or unexported
+    activity would throw `SecurityException` when started.
+  - **The manifest entry:** on Android 11 and newer that list needs `<queries><intent><action
+    android:name="android.intent.action.PROCESS_TEXT"/><data android:mimeType="text/plain"/></intent></queries>`
+    in `app/src/main/AndroidManifest.xml`. **It is not a permission** (MINOR-2 of rq-a9525966841f): the
+    source manifest has no `uses-permission` (`ManifestMatchesFormatsTest`), and the merged one keeps
+    only AndroidX Core's own signature permission (`build-release-bundle.ps1`); no
+    `QUERY_ALL_PACKAGES`. Android 10 needs no entry, and the entry
+    does no harm there.
+- **If the app can't be started** (uninstalled meanwhile, or it refuses): Foldmark catches
+  **`ActivityNotFoundException` and `SecurityException`** (MINOR-1 of rq-a9525966841f); either way the
+  card says "Couldn't open *app*." and the selection stays.
+- **Length:** at most **5,000 characters** (ESTIMATE: a common limit of translators, and well inside
+  what one intent may carry). For a longer selection the row is unavailable, with the reason "Select
+  less text to look it up: at most 5,000 characters." Nothing is cut without saying so.
+- **The author's restriction: the same rule as Copy and Share text** (F-04). When the author
+  restricted copying, the row is unavailable, with the reason "The author of this document doesn't
+  allow copying its text, so it can't be sent to another app. Reading and search still work." While
+  Foldmark hasn't read what the file allows, the row is unavailable with no reason, as Copy is.
+- **What leaves Foldmark:** **only the selected words, only to the app the person picks in SH-13, and
+  only at that tap.** Never the file, its name or the page. Listing the apps sends nothing. After
+  that, the other app's own rules apply, and it may use the internet (a translator may).
+- **Every file type with text to select** (F-98 too), in reading and in annotate mode, wherever SH-07
+  shows.
+- **Accessibility** (08): SH-13's rows are buttons named by the action and the app. At 200 % text they
+  wrap, and the sheet scrolls. By keyboard, Tab and the arrow keys reach the row and the sheet's rows,
+  and Enter picks.
+
+**Acceptance criteria:**
+- Given the selection "Šabac" and a test activity that takes `PROCESS_TEXT` (in the test APK), when
+  Look up is chosen and that activity is picked, then it receives `EXTRA_PROCESS_TEXT` "Šabac" and
+  `EXTRA_PROCESS_TEXT_READONLY` true, with no stream and no file address.
+- SH-13 lists the test activity, and not Foldmark. Back sends nothing (the test activity isn't
+  started), and the selection stays.
+- Given no app takes text (a fake of the list), then the row is unavailable with its reason.
+- Given a PDF whose author restricted copying, then the row is unavailable with its reason. While what
+  the file allows is not known yet, it is unavailable with no reason.
+- Given 5,001 characters selected, then the row is unavailable with its reason; given 5,000, it is
+  available.
+- Given the picked app can't be started (a fake that throws `ActivityNotFoundException`, and one that
+  throws `SecurityException`), then "Couldn't open *app*." shows and the selection stays, each time.
+- Given an activity that takes `PROCESS_TEXT` but is guarded by a permission Foldmark doesn't hold
+  (or isn't exported), then it isn't listed in SH-13.
+- **The manifest** (MINOR-2): `ManifestMatchesFormatsTest` asserts the `<queries>` entry in the source
+  manifest and still no `uses-permission` there; the release bundle's merged manifest keeps only
+  AndroidX Core's own signature permission and no `QUERY_ALL_PACKAGES` (`build-release-bundle.ps1`,
+  `check.ps1`'s manifest step).
+- The card follows SH-07's placement rules with the row added: the existing placement tests pass, and
+  on `pdf-phone-360` at 200 % text and in the short-window fixture the card is placed, cut and scrolled
+  as before.
+
+**Feasibility:** Android's "process text" mechanism, with a `<queries>` entry and no permission.
+Offline: depends on the other app.
 **Licence:** Platform. Fits.
-**Where:** SH-07.
+**Where:** SH-07, SH-13.
 
 ---
 

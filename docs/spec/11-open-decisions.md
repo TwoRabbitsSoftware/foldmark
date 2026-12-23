@@ -176,6 +176,9 @@ store listing's message (OD-33). The open decisions that matter most now:
 - **Options:** (a) in the app only; (b) in the PDF's outline; (c) in the app, with "Save
   bookmarks into the file".
 - **Recommendation:** (a) for v1, (c) later.
+- **For 0.9.3: (a).** The operator's scope of 2026-12-22 for the first closed-test update keeps
+  anything that changes a person's file out, so the PDF is never written (F-21, cycle vc4-reading).
+  Whether (c) comes later stays open.
 - **What it changes:** F-21, SH-01.
 
 ### OD-15 Screenshots of protected documents — OPEN

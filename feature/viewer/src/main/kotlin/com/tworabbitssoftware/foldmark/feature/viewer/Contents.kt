@@ -152,9 +152,10 @@ object ContentsLogic {
  * Contents is [open] the button is marked selected, so a screen reader says so.
  */
 @Composable
-fun ContentsButton(open: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun ContentsButton(open: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, withBookmarks: Boolean = false) {
     val colors = FoldmarkTheme.colors
-    val label = stringResource(R.string.contents_button)
+    // F-21: a document that has bookmarks opens the panel on Contents or Bookmarks, and the button says so
+    val label = stringResource(if (withBookmarks) R.string.contents_and_bookmarks_button else R.string.contents_button)
     Box(
         modifier
             .size(48.dp)
@@ -207,9 +208,12 @@ class OutlineLoad(val entries: List<OutlineEntry>, val truncated: Boolean = fals
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ContentsSheet(session: DocumentSession, state: ViewerState, currentPage: Int, onJump: (JumpTarget) -> Unit, onDismiss: () -> Unit) {
+internal fun ContentsSheet(
+    session: DocumentSession, state: ViewerState, currentPage: Int, onJump: (JumpTarget) -> Unit, onDismiss: () -> Unit,
+    bookmarks: BookmarkController? = null, pageCount: Int = 0,
+) {
     val colors = FoldmarkTheme.colors
-    val title = stringResource(R.string.contents_title)
+    val title = stringResource(if (bookmarks != null) R.string.contents_and_bookmarks_title else R.string.contents_title)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -223,15 +227,18 @@ internal fun ContentsSheet(session: DocumentSession, state: ViewerState, current
         ContentsBody(session, state, currentPage, onPick = { target ->
             onJump(target)
             onDismiss()
-        }, onClose = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp))
+        }, onClose = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp), bookmarks = bookmarks, pageCount = pageCount)
     }
 }
 
 /** SH-01 Contents on a Medium or Expanded window: a panel beside the page that stays open after a jump (06). */
 @Composable
-internal fun ContentsSidePanel(session: DocumentSession, state: ViewerState, currentPage: Int, onJump: (JumpTarget) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ContentsSidePanel(
+    session: DocumentSession, state: ViewerState, currentPage: Int, onJump: (JumpTarget) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier,
+    bookmarks: BookmarkController? = null, pageCount: Int = 0,
+) {
     val colors = FoldmarkTheme.colors
-    val title = stringResource(R.string.contents_title)
+    val title = stringResource(if (bookmarks != null) R.string.contents_and_bookmarks_title else R.string.contents_title)
     Box(
         modifier
             .width(SIDE_PANEL_WIDTH)
@@ -241,7 +248,7 @@ internal fun ContentsSidePanel(session: DocumentSession, state: ViewerState, cur
             .testTag(ContentsTags.PANEL)
             .semantics { paneTitle = title },
     ) {
-        ContentsBody(session, state, currentPage, onPick = onJump, onClose = onClose, modifier = Modifier.fillMaxHeight().fillMaxWidth())
+        ContentsBody(session, state, currentPage, onPick = onJump, onClose = onClose, modifier = Modifier.fillMaxHeight().fillMaxWidth(), bookmarks = bookmarks, pageCount = pageCount)
         // the panel's own edge, so the page beside it reads as a page
         Box(Modifier.align(Alignment.CenterEnd).width(1.dp).fillMaxHeight().background(colors.border))
     }
@@ -250,15 +257,23 @@ internal fun ContentsSidePanel(session: DocumentSession, state: ViewerState, cur
 private val SIDE_PANEL_WIDTH = 320.dp
 
 @Composable
-private fun ContentsBody(session: DocumentSession, state: ViewerState, currentPage: Int, onPick: (JumpTarget) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+private fun ContentsBody(
+    session: DocumentSession, state: ViewerState, currentPage: Int, onPick: (JumpTarget) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier,
+    bookmarks: BookmarkController? = null, pageCount: Int = 0,
+) {
     val colors = FoldmarkTheme.colors
     val load = rememberOutline(session)
     val closeLabel = stringResource(R.string.contents_close)
+    // F-21: two tabs for a document that has bookmarks (not a flowing file); the one last used while the app runs is shown, Contents the first time
+    val tab = if (bookmarks != null) ContentsTabMemory.last else ContentsTab.Contents
     Column(modifier.navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f, fill = false).padding(top = 8.dp)) {
-                Text(stringResource(R.string.contents_title), color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
-                Text(stringResource(R.string.contents_subtitle), color = colors.muted, fontSize = 14.sp)
+                Text(
+                    stringResource(if (tab == ContentsTab.Bookmarks) R.string.bookmarks_title else R.string.contents_title),
+                    color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() },
+                )
+                Text(stringResource(if (tab == ContentsTab.Bookmarks) R.string.bookmarks_subtitle else R.string.contents_subtitle), color = colors.muted, fontSize = 14.sp)
             }
             Box(
                 Modifier
@@ -269,9 +284,11 @@ private fun ContentsBody(session: DocumentSession, state: ViewerState, currentPa
                 contentAlignment = Alignment.Center,
             ) { Canvas(Modifier.size(20.dp)) { cross(colors.text) } }
         }
+        if (bookmarks != null) ContentsTabs(tab) { ContentsTabMemory.last = it }
         val entries = load?.entries
         val cutShort = load?.truncated == true
         when {
+            bookmarks != null && tab == ContentsTab.Bookmarks -> BookmarksTab(bookmarks, pageCount, currentPage, onPick, Modifier.weight(1f, fill = false))
             entries == null -> Text(
                 stringResource(R.string.contents_loading), color = colors.muted, fontSize = 16.sp,
                 modifier = Modifier.padding(24.dp).testTag(ContentsTags.LOADING).semantics { liveRegionPolite() },
@@ -373,6 +390,34 @@ private fun ContentsEntry(row: ContentsRow, isCurrent: Boolean, onPick: (JumpTar
             number?.toString().orEmpty(), color = colors.muted, fontSize = 16.sp,
             modifier = Modifier.padding(start = 12.dp, end = 12.dp).clearAndSetSemantics { },
         )
+    }
+}
+
+/** The two tabs of the panel (F-21): Contents and Bookmarks, each at least 48 dp high, the chosen one underlined and marked selected for a screen reader. */
+@Composable
+private fun ContentsTabs(chosen: ContentsTab, onChoose: (ContentsTab) -> Unit) {
+    val colors = FoldmarkTheme.colors
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        for (tab in ContentsTab.entries) {
+            val isChosen = tab == chosen
+            Column(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Tab) { onChoose(tab) }
+                    .semantics { selected = isChosen }
+                    .testTag(if (tab == ContentsTab.Contents) BookmarkTags.TAB_CONTENTS else BookmarkTags.TAB_BOOKMARKS),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    stringResource(if (tab == ContentsTab.Contents) R.string.bookmarks_tab_contents else R.string.bookmarks_tab_bookmarks),
+                    color = if (isChosen) colors.text else colors.muted, fontSize = 16.sp, fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                )
+                Box(Modifier.fillMaxWidth().size(height = 3.dp, width = 0.dp).background(if (isChosen) colors.accent else androidx.compose.ui.graphics.Color.Transparent))
+            }
+        }
     }
 }
 

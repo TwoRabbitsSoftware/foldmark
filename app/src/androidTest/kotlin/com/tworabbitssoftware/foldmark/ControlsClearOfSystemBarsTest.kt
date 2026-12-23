@@ -128,6 +128,30 @@ class ControlsClearOfSystemBarsTest {
 
     private fun tap(r: Rect) = env.tap(r)
 
+    /**
+     * The Document menu is a list that scrolls when the window is short (a phone held sideways, under 480 dp): a row can be laid out inside the window and still be below the part of the menu that
+     * is shown, and a touch there lands on the page behind the menu. A person drags the menu with a finger until the row is in view. This does that, with real swipes (the same system input as
+     * a finger), until the row is whole inside the menu's visible part, and returns the row's bounds then. It fails when the row never gets there.
+     */
+    private fun scrollMenuTo(where: String, tag: String): Rect {
+        var last = ""
+        for (attempt in 0..8) {
+            val menu = boundsOf(compose.onNodeWithTag(MenuTags.MENU))
+            val row = boundsOf(compose.onNodeWithTag(tag))
+            last = "the menu shows $menu, the row $tag is at $row"
+            if (menu.contains(row)) return row
+            val x = menu.left + menu.width() / 2
+            val near = (menu.height() * 0.2f).roundToInt()
+            val below = row.bottom > menu.bottom
+            val from = if (below) menu.bottom - near else menu.top + near
+            val to = if (below) menu.top + near else menu.bottom - near
+            shell("input swipe $x $from $x $to 400")
+            compose.waitForIdle()
+            Thread.sleep(700) // a drag that ends with some speed carries on a little
+        }
+        throw AssertionError("${where}the finger could not bring $tag into the visible part of the menu: $last")
+    }
+
     private fun pointOnPlain(word: String): Pair<Float, Float> {
         com.artifex.mupdf.fitz.Context.init()
         val copy = Fixtures.copyTo(app(), Fixtures.PLAIN_TEXT, File(app().cacheDir, "bars-test"))
@@ -203,7 +227,8 @@ class ControlsClearOfSystemBarsTest {
             tap(menuButton)
             waitFor { present(MenuTags.MENU) }
             // a row of the menu: clear, and a real touch changes the zoom
-            val zoomIn = boundsOf(compose.onNodeWithTag(MenuTags.ZOOM_IN))
+            // the menu of a short window scrolls: Zoom in is brought into view with a finger, as a person does, and must then be inside the part of the menu that is shown
+            val zoomIn = scrollMenuTo(where, MenuTags.ZOOM_IN)
             assertClear("$where the Zoom in row", zoomIn, b, top = true)
             val zoomBefore = session.place.value.zoom
             tap(zoomIn)
@@ -350,9 +375,9 @@ class ControlsClearOfSystemBarsTest {
             RealTouch.showBarsWhenTheWindowIsShort(compose) // landscape is under 480 dp tall: the bars come with a tap on the page (WO-8)
             tap(boundsOf(compose.onNodeWithTag(MenuTags.BUTTON)))
             waitFor { present(MenuTags.MENU) }
-            tap(boundsOf(compose.onNodeWithTag(MenuTags.ZOOM_IN)))
+            tap(scrollMenuTo(where, MenuTags.ZOOM_IN)) // the menu of a short window scrolls: a finger brings the row into view first
             waitFor { session.place.value.zoom > 1.1f }
-            tap(boundsOf(compose.onNodeWithTag(MenuTags.ZOOM_FIT)))
+            tap(scrollMenuTo(where, MenuTags.ZOOM_FIT))
             assertFitsInside("after Zoom in and Fit width:")
         }
     }
@@ -534,9 +559,9 @@ class ControlsClearOfSystemBarsTest {
             val rows = listOf(MenuTags.ZOOM_IN) + com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId.entries.map { MenuTags.row(it) }.filter { present(it) }
             assertTrue("$where the menu of a changed document has rows beside Zoom: $rows", rows.size >= 4)
             for (tag in rows) {
-                compose.onNodeWithTag(tag).performScrollTo()
-                compose.waitForIdle()
-                assertClear("$where the menu's $tag", boundsOf(compose.onNodeWithTag(tag)), b, top = true)
+                // brought into view with a finger, as a person does (not by a semantic scroll), and then whole inside the part of the menu that is shown, and clear of the bars
+                val row = scrollMenuTo(where, tag)
+                assertClear("$where the menu's $tag", row, b, top = true)
             }
             instrumentation.uiAutomation.executeShellCommand("input keyevent KEYCODE_BACK").close()
             waitFor { !present(MenuTags.MENU) }
@@ -582,9 +607,103 @@ class ControlsClearOfSystemBarsTest {
         }
     }
 
+    /** The zoom once it has stopped changing (three looks, 250 ms apart, the same). */
+    private fun settledZoom(session: com.tworabbitssoftware.foldmark.core.session.DocumentSession): Float {
+        var last = -1f
+        var same = 0
+        val end = System.currentTimeMillis() + 10_000
+        while (same < 3 && System.currentTimeMillis() < end) {
+            val now = session.place.value.zoom
+            same = if (abs(now - last) < 0.001f) same + 1 else 0
+            last = now
+            Thread.sleep(250)
+        }
+        return last
+    }
+
+    /**
+     * What a person meets with the Document menu on a phone held sideways, with a change made (the tallest menu a PDF has): the menu is longer than the window, so it scrolls. The test records, in the log and in
+     * screenshots, which rows are inside the part of the menu that is shown when it opens; then drags the menu with a finger to Zoom in, Fit width, Zoom out and the last row, each of which must come whole into
+     * view and clear of the bars; and Zoom in, Fit width and Zoom out must each do their work with a real touch once in view. (0.9.3: the "Bookmark this page" row made the menu longer, and the Zoom row
+     * began below the part that is shown; a test that tapped where the row would be, without scrolling, changed no zoom.)
+     */
+    private fun aPersonCanScrollTheSidewaysMenuToEveryRow(nav: Nav) {
+        setNav(nav)
+        setLandscape(true)
+        val plain = context.assets.open("fixtures/${Fixtures.PLAIN_TEXT}").use { it.readBytes() }
+        val provider = DeviceProvider(context, "normal", plain)
+        val intent = Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_DEBUG_OPEN_URI, provider.address)
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+            env.awaitOrientation(scenario)
+            waitFor { present(ViewerTags.page(0)) }
+            val session = app().sessions.peek(MAIN_WINDOW)!!
+            val (xPt, yPt) = pointOnPlain("Plain")
+            val range = compose.blockingWithClock { session.wordAt(0, xPt, yPt) }!!
+            compose.blockingWithClock { com.tworabbitssoftware.foldmark.feature.annotate.HighlightTool(app().engine).highlight(session, range) }
+            waitFor { session.edits.unsavedCount.value == 1 }
+            val b = bars(scenario)
+            val where = "${nav.name}, landscape: "
+            val tag = nav.name.lowercase()
+            RealTouch.showBarsWhenTheWindowIsShort(compose)
+            tap(boundsOf(compose.onNodeWithTag(MenuTags.BUTTON)))
+            waitFor { present(MenuTags.MENU) }
+            Thread.sleep(500)
+            // every row there is, in the order they are laid out (the order of the menu from top to bottom)
+            val all = (listOf(MenuTags.ZOOM_OUT, MenuTags.ZOOM_FIT, MenuTags.ZOOM_IN) +
+                com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId.entries.map { MenuTags.row(it) }.filter { present(it) }).distinct()
+                .sortedBy { boundsOf(compose.onNodeWithTag(it)).top }
+            val menu0 = boundsOf(compose.onNodeWithTag(MenuTags.MENU))
+            val seen = all.joinToString("; ") { t -> val r = boundsOf(compose.onNodeWithTag(t)); "$t $r ${if (menu0.contains(r)) "in view" else "NOT in view"}" }
+            android.util.Log.i("MENU-SIDEWAYS", "$where the menu shows $menu0; window ${b.window}; rows: $seen")
+            saveScreenshot("menu-sideways-$tag-1-opened")
+            assertTrue("$where the menu has its rows: $all", all.size >= 6)
+            // the first row is in view when the menu opens
+            assertTrue("$where the first row ${all.first()} is in view when the menu opens ($seen)", menu0.contains(boundsOf(compose.onNodeWithTag(all.first()))))
+
+            val zoomIn = scrollMenuTo(where, MenuTags.ZOOM_IN)
+            assertClear("$where Zoom in", zoomIn, b, top = true)
+            saveScreenshot("menu-sideways-$tag-2-zoom-in-in-view")
+            val z0 = session.place.value.zoom
+            tap(zoomIn)
+            waitFor { session.place.value.zoom > z0 + 0.1f }
+            val z1 = settledZoom(session) // a zoom step glides: the next one starts from where the first ended
+            tap(scrollMenuTo(where, MenuTags.ZOOM_IN)) // a second step, so that Zoom out and Fit width both have somewhere to go
+            waitFor { session.place.value.zoom > z1 + 0.1f }
+            val z2 = settledZoom(session)
+            val zOut = scrollMenuTo(where, MenuTags.ZOOM_OUT)
+            assertClear("$where Zoom out", zOut, b, top = true)
+            tap(zOut)
+            waitFor { session.place.value.zoom < z2 - 0.1f }
+            val z3 = settledZoom(session)
+            val fit = scrollMenuTo(where, MenuTags.ZOOM_FIT)
+            assertClear("$where Fit width", fit, b, top = true)
+            tap(fit)
+            waitFor { abs(session.place.value.zoom - z3) > 0.02f }
+
+            val last = all.last()
+            val lastRow = scrollMenuTo(where, last)
+            assertClear("$where the last row $last", lastRow, b, top = true)
+            Thread.sleep(300)
+            saveScreenshot("menu-sideways-$tag-3-last-row-in-view")
+            // and the menu really ends there: another drag up moves nothing
+            val before = boundsOf(compose.onNodeWithTag(last))
+            shell("input swipe ${menu0.centerX()} ${menu0.bottom - 40} ${menu0.centerX()} ${menu0.top + 40} 300")
+            compose.waitForIdle()
+            Thread.sleep(700)
+            assertEquals("$where the last row $last is at the end of the menu", before, boundsOf(compose.onNodeWithTag(last)))
+            android.util.Log.i("MENU-SIDEWAYS", "$where last row $last, the end of the menu: $before; menu ${boundsOf(compose.onNodeWithTag(MenuTags.MENU))}")
+            instrumentation.uiAutomation.executeShellCommand("input keyevent KEYCODE_BACK").close()
+            waitFor { !present(MenuTags.MENU) }
+        }
+    }
+
     // ---------------------------------------------------------------- the combinations
 
     @Test fun withGestureNavigationInLandscapeTheTallMenusStayClearOfTheBars() = theTallMenusStayClearOfTheBars(Nav.GESTURE)
+
+    @Test fun withGestureNavigationInLandscapeAPersonCanScrollTheMenuToEveryRow() = aPersonCanScrollTheSidewaysMenuToEveryRow(Nav.GESTURE)
+
+    @Test fun withThreeButtonNavigationInLandscapeAPersonCanScrollTheMenuToEveryRow() = aPersonCanScrollTheSidewaysMenuToEveryRow(Nav.THREE_BUTTON)
 
     @Test fun withThreeButtonNavigationInPortraitEveryControlIsClearAndATouchReachesIt() = everyControlOfTheDocumentScreen(Nav.THREE_BUTTON, landscape = false)
 

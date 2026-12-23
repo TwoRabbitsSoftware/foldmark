@@ -272,7 +272,8 @@ class ZoomInstrumentedTest {
                 com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId.Annotate,
                 com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId.SaveACopy,
                 com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId.Share, com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId.Settings,
-                com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId.Help,
+                com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId.Help, com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId.Bookmark, // F-21
+                com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId.DiscardChanges, // K30: the row is there for a PDF (this test had not been run since)
             )
             for (id in com.tworabbitssoftware.foldmark.core.model.DocumentMenuRowId.entries) {
                 val shown = compose.onAllNodesWithTag(MenuTags.row(id)).fetchSemanticsNodes().isNotEmpty()

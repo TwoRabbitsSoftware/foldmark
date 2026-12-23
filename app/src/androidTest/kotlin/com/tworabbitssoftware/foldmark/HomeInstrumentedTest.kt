@@ -791,6 +791,59 @@ class HomeInstrumentedTest {
         assertEquals("a new working copy", 1, DocumentDirs.of(app().appRoot, id).work.listFiles().orEmpty().size)
     }
 
+    /** F-21 (the review's NIT-7b): a retired document takes its bookmarks with it, so Settings does not count what nobody can reach; another document's bookmarks stay. */
+    @Test fun aRetiredDocumentTakesItsBookmarksWithIt() {
+        val provider = DeviceProvider(context, "normal", plain)
+        val id = idOf(provider.address)
+        app().openDocument(MAIN_WINDOW, Uri.parse(provider.address))
+        openedSession()
+        waitUntil("listed") { app().home.store.entry(id)?.pageCount == 3 }
+        app().bookmarks.add(id, 1, 3)
+        app().bookmarks.add(DocumentId("doc-somebody-else"), 0, 5)
+        assertEquals(com.tworabbitssoftware.foldmark.core.model.BookmarkTotals(2, 2), app().bookmarks.totals())
+        runBlocking { app().closeDocument(MAIN_WINDOW).join() }
+        waitUntil("closed") { app().sessions.peek(MAIN_WINDOW) == null }
+        app().lastDocuments.clear(MAIN_WINDOW)
+        runBlocking { app().home.retireClean(id) }
+        assertNull("retired: no registry entry", app().registry.entry(id))
+        assertTrue("its bookmarks went with it", app().bookmarks.list(id).bookmarks.isEmpty())
+        assertEquals("the other document's stay", com.tworabbitssoftware.foldmark.core.model.BookmarkTotals(1, 1), app().bookmarks.totals())
+    }
+
+    /** F-21 (the review's NIT-3, Find file): a retired document hands its bookmarks to the document that keeps the file when that has none. */
+    @Test fun aRetiredDocumentHandsItsBookmarksToTheDocumentThatKeepsTheFile() {
+        val provider = DeviceProvider(context, "normal", plain)
+        val id = idOf(provider.address)
+        app().openDocument(MAIN_WINDOW, Uri.parse(provider.address))
+        openedSession()
+        waitUntil("listed") { app().home.store.entry(id)?.pageCount == 3 }
+        app().bookmarks.add(id, 1, 3)
+        val keeper = DocumentId("doc-the-one-that-keeps-the-file")
+        runBlocking { app().closeDocument(MAIN_WINDOW).join() }
+        waitUntil("closed") { app().sessions.peek(MAIN_WINDOW) == null }
+        app().lastDocuments.clear(MAIN_WINDOW)
+        runBlocking { app().home.retireClean(id, giveBookmarksTo = keeper) }
+        assertEquals(listOf(1), app().bookmarks.list(keeper).bookmarks.map { it.page })
+        assertTrue(app().bookmarks.list(id).bookmarks.isEmpty())
+        assertEquals(com.tworabbitssoftware.foldmark.core.model.BookmarkTotals(1, 1), app().bookmarks.totals())
+    }
+
+    /**
+     * F-21 (the review's MINOR-1, item 2): Find file onto a file that another clean document names, through `relocateChecked` (not a copy): the document that keeps the file has no bookmarks and gets the
+     * retired document's; Settings' count is the same, not doubled. (Save a copy over a file hands none on: `KeepACopyInstrumentedTest`.)
+     */
+    @Test fun findFileOntoAnotherDocumentsFileGivesTheDocumentThatKeepsItTheRetiredOnesBookmarks() {
+        val (b, idB) = openFile()
+        app().bookmarks.add(idB, 1, 3)
+        closeSession()
+        val (a, idA) = openFile()
+        assertTrue("the document that moves has none", app().bookmarks.list(idA).bookmarks.isEmpty())
+        assertEquals(RelocateOutcome.Moved, runBlocking { app().relocateChecked(MAIN_WINDOW, Uri.parse(b.address)) })
+        assertEquals("it gets the retired one's", listOf(1), app().bookmarks.list(idA).bookmarks.map { it.page })
+        assertTrue("the retired one has none", app().bookmarks.list(idB).bookmarks.isEmpty())
+        assertEquals(com.tworabbitssoftware.foldmark.core.model.BookmarkTotals(1, 1), app().bookmarks.totals())
+    }
+
     /** A kill between the ledger's move and the folder's: the folder is noted, its ledger is gone; the next open finishes the clearing and starts fresh. */
     @Test fun aKillBetweenTheLedgersMoveAndTheFoldersMoveIsFinishedCleanlyByTheNextOpen() {
         val (a, idU) = fileWithUnsavedChanges()

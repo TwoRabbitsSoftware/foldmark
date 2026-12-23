@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
@@ -334,21 +335,47 @@ class AccessibilityAuditM7aTest {
         return false
     }
 
+    /**
+     * A control that a scrolling container has scrolled out of view has no size on the screen (0 x 0): that is where it is, not how big it is. It is scrolled into view with the scroll action and measured then.
+     * **A control that cannot be scrolled into view keeps its 0 x 0 and fails.** Returns the node as it is after the scroll.
+     */
+    private fun scrolledIntoView(node: SemanticsNode): SemanticsNode {
+        val same = SemanticsMatcher("the node with id ${node.id}") { it.id == node.id }
+        return try {
+            compose.onNode(same).performScrollTo()
+            compose.waitForIdle()
+            compose.onNode(same).fetchSemanticsNode()
+        } catch (_: AssertionError) {
+            node // no scroll action to take it into view (or it left the tree): its size stays what it was
+        } catch (_: IllegalStateException) {
+            node
+        }
+    }
+
     private fun targets(screen: String) {
         val minimum = 48f * density - 1f
         var small = 0
-        for (node in clickables()) {
+        fun measure(node: SemanticsNode) {
             val box = node.touchBoundsInRoot
-            val tagOf = node.config.getOrNull(SemanticsProperties.TestTag)
-            if (box.width <= 0f && box.height <= 0f && insideAScroller(node) && (tagOf == OpeningTags.PASSWORD_OPEN || tagOf == OpeningTags.PASSWORD_CANCEL)) {
-                ok(screen, "48 dp", "${nameOf(node)} is scrolled out of view inside the password dialog (cut-list item: at 200% text with the keyboard up Open and Cancel need a scroll; Done opens, Back cancels)")
-                continue
-            }
             if (minOf(box.width, box.height) < minimum) {
                 small++
                 gap(screen, "48 dp", "${nameOf(node)} is ${"%.0f".format(box.width / density)} x ${"%.0f".format(box.height / density)} dp")
             }
         }
+        // scrolling one into view moves the others, so every control that has a size is measured first, and then each one that is scrolled out of view is scrolled in and measured alone
+        val scrolledOut = mutableListOf<SemanticsNode>()
+        for (node in clickables()) {
+            val box = node.touchBoundsInRoot
+            val tagOf = node.config.getOrNull(SemanticsProperties.TestTag)
+            if (box.width <= 0f && box.height <= 0f && insideAScroller(node) && (tagOf == OpeningTags.PASSWORD_OPEN || tagOf == OpeningTags.PASSWORD_CANCEL)) {
+                ok(screen, "48 dp", "${nameOf(node)} is scrolled out of view inside the password dialog (cut-list item: at 200% text with the keyboard up Open and Cancel need a scroll; Done opens, Back cancels)")
+            } else if (box.width <= 0f && box.height <= 0f && insideAScroller(node)) {
+                scrolledOut += node
+            } else {
+                measure(node)
+            }
+        }
+        for (node in scrolledOut) measure(scrolledIntoView(node))
         if (small == 0) ok(screen, "48 dp", "every control has 48 x 48 dp or more")
     }
 

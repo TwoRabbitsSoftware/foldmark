@@ -53,6 +53,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'emulator-slot.ps1')
 . (Join-Path $PSScriptRoot 'system-dialog.ps1')
 . (Join-Path $PSScriptRoot 'real-device-answers.ps1')
+. (Join-Path $PSScriptRoot 'instrument-outcome.ps1')
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 # the test classes' own names: the same whatever the application id is
 $testPackage = 'com.tworabbitssoftware.foldmark'
@@ -103,7 +104,7 @@ if ($DryRun) {
     Write-Host "  8. touch: adb -s $Serial shell input keyevent KEYCODE_HOME (Home first, so that no full-screen app is in front), then input tap 1 1 ; dumpsys input   (the tap is accepted and a touch screen is listed? only said, it never stops the run)"
     if ($KeepRotation) { Write-Host "  9. rotation: left alone (-KeepRotation)" }
     else { Write-Host "  9. rotation: adb -s $Serial shell settings get system accelerometer_rotation ; user_rotation (read), then settings put system accelerometer_rotation 0 ; user_rotation 0 (portrait, for the run), and at the end both are put back as they were (a value that is not a number is left alone)" }
-    Write-Host " 10. adb -s $Serial shell am instrument -w -e class <$($classes.Count) classes> $pkg.test/androidx.test.runner.AndroidJUnitRunner"
+    Write-Host " 10. adb -s $Serial shell am instrument -w -r -e class <$($classes.Count) classes> $pkg.test/androidx.test.runner.AndroidJUnitRunner"
     Write-Host " 11. adb -s $Serial logcat -d (the phone's log of the run, read once)$(if ($PullEvidence) { " ; pull /sdcard/Android/data/$pkg/files/evidence $OutDir\evidence   (what the tests left; a failure to pull is only said)" } else { '   (the files the tests left are not pulled: add -PullEvidence)' })"
     Write-Host " 12. ALWAYS, at the end: adb -s $Serial uninstall $pkg.test ; adb -s $Serial uninstall $pkg$(if ($BigFile) { " ; rm $bigOnPhone" }) ; then pm list packages to say that nothing is left; and LAST the rotation put back (after the uninstall and in a try of its own: nothing it does can stop the uninstall)"
     Write-Host "None of these commands holds one of the two words that Samsung's lab cuts the link on (see the header of this script)."
@@ -192,7 +193,7 @@ try {
     }
     Invoke-Wake
     $result = Join-Path $OutDir 'instrument.txt'
-    $instrument = Start-Process -FilePath $Adb -ArgumentList @('-s', $Serial, 'shell', 'am', 'instrument', '-w', '-e', 'class', $targets, "$pkg.test/androidx.test.runner.AndroidJUnitRunner") -NoNewWindow -PassThru -RedirectStandardOutput $result -RedirectStandardError "$result.err"
+    $instrument = Start-Process -FilePath $Adb -ArgumentList @('-s', $Serial, 'shell', 'am', 'instrument', '-w', '-r', '-e', 'class', $targets, "$pkg.test/androidx.test.runner.AndroidJUnitRunner") -NoNewWindow -PassThru -RedirectStandardOutput $result -RedirectStandardError "$result.err"
     $misses = 0
     $gaveUp = $false
     while (-not $instrument.WaitForExit(30000)) {
@@ -208,10 +209,14 @@ try {
     if (Test-Path "$result.err") { Get-Content "$result.err" | Add-Content $result; Remove-Item "$result.err" -ErrorAction SilentlyContinue }
     Get-Content $result | Select-Object -Last 15
     $text = Get-Content $result -Raw
-    $ok = $text -match '(?m)^OK \((\d+) tests?\)'
-    if ($ok) { Write-Host "RESULT OK: $($Matches[1]) tests on $Serial (a skipped test counts as run: look for the skips in $result)"; $exitCode = 0 }
+    # which tests skipped themselves (on a real phone most of all: a test that needs an emulator skips there), and whether the run passed, failing safe (instrument-outcome.ps1)
+    $outcome = Get-InstrumentOutcome $text
+    $verdict = Get-RunVerdict $text $outcome
+    $ok = $verdict.Ok
+    Format-InstrumentOutcome $outcome | ForEach-Object { Write-Host $_ }
+    if ($ok) { Write-Host "RESULT OK: $($verdict.Count) tests on $Serial ($($outcome.Skipped) of them skipped themselves: see the SKIPPED lines above and $result)"; $exitCode = 0 }
     elseif ($gaveUp) { Write-Host "RESULT VOID on ${Serial}: the phone stopped answering (see $result)"; $exitCode = 7 }
-    else { Write-Host "RESULT FAILED on $Serial (see $result)"; $exitCode = 1 }
+    else { Write-Host ("RESULT FAILED on ${Serial}: " + $(if ($verdict.Reason) { "$($verdict.Reason) " } else { '' }) + "(see $result)"); $exitCode = 1 }
     if (-not $gaveUp) {
         # the phone's log of the run (the app's own lines): ONE `logcat -d`, which the lab allows; nothing is cleared on the phone
         Invoke-Wake

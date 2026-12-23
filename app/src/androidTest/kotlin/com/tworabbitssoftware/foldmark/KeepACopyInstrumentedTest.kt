@@ -403,6 +403,66 @@ class KeepACopyInstrumentedTest {
     }
 
     /**
+     * F-21: **the copy that becomes the open document has the same bookmarks, and the original, opened again, keeps its own.** The open document keeps its id, so its bookmarks stay with it; the original gets
+     * the same list under the id it has when opened again. A copy that is only written (a save is pending) changes nothing: tested by the store's own unit tests and by the `becomesOpenDocument` rule.
+     */
+    @Test fun theCopyHasTheBookmarksAndTheOriginalOpenedAgainKeepsItsOwn() {
+        val name = uniqueName("pdf")
+        var copyId: DocumentId? = null
+        var original = ""
+        arrival(plain, name) { _, session, provider ->
+            copyId = session.id
+            original = provider.address
+            app().bookmarks.add(session.id, 0, 1)
+            app().bookmarks.rename(session.id, 0, "Čačak Ćuprija")
+            openTheSheetFromTheLine()
+            RealTouch.tap(node(SaveCopyTags.SAVE))
+            waitForTheCopyToBeTheDocument(session.id)
+            val kept = app().bookmarks.list(session.id).bookmarks
+            assertEquals("the copy has the bookmarks", listOf("Čačak Ćuprija"), kept.map { it.name })
+        }
+        closeTheDocument()
+        ActivityScenario.launch<MainActivity>(viewIntent(original, "application/pdf")).use {
+            waitFor("the original to open") { app().sessions.peek(MAIN_WINDOW)?.state?.value is SessionState.Open }
+            val againId = app().sessions.peek(MAIN_WINDOW)!!.id
+            assertTrue("a document of its own", againId != copyId)
+            assertEquals("the original keeps its own bookmarks", listOf("Čačak Ćuprija"), app().bookmarks.list(againId).bookmarks.map { it.name })
+        }
+        assertEquals("and the copy still has its own", listOf("Čačak Ćuprija"), app().bookmarks.list(copyId!!).bookmarks.map { it.name })
+        closeTheDocument()
+    }
+
+    /**
+     * F-21 (the review's MINOR-1): **Save a copy over a file that another clean document names never hands bookmarks on**: the old bookmarks point into the old content. That document has bookmarks, the
+     * one being copied has none. Afterwards the copy has none, and the other document's are gone too (also from Settings' count). Through the real path (the picker's Change, then `relocateChecked(forCopy)`).
+     */
+    @Test fun aCopySavedOverAnotherDocumentsFileGetsNoBookmarksAndTheOtherDocumentsAreGone() {
+        val target = DeviceProvider(context, "normal", twoLines(), displayName = uniqueName("pdf"))
+        app().openDocument(MAIN_WINDOW, Uri.parse(target.address), openedFromHome = true)
+        waitFor("the other document to be open") { app().sessions.peek(MAIN_WINDOW)?.state?.value is SessionState.Open }
+        val targetId = app().sessions.peek(MAIN_WINDOW)!!.id
+        app().bookmarks.add(targetId, 0, 1)
+        closeTheDocument()
+        assertEquals(com.tworabbitssoftware.foldmark.core.model.BookmarkTotals(1, 1), app().bookmarks.totals())
+        arrival(plain, uniqueName("pdf")) { _, session, _ ->
+            assertTrue("the copied document has none", app().bookmarks.list(session.id).bookmarks.isEmpty())
+            val pickers = app().pickerRequests(MAIN_WINDOW)
+            val token = pickers.attach(launchCopy = { _ -> pickers.deliverCopy(target.address) }, launchFind = {})
+            try {
+                openTheSheetFromTheLine()
+                RealTouch.tap(node(SaveCopyTags.CHANGE))
+                waitFor("the document to be the picked copy", 90_000) { app().registry.entry(session.id)?.let { it.address == target.address && !it.arrival } == true }
+                waitFor("the other document to be retired") { app().registry.entry(targetId) == null }
+                assertTrue("the copy has no bookmarks: the old ones point into the old content", app().bookmarks.list(session.id).bookmarks.isEmpty())
+                assertTrue("the other document's bookmarks are gone", app().bookmarks.list(targetId).bookmarks.isEmpty())
+                assertEquals("and Settings does not count them", com.tworabbitssoftware.foldmark.core.model.BookmarkTotals(0, 0), app().bookmarks.totals())
+            } finally {
+                pickers.detach(token)
+            }
+        }
+    }
+
+    /**
      * "Given a copy saved to Downloads, when it is changed and saved, then the changes are in that file, no D-05 shows, and Recent files shows 'Downloads'." Saved twice (the second Save meets the file the first one left, with no
      * "changed elsewhere"), then closed and opened again from Recent files.
      */

@@ -108,17 +108,7 @@ class PageNavigationInstrumentedTest {
     private fun shell(command: String): String = env.shell(command)
 
     /** The place of a control once it has stopped moving (the sheet rises with the keyboard): the same twice, 250 ms apart. */
-    private fun settledBounds(tag: String): Rect {
-        var last = boundsOf(compose.onNodeWithTag(tag))
-        repeat(40) {
-            Thread.sleep(250)
-            compose.waitForIdle()
-            val now = boundsOf(compose.onNodeWithTag(tag))
-            if (now == last) return now
-            last = now
-        }
-        return last
-    }
+    private fun settledBounds(tag: String): Rect = RealTouch.settledBounds(compose, tag)
 
     private fun tap(tag: String) = env.tap(settledBounds(tag))
 

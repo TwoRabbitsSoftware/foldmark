@@ -281,6 +281,11 @@ Step 'the real-phone run script refuses an emulator and a phone that has the app
     if ($LASTEXITCODE -ne 0) { throw "$LASTEXITCODE real-device case(s) did not do what they should (see the lines above)" }
 }
 
+Step 'a device-test run says which tests skipped themselves, and fails when every test did (dry test, no phone: scripts\quality\instrument-outcome-cases.ps1)' {
+    & (Join-Path $PSScriptRoot 'instrument-outcome-cases.ps1')
+    if ($LASTEXITCODE -ne 0) { throw "$LASTEXITCODE skipped-test case(s) did not do what they should (see the lines above)" }
+}
+
 Step 'every source file starts with the SPDX licence line' {
     # the app's own native code (engine/mupdf/src/main/jni) too: its C and ndk-build files under a src folder (docs\ keeps logs of other projects' makefiles, which are not ours)
     $files = Get-ChildItem $root -Recurse -Include '*.kt', '*.kts', '*.aidl', '*.ps1', '*.java', '*.c', '*.h', '*.mk' |

@@ -137,6 +137,8 @@ private fun MainPage(
     var clearFailed by remember { mutableStateOf(false) }
     var askReset by remember { mutableStateOf(false) }
     var askDeleteSignatures by remember { mutableStateOf(false) }
+    var askDeleteBookmarks by remember { mutableStateOf<Int?>(null) } // the count the question names (0: only files that could not be read); null: not asked
+    var deleteBookmarksFailed by remember { mutableStateOf(false) }
     var deleteSignaturesFailed by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize().background(colors.bg).testTag(SettingsTags.SCREEN)) {
@@ -197,6 +199,8 @@ private fun MainPage(
                 }
             }
             SwitchRow(R.string.settings_keep_screen_on, R.string.settings_keep_screen_on_note, state.keepScreenOn, SettingsTags.KEEP_SCREEN_ON, actions::setKeepScreenOn)
+            // F-24 (0.9.3): off by default
+            SwitchRow(R.string.settings_volume_keys, R.string.settings_volume_keys_note, state.volumeKeys, SettingsTags.VOLUME_KEYS, actions::setVolumeKeys)
 
             // ---- Marking up (F-43 the author name, F-84 the stylus; the pressure setting comes with its feature)
             Section(R.string.settings_marking_up)
@@ -238,6 +242,13 @@ private fun MainPage(
             }
             ActionRow(stringResource(R.string.settings_delete_drafts), draftsNote, SettingsTags.DELETE_DRAFTS, onClick = onOpenDrafts)
             if (onOpenSignatures != null) ActionRow(stringResource(R.string.settings_delete_signatures), stringResource(R.string.settings_delete_signatures_note), SettingsTags.DELETE_SIGNATURES) { askDeleteSignatures = true }
+            // F-21: "12 bookmarks in 3 files"; unavailable, with "No bookmarks", when there are none. Reset all settings does not touch them.
+            val bookmarkNote = if (state.bookmarks == 0) {
+                stringResource(if (state.bookmarkUnreadable > 0) R.string.settings_bookmarks_unreadable else R.string.settings_bookmarks_none)
+            } else {
+                stringResource(R.string.settings_bookmarks_summary, pluralStringResource(R.plurals.settings_bookmark_count, state.bookmarks, state.bookmarks), pluralStringResource(R.plurals.settings_files, state.bookmarkFiles, state.bookmarkFiles))
+            }
+            ActionRow(stringResource(R.string.settings_delete_bookmarks), bookmarkNote, SettingsTags.DELETE_BOOKMARKS, enabled = state.bookmarks > 0 || state.bookmarkUnreadable > 0) { askDeleteBookmarks = state.bookmarks }
             ActionRow(stringResource(R.string.settings_reset_all), stringResource(R.string.settings_reset_all_note), SettingsTags.RESET_ALL) { askReset = true }
 
             // ---- About
@@ -267,6 +278,27 @@ private fun MainPage(
             text = { Text(stringResource(R.string.settings_clear_failed)) },
             confirmButton = { TextButton(onClick = { clearFailed = false }, modifier = Modifier.heightIn(min = 48.dp).testTag(SettingsTags.CLEAR_RESULT_OK)) { Text(stringResource(android.R.string.ok)) } },
             modifier = Modifier.testTag(SettingsTags.CLEAR_RESULT),
+        )
+    }
+    askDeleteBookmarks?.let { asked ->
+        // the number is the one the question showed, so "Delete all 12 bookmarks?" says what the row said
+        AlertDialog(
+            onDismissRequest = { askDeleteBookmarks = null },
+            title = { Text(if (asked > 0) pluralStringResource(R.plurals.settings_delete_bookmarks_title, asked, asked) else stringResource(R.string.settings_delete_bookmarks_unreadable_title)) },
+            text = { Text(stringResource(R.string.settings_delete_bookmarks_body)) },
+            confirmButton = {
+                TextButton(onClick = { askDeleteBookmarks = null; scope.launch { if (!actions.deleteAllBookmarks()) deleteBookmarksFailed = true } }, modifier = Modifier.heightIn(min = 48.dp).testTag(SettingsTags.DELETE_BOOKMARKS_CONFIRM)) { Text(stringResource(R.string.settings_delete_bookmarks_confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { askDeleteBookmarks = null }, modifier = Modifier.heightIn(min = 48.dp).testTag(SettingsTags.DELETE_BOOKMARKS_CANCEL)) { Text(stringResource(android.R.string.cancel)) } },
+            modifier = Modifier.testTag(SettingsTags.DELETE_BOOKMARKS_DIALOG),
+        )
+    }
+    if (deleteBookmarksFailed) {
+        AlertDialog(
+            onDismissRequest = { deleteBookmarksFailed = false },
+            text = { Text(stringResource(R.string.settings_delete_bookmarks_failed)) },
+            confirmButton = { TextButton(onClick = { deleteBookmarksFailed = false }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(android.R.string.ok)) } },
+            modifier = Modifier.testTag(SettingsTags.DELETE_BOOKMARKS_RESULT),
         )
     }
     if (askDeleteSignatures) {

@@ -98,8 +98,8 @@ is the available book foldable; a stylus and a flip phone are still not availabl
 | F-18 | Page-by-page mode | A preference, not a need. |
 | F-19 | Two-page spread | The best use of the unfolded screen [P §3]; single pages work first. **After production (the operator, 2026-12-02)**; specified in cycle side-by-side, three slices. |
 | F-20 | Night and sepia page themes | Comfort; the app's dark theme covers the interface in the MVP. **Dim and Night ship in vc1**, by the operator's decision of 2026-12-06 (they were to be the first closed-test update); Sepia and "Keep pictures natural in Night" stay v1. |
-| F-21 | Own bookmarks | Position memory (F-16) covers the main need. |
-| F-24 | Reading comfort options | Small helpers. |
+| F-21 | Own bookmarks | Position memory (F-16) covers the main need. **Ships in 0.9.3 (vc4)**, the first closed-test update, by the operator's decision of 2026-12-22. |
+| F-24 | Reading comfort options | Small helpers. **The volume keys ship in 0.9.3 (vc4)**, by the operator's decision of 2026-12-22; tapping the screen edges stays v1. |
 | F-42 | Text notes and comments | Needed for full review, after markup works. |
 | F-46 | Annotation list | Needed when documents have many notes. |
 | F-47 | Shapes | Common in technical review. |
@@ -125,7 +125,7 @@ is the available book foldable; a stylus and a flip phone are still not availabl
 | F-22 | Text view | An accessibility aid after Level 1 works. |
 | F-26 | Crop margins | Comfort; unproven (ESTIMATE). |
 | F-34 | Read aloud | Uses the phone's speech engine; after the core. |
-| F-35 | Look up and translate | Small, but depends on other apps. |
+| F-35 | Look up and translate | Small, but depends on other apps. **Ships in 0.9.3 (vc4)**, moved from v2 by the operator's decision of 2026-12-22. |
 | F-39 | Comment replies | Review workflows; not covered by the memo. |
 | F-49 | Stamps | Business review extras. |
 | F-53 | Flatten on export | Not covered by the memo; needs a spike check. |

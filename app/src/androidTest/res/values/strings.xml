@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<resources>
+    <string name="volume_shortcut_service_label">Foldmark test shortcut</string>
+    <string name="volume_shortcut_service_description">A service of the test APK that does nothing. The accessibility shortcut of the volume keys check starts it.</string>
+</resources>

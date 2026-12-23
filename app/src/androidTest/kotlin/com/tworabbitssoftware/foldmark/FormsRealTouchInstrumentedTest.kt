@@ -317,6 +317,95 @@ class FormsRealTouchInstrumentedTest {
         }
     }
 
+    /**
+     * F-24 "Volume keys turn pages" (rq-cc202c3baade MINOR-2): with the setting on, a form field being typed in, the keyboard up, keeps the volume keys for Android. The Activity is offered the keys and takes none
+     * (`typing()` reads the focused editor and the keyboard's insets on the real Android), and the page does not move.
+     */
+    @Test fun volumeKeysAreLeftToAndroidWhileATextFieldIsBeingTypedIn() {
+        DeviceKind.assumeEmulator("turns \"Volume keys turn pages\" on and sends volume keys, which a phone would act on")
+        open(Fixtures.FORM_FIELDS) { scenario ->
+            val log = java.util.concurrent.CopyOnWriteArrayList<String>()
+            app().settings.setVolumeKeys(true)
+            try {
+                waitFor { app().settings.state.value.volumeKeys }
+                scenario.onActivity { activity ->
+                    val original = activity.window.callback
+                    activity.window.callback = object : android.view.Window.Callback by original {
+                        override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+                            val handled = original.dispatchKeyEvent(event)
+                            if (event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) log += "${event.action}:$handled"
+                            return handled
+                        }
+                    }
+                }
+                tapField("code")
+                waitFor { present(FormTags.EDITOR) }
+                waitFor { keyboardTop() != null }
+                Thread.sleep(1_000)
+                compose.waitForIdle()
+                val before = compose.onNodeWithTag(ViewerTags.page(0)).fetchSemanticsNode().positionInRoot.y
+                val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+                val t = android.os.SystemClock.uptimeMillis()
+                automation.injectInputEvent(android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_DOWN, 0), true)
+                Thread.sleep(40)
+                automation.injectInputEvent(android.view.KeyEvent(t, android.os.SystemClock.uptimeMillis(), android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_VOLUME_DOWN, 0), true)
+                Thread.sleep(800)
+                compose.waitForIdle()
+                assertEquals("the Activity was offered the key's down and up and took neither ($log)", listOf("0:false", "1:false"), log.toList())
+                val after = compose.onNodeWithTag(ViewerTags.page(0)).fetchSemanticsNode().positionInRoot.y
+                assertEquals("the page did not move", before, after, 1f)
+                assertTrue("the editor is still open", present(FormTags.EDITOR))
+                tapNode(FormTags.DONE)
+            } finally {
+                app().settings.setVolumeKeys(false)
+            }
+        }
+    }
+
+    /**
+     * F-24, "Bars and flings" (NIT-4 of rq-a9525966841f): in fill mode, between fields, with no field having the keyboard (a check box was just filled in: its field is the active one, the form bar is up, the
+     * keyboard is down), the volume keys still turn pages. The Activity takes the key's down and its up, and the viewer makes its step.
+     */
+    @Test fun volumeKeysStillTurnPagesInFillModeWithTheKeyboardDown() {
+        DeviceKind.assumeEmulator("turns \"Volume keys turn pages\" on and sends volume keys, which a phone would act on")
+        open(Fixtures.FORM_FIELDS) { scenario ->
+            val log = java.util.concurrent.CopyOnWriteArrayList<String>()
+            app().settings.setVolumeKeys(true)
+            try {
+                waitFor { app().settings.state.value.volumeKeys }
+                InstrumentationRegistry.getInstrumentation().runOnMainSync { app().viewerStates.peek(MAIN_WINDOW)!!.diagnostics = true }
+                scenario.onActivity { activity ->
+                    val original = activity.window.callback
+                    activity.window.callback = object : android.view.Window.Callback by original {
+                        override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+                            val handled = original.dispatchKeyEvent(event)
+                            if (event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) log += "${event.action}:$handled"
+                            return handled
+                        }
+                    }
+                }
+                tapField("agree")
+                waitFor { valueOf("agree") == "Yes" }
+                waitFor { present(FormTags.BAR) }
+                assertTrue("fill mode: a field is the active one", forms().active != null)
+                assertFalse("and no editor is open", forms().editing)
+                assertTrue("and no keyboard is up", keyboardTop() == null)
+                val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+                val t = android.os.SystemClock.uptimeMillis()
+                automation.injectInputEvent(android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_DOWN, 0), true)
+                Thread.sleep(40)
+                automation.injectInputEvent(android.view.KeyEvent(t, android.os.SystemClock.uptimeMillis(), android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_VOLUME_DOWN, 0), true)
+                Thread.sleep(800)
+                compose.waitForIdle()
+                assertEquals("the Activity took the key's down and up ($log)", listOf("0:true", "1:true"), log.toList())
+                val steps = Regex("volume key (?:down|up):").findAll(app().viewerStates.peek(MAIN_WINDOW)!!.settleLog).count()
+                assertEquals("the viewer made its step", 1, steps)
+            } finally {
+                app().settings.setVolumeKeys(false)
+            }
+        }
+    }
+
     /** F-11 (free panning): a check box is still filled in with a real tap on a page wider than the window (a tap does not move past the touch slop, so the free pan does not take it). */
     @Test fun aCheckBoxIsStillFilledInWithARealTouchOnAZoomedPage() {
         open(Fixtures.FORM_FIELDS) {

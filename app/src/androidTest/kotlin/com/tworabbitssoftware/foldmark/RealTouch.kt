@@ -3,10 +3,12 @@
 package com.tworabbitssoftware.foldmark
 
 import android.app.Activity
+import android.graphics.Rect
 import android.util.Log
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import kotlin.math.roundToInt
 import com.tworabbitssoftware.foldmark.feature.viewer.MenuTags
 import com.tworabbitssoftware.foldmark.feature.viewer.ViewerTags
 import androidx.core.view.WindowInsetsCompat
@@ -60,6 +62,38 @@ internal object RealTouch {
         val x = (node.positionOnScreen.x + node.size.width / 2f).toInt()
         val y = (node.positionOnScreen.y + node.size.height / 2f).toInt()
         Log.i(TAG, "tap $x,$y (node at ${node.positionOnScreen} ${node.size})")
+        shell("input tap $x $y")
+    }
+
+    /** The place of [node] on the screen, in pixels. */
+    fun boundsOf(node: SemanticsNode): Rect = Rect(
+        node.positionOnScreen.x.roundToInt(), node.positionOnScreen.y.roundToInt(),
+        (node.positionOnScreen.x + node.size.width).roundToInt(), (node.positionOnScreen.y + node.size.height).roundToInt(),
+    )
+
+    /**
+     * The place of the control tagged [tag] once it has stopped moving: the same twice, 250 ms apart (a sheet rises with the keyboard, and a tap read from the place it had before the keyboard came
+     * falls on the keyboard instead: `kn` "real tap after text input races the keyboard", Android 10 failed every time). [useUnmergedTree]: whether the tag is looked up in the unmerged tree.
+     */
+    fun settledBounds(compose: ComposeTestRule, tag: String, useUnmergedTree: Boolean = false): Rect {
+        fun now() = boundsOf(compose.onAllNodesWithTag(tag, useUnmergedTree).fetchSemanticsNodes().first())
+        var last = now()
+        repeat(40) {
+            Thread.sleep(250)
+            compose.waitForIdle()
+            val here = now()
+            if (here == last) return here
+            last = here
+        }
+        return last
+    }
+
+    /** A real touch at the middle of the control tagged [tag], read from where it stands once it has stopped moving (see [settledBounds]). */
+    fun tapSettled(compose: ComposeTestRule, tag: String, useUnmergedTree: Boolean = false) {
+        val b = settledBounds(compose, tag, useUnmergedTree)
+        val x = b.centerX()
+        val y = b.centerY()
+        Log.i(TAG, "tap $x,$y (settled at $b)")
         shell("input tap $x $y")
     }
 

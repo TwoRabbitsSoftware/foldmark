@@ -2,8 +2,8 @@
 
 package com.tworabbitssoftware.foldmark.core.model
 
-/** The fixed order of SH-04's MVP rows (04, the Document menu): Annotate comes first (the operator's change of 2026-12-09, it was a button in the top bar). */
-enum class DocumentMenuRowId { Annotate, SaveACopy, Share, Zoom, Settings, Help, DiscardChanges }
+/** The fixed order of SH-04's MVP rows (04, the Document menu): Annotate comes first (the operator's change of 2026-12-09, it was a button in the top bar); Bookmark this page (F-21) follows Share. */
+enum class DocumentMenuRowId { Annotate, SaveACopy, Share, Bookmark, Zoom, Settings, Help, DiscardChanges }
 
 /**
  * One SH-04 row, contributed by the module that owns it. `feature/viewer` only draws the rows it is given, in the fixed order of [DocumentMenuRowId],

@@ -133,6 +133,12 @@ class ViewerState(val cache: PictureCache) {
      */
     var underSearchPanel: Boolean by androidx.compose.runtime.mutableStateOf(false)
 
+    /**
+     * The selection's card (SH-07) has come down over the page pill (it may use the pill's room when a handle takes every docked place). The pill stays where it is, but a screen reader must not land on it:
+     * what is left of it beside or under the card is a touch target a few dp high.
+     */
+    var pillUnderCard: Boolean by androidx.compose.runtime.mutableStateOf(false)
+
     /** How tall that bar stack is, in pixels (0 when none): the field being filled in is centred in what it leaves, and the page list has this much more room at its end, so the last field can come out from under it. */
     var bottomBarCoverPx: Float by androidx.compose.runtime.mutableFloatStateOf(0f)
 

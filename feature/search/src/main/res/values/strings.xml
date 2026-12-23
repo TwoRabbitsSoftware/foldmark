@@ -47,6 +47,14 @@
     <string name="selection_squiggly">Squiggly</string>
     <string name="selection_search_for_this">Search for this</string>
     <string name="selection_share_text">Share text</string>
+    <!-- F-35 Look up (0.9.3): SH-07's row, SH-13's sheet and their reasons -->
+    <string name="selection_look_up">Look up</string>
+    <string name="selection_look_up_spoken">Look up or translate with another app</string>
+    <string name="look_up_title">Look up with</string>
+    <string name="look_up_failed">Couldn\'t open %1$s.</string>
+    <string name="look_up_no_app">No app on this phone can look up text. A dictionary or translator app adds itself here.</string>
+    <string name="look_up_too_long">Select less text to look it up: at most 5,000 characters.</string>
+    <string name="restricted_look_up_body">The author of this document doesn\'t allow copying its text, so it can\'t be sent to another app. Reading and search still work.</string>
     <string name="selection_select_all">Select all on page</string>
     <string name="selection_start_handle">Start of the selection</string>
     <string name="selection_end_handle">End of the selection</string>

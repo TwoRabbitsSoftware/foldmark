@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- The test APK only (never the app's manifest): a do-nothing accessibility service, the target of the accessibility shortcut in scripts\device-tests\volume-keys-both.ps1 (F-24, "Both keys together"). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <service
+            android:name="com.tworabbitssoftware.foldmark.VolumeShortcutService"
+            android:exported="true"
+            android:label="@string/volume_shortcut_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/volume_shortcut_service" />
+        </service>
+        <!-- F-35 (Look up): an app of the test APK that takes text through Android's "process text", so that the tests have an app to pick in SH-13. It reports what it was given to the test with a broadcast
+             (LookUpTestActivity: the test APK's activities may run in a process of their own) and ends at once. Only the test APK has it: no build for people carries it. -->
+        <activity
+            android:name="com.tworabbitssoftware.foldmark.LookUpTestActivity"
+            android:exported="true"
+            android:label="Look up (test)"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <!-- F-35 (MINOR-1): two more ways in to the same test app, that Foldmark cannot start (one guarded by a permission it does not hold, one not exported); SH-13 must not list either -->
+        <activity-alias
+            android:name="com.tworabbitssoftware.foldmark.LookUpGuardedAlias"
+            android:targetActivity="com.tworabbitssoftware.foldmark.LookUpTestActivity"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:label="Look up (guarded)">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.tworabbitssoftware.foldmark.LookUpHiddenAlias"
+            android:targetActivity="com.tworabbitssoftware.foldmark.LookUpTestActivity"
+            android:exported="false"
+            android:label="Look up (not exported)">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+    </application>
+</manifest>

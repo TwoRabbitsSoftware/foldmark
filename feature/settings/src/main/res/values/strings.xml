@@ -30,6 +30,8 @@
     <string name="settings_remember_position_note">Open each file where you left off</string>
     <string name="settings_keep_screen_on">Keep screen on while reading</string>
     <string name="settings_keep_screen_on_note">The screen stays on while a document is open. Uses more battery.</string>
+    <string name="settings_volume_keys">Volume keys turn pages</string>
+    <string name="settings_volume_keys_note">Volume down goes forward and volume up goes back while you read. Not during a call, while sound is playing or while TalkBack is on.</string>
     <string name="settings_default_zoom">Default zoom for new documents</string>
     <string name="settings_page_colours">Page colours</string>
     <string name="settings_page_colours_note">Makes pages easier on the eyes in the dark. Your file doesn\'t change.</string>
@@ -101,6 +103,22 @@
         <item quantity="one">%d file</item>
         <item quantity="other">%d files</item>
     </plurals>
+    <string name="settings_delete_bookmarks">Delete all bookmarks</string>
+    <string name="settings_bookmarks_none">No bookmarks</string>
+    <string name="settings_bookmarks_unreadable">Bookmarks that couldn\'t be read</string>
+    <string name="settings_delete_bookmarks_unreadable_title">Delete the bookmarks that couldn\'t be read?</string>
+    <string name="settings_bookmarks_summary">%1$s in %2$s</string>
+    <plurals name="settings_bookmark_count">
+        <item quantity="one">%d bookmark</item>
+        <item quantity="other">%d bookmarks</item>
+    </plurals>
+    <plurals name="settings_delete_bookmarks_title">
+        <item quantity="one">Delete the bookmark?</item>
+        <item quantity="other">Delete all %d bookmarks?</item>
+    </plurals>
+    <string name="settings_delete_bookmarks_body">This can\'t be undone.</string>
+    <string name="settings_delete_bookmarks_confirm">Delete</string>
+    <string name="settings_delete_bookmarks_failed">Some bookmarks could not be deleted.</string>
     <string name="settings_reset_all">Reset all settings</string>
     <string name="settings_reset_all_note">Asks first</string>
     <string name="settings_reset_title">Reset all settings?</string>

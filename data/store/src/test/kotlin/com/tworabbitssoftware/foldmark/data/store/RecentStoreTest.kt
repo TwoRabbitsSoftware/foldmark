@@ -324,6 +324,22 @@ class RecentStoreTest {
         assertEquals(com.tworabbitssoftware.foldmark.core.model.ColourTheme.Plum, restarted.colourTheme)
     }
 
+    /** F-24 (0.9.3): "Volume keys turn pages" is off by default (also for a damaged value), kept after a restart, and off again after "Reset all settings". */
+    @Test fun volumeKeysAreOffByDefaultKeptAfterARestartAndOffAfterAReset() {
+        val file = File(tmp.root, "prefs.kv")
+        val prefs = RecentPrefs(file)
+        assertFalse("off by default", prefs.volumeKeys)
+        prefs.volumeKeys = true
+        assertTrue("a restart reads it back", RecentPrefs(file).volumeKeys)
+        prefs.resetAll()
+        assertFalse("Reset all settings turns it off", prefs.volumeKeys)
+        assertFalse(RecentPrefs(file).volumeKeys)
+        file.writeText("volume_keys=yes please\n")
+        assertFalse("anything but an explicit true reads as off", RecentPrefs(file).volumeKeys)
+        file.writeText("volume_keys=TRUE\n")
+        assertFalse("only the exact word true turns it on", RecentPrefs(file).volumeKeys)
+    }
+
     /** F-99: "Keep screen on while reading" is off by default (also for a damaged value), kept after a restart, and off again after "Reset all settings". */
     @Test fun keepScreenOnIsOffByDefaultKeptAfterARestartAndOffAfterAReset() {
         val file = File(tmp.root, "prefs.kv")

@@ -42,6 +42,15 @@ internal fun DrawScope.magnifier(color: Color) {
     drawLine(color, Offset(w * 0.65f, w * 0.65f), Offset(w * 0.85f, w * 0.85f), strokeWidth = size.minDimension / 11f, cap = StrokeCap.Round)
 }
 
+/** Look up (F-35): an open book, for a dictionary or a translator. */
+internal fun DrawScope.lookUp(color: Color) {
+    val w = size.width
+    val left = Path().apply { moveTo(w * 0.5f, w * 0.28f); lineTo(w * 0.5f, w * 0.78f); lineTo(w * 0.14f, w * 0.7f); lineTo(w * 0.14f, w * 0.22f); close() }
+    val right = Path().apply { moveTo(w * 0.5f, w * 0.28f); lineTo(w * 0.5f, w * 0.78f); lineTo(w * 0.86f, w * 0.7f); lineTo(w * 0.86f, w * 0.22f); close() }
+    drawPath(left, color, style = stroke())
+    drawPath(right, color, style = stroke())
+}
+
 internal fun DrawScope.clock(color: Color) {
     val w = size.width
     drawCircle(color, radius = w * 0.36f, center = Offset(w * 0.5f, w * 0.5f), style = stroke())

@@ -113,6 +113,8 @@ focus [P §6.4]. The zoom keys follow Jetpack PDF's own choices [P §6.4]. The l
 | Delete | Delete the selected annotation (in S-02 too, cycle marks-in-reading) |
 | Menu / Shift+F10 | Marks on this page (F-43): the list of the current page's marks. Only when no text field has focus |
 | Ctrl+B | Navigation panel (SH-01) |
+| Ctrl+D | Bookmark the page shown, or remove its bookmark (F-21, 0.9.3; PDFs and fixed-page files; nothing for a flowing file) |
+| Volume down / Volume up | With "Volume keys turn pages" on (F-24, 0.9.3): the next or previous screen, stopping at a page's top; only in plain reading, never while typing, in annotate mode, with music or a call, or with TalkBack on |
 | Alt+Left | The jump-back control: back to the position before the last jump (F-12). Not the same as system Back |
 | Ctrl+W | Close the document (D-02 if there are unsaved changes) |
 | H, U, S, P, E, N, V | In annotate mode: Highlight, Underline, Strike-out, Pen, Eraser, Note, Select. Only when no text field has focus |

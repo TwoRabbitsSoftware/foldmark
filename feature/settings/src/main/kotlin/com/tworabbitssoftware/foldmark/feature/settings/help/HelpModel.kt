@@ -36,7 +36,10 @@ enum class HelpTopicId(val key: String, @StringRes val title: Int, @StringRes va
         listOf(
             HelpSection(R.string.help_read_1_h, R.string.help_read_1), HelpSection(R.string.help_read_2_h, R.string.help_read_2),
             HelpSection(R.string.help_read_3_h, R.string.help_read_3), HelpSection(R.string.help_read_4_h, R.string.help_read_4),
-            HelpSection(R.string.help_read_5_h, R.string.help_read_5),
+            HelpSection(R.string.help_read_5_h, R.string.help_read_5), HelpSection(R.string.help_read_6_h, R.string.help_read_6),
+            // 0.9.3 (vc4): help_read_6 is Bookmarks (F-21), help_read_7 is Volume keys (F-24), help_read_8 is Look up (F-35)
+            HelpSection(R.string.help_read_7_h, R.string.help_read_7),
+            HelpSection(R.string.help_read_8_h, R.string.help_read_8),
         ),
     ),
     Search(

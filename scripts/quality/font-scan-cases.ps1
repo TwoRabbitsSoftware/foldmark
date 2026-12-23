@@ -3,6 +3,10 @@
 # Tries to get a font file past the build's font scan (F-87, the review of the WO-14 follow-ups, MIN-1), one case at a time, on the real build:
 # each case puts a one-byte font file somewhere, runs `gradlew :app:generateDebugLibraryLicences`, looks at what the build did, and takes the file away again.
 #
+# The cases run in a throwaway copy of the working tree, build\font-scan-cases\tree (tk-d39c380a48b2): the files git would commit (tracked and new, docs\ left out), copied fresh each run
+# and deleted at the end. Its build code is the clone's own, so each case goes through the real build's scan, and a case's file is never in the clone's sources: `build\` is ignored by git,
+# so not even `git add -A` during a run, or after a killed one, can pick it up (two such files were committed on 2026-12-22). A run that was killed leaves only the copy, which the next run replaces.
+#
 #   scripts\quality\font-scan-cases.ps1
 #
 # A font file with no licence row must FAIL the build wherever it is, whatever its extension's case, and whatever its name resembles; a file with its row must be listed (assets\licenses\fonts.txt).
@@ -11,7 +15,32 @@
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $root
-$list = Join-Path $root 'app\build\generated\assets\generateDebugLibraryLicences\licenses\fonts.txt'
+
+# the throwaway copy: it must be a folder git ignores, or a case's file could be committed
+$tree = Join-Path $root 'build\font-scan-cases\tree'
+& git -C $root check-ignore -q -- 'build/font-scan-cases/tree/app/src/main/assets/x.ttf'
+if ($LASTEXITCODE -ne 0) { throw 'build\ is not ignored by git: the cases would write into files git can commit' }
+if (Test-Path -LiteralPath $tree) { Remove-Item -LiteralPath $tree -Recurse -Force }
+$utf8 = [Console]::OutputEncoding
+try {
+    [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    $sources = @((& git -C $root ls-files --cached --others --exclude-standard -z) -split "`0" | Where-Object { $_ -and $_ -notlike 'docs/*' })
+} finally { [Console]::OutputEncoding = $utf8 }
+if ($LASTEXITCODE -ne 0 -or $sources.Count -lt 100) { throw "git did not list the working tree ($($sources.Count) files): the copy cannot be made" }
+foreach ($f in $sources) {
+    $from = Join-Path $root $f
+    if (-not (Test-Path -LiteralPath $from -PathType Leaf)) { continue }  # deleted in the working tree: not in the copy either
+    $to = Join-Path $tree $f
+    New-Item -ItemType Directory -Force (Split-Path $to -Parent) | Out-Null
+    Copy-Item -LiteralPath $from -Destination $to
+}
+Set-Location $tree
+$list = Join-Path $tree 'app\build\generated\assets\generateDebugLibraryLicences\licenses\fonts.txt'
+
+# Every Gradle call of this script turns off the Kotlin plugin's usage statistics (kotlin.internal.collectFUSMetrics=false). At the end of every build that plugin lists and sorts every file
+# in the Gradle home's kotlin-profile folder (about 44,000 on the team computer, 2026-12-22) and then fails to sort them: that took 80 to 110 of the 90 to 130 seconds of each call, the build itself
+# about 3. The property changes nothing the build or the scan does.
+$gradleArgs = @('--offline', '-q', '-Pkotlin.internal.collectFUSMetrics=false', ':app:generateDebugLibraryLicences')
 
 # the bytes of a file that a case writes: [text] cut or padded with zeros to [length] bytes (a case with no Bytes writes one byte, "x")
 function Get-Bytes([string]$text, [int]$length) { $b = New-Object byte[] $length; $t = [System.Text.Encoding]::GetEncoding('ISO-8859-1').GetBytes($text); [Array]::Copy($t, $b, [Math]::Min($t.Length, $length)); return ,$b }
@@ -56,12 +85,12 @@ $cases = @(
 )
 
 # what the build lists with nothing added (the fonts whose files are in the app now, such as Inter's): a case that adds a font with a row must make the list this plus that font
-& .\gradlew.bat --offline -q ':app:generateDebugLibraryLicences' 2>&1 | Out-Null
+& .\gradlew.bat @gradleArgs 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'the build fails with nothing added: fix that first' }
 $baseline = if (Test-Path -LiteralPath $list) { @((Get-Content -Raw -LiteralPath $list) -split "\s+" | Where-Object { $_ }) } else { @() }
 
 # nothing may be in the way: a case never overwrites or deletes a file that was already there
-foreach ($case in $cases) { foreach ($f in $case.Files) { if (Test-Path -LiteralPath (Join-Path $root $f)) { throw "$f exists already: the case would overwrite it" } } }
+foreach ($case in $cases) { foreach ($f in $case.Files) { if (Test-Path -LiteralPath (Join-Path $tree $f)) { throw "$f exists already: the case would overwrite it" } } }
 
 $failures = 0
 foreach ($case in $cases) {
@@ -69,7 +98,7 @@ foreach ($case in $cases) {
     $madeDirs = New-Object System.Collections.Generic.List[string]
     try {
         foreach ($f in $case.Files) {
-            $path = Join-Path $root $f
+            $path = Join-Path $tree $f
             $dir = Split-Path $path -Parent
             $d = $dir
             while (-not (Test-Path -LiteralPath $d)) { $madeDirs.Add($d); $d = Split-Path $d -Parent }
@@ -78,7 +107,7 @@ foreach ($case in $cases) {
             $made.Add($path)
         }
         if (Test-Path -LiteralPath $list) { Remove-Item -LiteralPath $list }
-        $output = & .\gradlew.bat --offline -q ':app:generateDebugLibraryLicences' 2>&1 | Out-String
+        $output = & .\gradlew.bat @gradleArgs 2>&1 | Out-String
         $failed = $LASTEXITCODE -ne 0
         $ids = if (Test-Path -LiteralPath $list) { ((Get-Content -Raw -LiteralPath $list) -split "\s+" | Where-Object { $_ }) -join ',' } else { '(no list)' }
         if ($case.Expect -eq 'fail') {
@@ -98,7 +127,8 @@ foreach ($case in $cases) {
         foreach ($d in $madeDirs) { if ((Test-Path -LiteralPath $d) -and -not (Get-ChildItem -LiteralPath $d -Force)) { Remove-Item -LiteralPath $d -Force -ErrorAction SilentlyContinue } }
     }
 }
-# the build as it is, with nothing added: the list is back to what the sources hold
-& .\gradlew.bat --offline -q ':app:generateDebugLibraryLicences' 2>&1 | Out-Null
+# the copy goes (the clone's own build output was never touched)
+Set-Location $root
+Remove-Item -LiteralPath $tree -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "$failures of $($cases.Count) cases did not do what they should."
 exit $failures

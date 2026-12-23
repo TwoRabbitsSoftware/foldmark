@@ -219,12 +219,13 @@ unfold mid-task**.
 | SH-10 Form choice list | Over the page | Anchored to the field | Anchored to the field | Sheet; scrolls | Same side as the field | Bottom half | Not offered | Over the page | Choice in progress kept |
 | SH-11 File actions | Over the list | Anchored to the file | Anchored to the file | Menu; scrolls | Not across the fold | Normal | Open and Remove only | Over the list | Stays open for the same file |
 | SH-12 View options (v1) | Over the page | Anchored | Anchored | Sheet; scrolls | One side | Bottom half | Not offered | Over the page | Stays open |
+| SH-13 Look up with (0.9.3) | Sheet over the page | Anchored to the selection card | Anchored to the selection card | Sheet; scrolls | On the selection's side, never across the fold | Bottom half | Offered; the list scrolls | Over the page | Stays open; the selection is kept |
 
 ### Dialogs and system screens
 
 | Item | Compact | Medium | Expanded | Compact height (any width) | Book | Tabletop (later) | Cover screen | Split screen | Fold or unfold mid-task |
 |---|---|---|---|---|---|---|---|---|---|
-| D-01 to D-18 (all dialogs) | Fits the window | Fits the window | In the pane the user is working in | Fits the height; content scrolls, buttons always visible | Entirely on one side, never across the fold | Entirely in one half, never across the fold | Must fit, or show "Open the phone to continue" with the question kept | Fits the window | Stays open with its text (the D-01 password, the D-08 range, the D-13 passwords) |
+| D-01 to D-19 (all dialogs) | Fits the window | Fits the window | In the pane the user is working in | Fits the height; content scrolls, buttons always visible | Entirely on one side, never across the fold | Entirely in one half, never across the fold | Must fit, or show "Open the phone to continue" with the question kept | Fits the window | Stays open with its text (the D-01 password, the D-08 range, the D-13 passwords) |
 | X-01 to X-05 (system screens) | System-controlled | System-controlled | System-controlled | System-controlled | System-controlled | System-controlled | May not be available on a cover screen [P §2.6] | System-controlled | On return, the app is in the same state as before it opened them |
 
 ## What is different from round 1

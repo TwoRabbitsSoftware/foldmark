@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Shown while the PDF engine restarts and the same file is reopened. Wording from the specification. -->
     <string name="viewer_reloading">Reloading document</string>
     <string name="viewer_opening">Opening document</string>
@@ -123,6 +123,40 @@
     <string name="large_detail">You can read the pages that are ready. Search starts when loading finishes.</string>
     <string name="viewer_selected_word">Selected: %1$s</string>
     <!-- SH-01 Contents (F-14) -->
+    <!-- F-21 own bookmarks: the Document menu's row and what a screen reader is told -->
+    <string name="bookmark_row_add">Bookmark this page</string>
+    <string name="bookmark_row_remove">Remove bookmark</string>
+    <string name="bookmark_added" tools:ignore="PluralsCandidate">Page %1$d bookmarked</string>
+    <string name="bookmark_removed">Bookmark removed</string>
+    <string name="bookmark_full" tools:ignore="PluralsCandidate">This file has %1$d bookmarks, the most it can have. Remove one to add another.</string>
+    <string name="bookmark_failed">The bookmark could not be changed. Try again.</string>
+    <string name="contents_and_bookmarks_button">Contents and bookmarks</string>
+    <string name="contents_and_bookmarks_title">Contents and bookmarks</string>
+    <string name="bookmarks_title">Bookmarks</string>
+    <string name="bookmarks_subtitle">Kept on this phone, not in the file</string>
+    <string name="bookmarks_tab_contents">Contents</string>
+    <string name="bookmarks_tab_bookmarks">Bookmarks</string>
+    <string name="bookmarks_add">Bookmark page %1$d</string>
+    <string name="bookmarks_is_bookmarked">Page %1$d is bookmarked</string>
+    <string name="bookmarks_empty">No bookmarks yet</string>
+    <string name="bookmarks_empty_hint">Use Bookmark this page in the ⋮ menu, or the button above.</string>
+    <string name="bookmarks_unreadable">The bookmarks of this file couldn\'t be read</string>
+    <string name="bookmarks_changed">This file has changed since some bookmarks were made, so they may point to other pages.</string>
+    <string name="bookmark_page">Page %1$d</string>
+    <string name="bookmark_gone">Page %1$d · not in this file now</string>
+    <string name="bookmark_gone_why" tools:ignore="PluralsCandidate">This file has no page %1$d now. You can rename or remove this bookmark.</string>
+    <string name="bookmark_gone_spoken">not in this file now</string>
+    <string name="bookmark_spoken_named">%1$s, page %2$d, bookmark</string>
+    <string name="bookmark_spoken">Page %1$d, bookmark</string>
+    <string name="bookmark_current_spoken">current</string>
+    <string name="bookmark_more">More options for %1$s</string>
+    <string name="bookmark_rename">Rename</string>
+    <string name="bookmark_remove">Remove</string>
+    <string name="bookmark_name_title">Name this bookmark</string>
+    <string name="bookmark_name_label">Name</string>
+    <string name="bookmark_name_counter">%1$d / %2$d</string>
+    <string name="bookmark_save">Save</string>
+    <string name="bookmark_cancel">Cancel</string>
     <string name="contents_title">Contents</string>
     <string name="contents_subtitle">From the document\'s outline</string>
     <string name="contents_close">Close contents</string>

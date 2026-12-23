@@ -19,7 +19,7 @@ defaults for new documents.
 | Page colours | Normal / Dim / Night (Sepia from v1) | Normal | Dim and Night: vc1 (the operator, 2026-12-06); Sepia: v1 | F-20 |
 | Keep pictures natural in Night | On / Off | On | v1 | F-20 |
 | Keep screen on while reading | On / Off | Off | MVP | F-99 |
-| Volume keys turn pages | On / Off | Off | v1 | F-24 |
+| Volume keys turn pages | On / Off | Off | 0.9.3 (vc4; the operator, 2026-12-22) | F-24 |
 | Tap screen edges to turn pages | On / Off | Off | v1 | F-24 |
 | Crop margins | On / Off | Off | v2 | F-26 |
 | Read-aloud speed | Slower / Normal / Faster | Normal | v2 | F-34 |
@@ -27,6 +27,10 @@ defaults for new documents.
 **Keep screen on while reading** (F-99, MVP; cycle keep-screen-on): its description in S-06 reads
 "The screen stays on while a document is open. Uses more battery." It acts only while the viewer is
 on screen, through the window's keep-screen-on flag, with no permission.
+
+**Volume keys turn pages** (F-24, 0.9.3; cycle vc4-reading): its description in S-06 reads "Volume
+down goes forward and volume up goes back while you read. Not during a call, while sound is playing or
+while TalkBack is on." Only an explicitly stored "on" turns it on.
 
 **Ask before opening web links is stored, and the S-06 row and D-06 read the same stored value**
 (cycle 49, F-15): switching it in S-06 changes what the next web-link tap does, and it is kept after a
@@ -57,6 +61,7 @@ Tool colours, thicknesses and opacities are remembered per tool (F-44) and chang
 | Remember recent files | On / Off. Off never hides files with unsaved changes or a pending save: they stay on Home under "Unfinished work" (MIN-4, INV-1) | On | MVP | F-03 |
 | Clear recent files | Action, with confirmation. Entries with unsaved changes or a pending save stay, and the confirmation says how many (INV-1) | - | MVP | F-03 |
 | Delete all drafts | Action. Shows the real total (for example "3 files · 412 MB"); a tap opens the **per-file list**; clearing asks first and names what is lost (Q-06). **Pending saves are listed but never deleted** here: "Finish saving or restore the old version first" (INV-1) | - | MVP | F-72 |
+| Delete all bookmarks | Action. Shows the count ("12 bookmarks in 3 files"; unavailable with "No bookmarks" when there are none) and asks first: "Delete all 12 bookmarks? This can't be undone." Delete / Cancel. Not touched by Reset all settings | - | 0.9.3 (vc4) | F-21 |
 | Folders in the library | A list with Add and Remove | None | v2 | F-08 |
 
 ## Appearance

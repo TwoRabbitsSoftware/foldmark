@@ -270,7 +270,11 @@ class RefreshRateInstrumentedTest {
         val outline = (1..60).map { TestOutline("Cuprija $it", it - 1) } // an entry for each page: the sheet opens at the first, where the reader is
         ActivityScenario.launch<MainActivity>(openDocument(pages = 60, outline = outline)).use { scenario ->
             awaitDocument()
-            val button = awaitNode(context.getString(com.tworabbitssoftware.foldmark.feature.viewer.R.string.contents_button))
+            // a window of 600 x 480 dp or more shows Contents as a panel beside the page, in the Activity's own window: there is no sheet window of its own to scroll
+            val size = scenario.read { it.resources.configuration.screenWidthDp to it.resources.configuration.screenHeightDp }
+            assumeTrue("Contents is a panel beside the page in this window (${size.first} x ${size.second} dp), not a sheet in a window of its own", !com.tworabbitssoftware.foldmark.feature.viewer.ContentsLayout.isSidePanel(size.first, size.second))
+            // (for a PDF the button is "Contents and bookmarks")
+            val button = awaitNode(context.getString(com.tworabbitssoftware.foldmark.feature.viewer.R.string.contents_and_bookmarks_button))
             RealTouch.shell("input tap ${button.centerX()} ${button.centerY()}")
             val first = awaitNode(context.getString(com.tworabbitssoftware.foldmark.feature.viewer.R.string.contents_entry_spoken, "Cuprija 1", 1))
             Thread.sleep(1_000) // the sheet has opened
@@ -295,14 +299,18 @@ class RefreshRateInstrumentedTest {
                 onMain { app().viewerStates.peek(MAIN_WINDOW)!!.barsShownInCompactHeight = true } // a short window reads without bars
                 val button = awaitNode(context.getString(com.tworabbitssoftware.foldmark.feature.viewer.R.string.viewer_document_menu))
                 RealTouch.shell("input tap ${button.centerX()} ${button.centerY()}")
-                val inTheMenu = context.getString(com.tworabbitssoftware.foldmark.feature.viewer.R.string.viewer_zoom)
+                // the menu is known by one of its rows that show first ("Zoom" until 0.9.3, which put "Bookmark this page" into the menu above it)
+                val inTheMenu = listOf(
+                    context.getString(com.tworabbitssoftware.foldmark.feature.viewer.R.string.viewer_zoom),
+                    context.getString(com.tworabbitssoftware.foldmark.feature.viewer.R.string.bookmark_row_add),
+                )
                 var menu: AccessibilityNodeInfo? = null
                 try {
                     // a node that CAN scroll on: a menu that fits is marked as a scroll area too, and dragging it moves nothing
                     await("the menu, longer than the window", 30_000) {
                         // the menu's own area, not another one behind it: it holds the menu's "Zoom"
                         menu = find(automation.rootInActiveWindow) { node ->
-                            AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD in node.actionList && find(node) { it.text?.toString() == inTheMenu } != null
+                            AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD in node.actionList && find(node) { it.text?.toString() in inTheMenu } != null
                         }
                         menu != null
                     }
@@ -656,6 +664,47 @@ class RefreshRateInstrumentedTest {
             Thread.sleep(1_500)
             assertTrue("the window got the volume keys ($seen)", seen.get() >= 2)
             assertEquals("and asked for nothing", emptyList<Float>(), changes.toList())
+        }
+    }
+
+    /**
+     * F-24 (0.9.3): with "Volume keys turn pages" on and a document in front, a press that moved the view counts as input (the viewer's own request, as a jump from Go to page makes it); a press at the end of the
+     * document, which moved nothing, asks for nothing. `keyCounts` itself still says false for the volume keys (the test above, and RefreshRateTest).
+     */
+    @Test fun aVolumeKeyThatTurnedAPageAsksForTheRateAndOneAtTheEndAsksForNothing() {
+        app().settings.setVolumeKeys(true)
+        try {
+            ActivityScenario.launch<MainActivity>(openDocument(pages = 3)).use { scenario ->
+                awaitDocument()
+                await("the setting to be on") { app().settings.state.value.volumeKeys }
+                val highest = scenario.highest()
+                scenario.awaitRest("before the key")
+                var changes = scenario.rateChanges()
+                RealTouch.shell("input keyevent KEYCODE_VOLUME_DOWN")
+                await("a request for the press that moved the view", 3_000) { changes.isNotEmpty() }
+                scenario.awaitRest("after the press")
+                assertEquals("the press that turned a page", listOf(highest, 0f), changes.toList())
+
+                // on to the end of the document, however many presses that takes (a phone: a page each; unfolded a page is taller than the window and takes two): until the viewer's note of a press says it moved nothing
+                // (the viewer notes each press in its settle log while diagnostics are on)
+                val viewer = app().viewerStates.peek(MAIN_WINDOW)!!
+                onMain { viewer.diagnostics = true }
+                val lastMoved = { Regex("volume key (?:down|up): asked -?\\d+ px, moved (-?\\d+) px").findAll(viewer.settleLog).lastOrNull()?.groupValues?.get(1)?.toInt() }
+                var presses = 1
+                while (lastMoved() != 0) {
+                    check(presses < 20) { "the end of the three pages was not reached in 20 presses (the last press: ${lastMoved()} px)" }
+                    RealTouch.shell("input keyevent KEYCODE_VOLUME_DOWN")
+                    Thread.sleep(800)
+                    presses++
+                }
+                scenario.awaitRest("at the end of the document")
+                changes = scenario.rateChanges()
+                RealTouch.shell("input keyevent KEYCODE_VOLUME_DOWN")
+                Thread.sleep(1_500)
+                assertEquals("a press at the end moved nothing and asked for nothing", emptyList<Float>(), changes.toList())
+            }
+        } finally {
+            app().settings.setVolumeKeys(false)
         }
     }
 

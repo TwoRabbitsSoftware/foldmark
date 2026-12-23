@@ -73,6 +73,24 @@ class ManifestMatchesFormatsTest {
         assertEquals(FileFormats.acceptedExtensions.map { it.uppercase() }.sorted(), spelled.filter { it == it.uppercase() && it != it.lowercase() }.sorted())
     }
 
+    @Test fun `look up asks which apps take text through one queries entry, which is not a permission`() {
+        val doc = manifest()
+        val queries = doc.getElementsByTagName("queries")
+        assertEquals("one queries element (F-35)", 1, queries.length)
+        val entry = queries.item(0) as Element
+        assertEquals("it names no package and no provider: only the one intent", 0, entry.getElementsByTagName("package").length + entry.getElementsByTagName("provider").length)
+        val intents = entry.getElementsByTagName("intent")
+        assertEquals(1, intents.length)
+        val intent = intents.item(0) as Element
+        val actions = intent.getElementsByTagName("action")
+        assertEquals(1, actions.length)
+        assertEquals("android.intent.action.PROCESS_TEXT", (actions.item(0) as Element).getAttributeNS(android, "name"))
+        val data = intent.getElementsByTagName("data")
+        assertEquals(1, data.length)
+        assertEquals("text/plain", (data.item(0) as Element).getAttributeNS(android, "mimeType"))
+        assertEquals("no category and no scheme: only the type", 0, intent.getElementsByTagName("category").length)
+    }
+
     @Test fun `the manifest asks for no permission`() {
         val doc = manifest()
         assertEquals("OD-07 and OD-33: no INTERNET and no storage permission, none at all", 0, doc.getElementsByTagName("uses-permission").length)

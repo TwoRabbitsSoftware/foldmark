@@ -14,7 +14,7 @@
     <string name="help_topic_open">Open a file</string>
     <string name="help_topic_open_note">From this app, email or your file manager</string>
     <string name="help_topic_read">Read and find your way</string>
-    <string name="help_topic_read_note">Contents, Go to page and Back to page</string>
+    <string name="help_topic_read_note">Contents, bookmarks, Go to page and Back to page</string>
     <string name="help_topic_search">Search</string>
     <string name="help_topic_search_note">Find words and move between results</string>
     <string name="help_topic_markup">Mark up</string>
@@ -55,8 +55,14 @@
     <string name="help_read_3">After a link or a jump, Back to page takes you back to where you were.</string>
     <string name="help_read_4_h">Links</string>
     <string name="help_read_4">A web link asks before it opens in your browser. You can turn that off in Settings. Mail and phone links always ask.</string>
+    <string name="help_read_8_h">Look up a word</string>
+    <string name="help_read_8">Select words, tap Look up, and pick an app, such as a dictionary or a translator. Only the selected words go to that app. If Look up is unavailable, install a dictionary or translator app that offers to look up text.</string>
     <string name="help_read_5_h">Smooth scrolling</string>
     <string name="help_read_5">If scrolling looks less smooth than in other apps, your phone may be choosing each app\'s refresh rate itself. In your phone\'s display settings, choose the highest refresh rate (often called High), or raise Foldmark in the phone\'s list of apps if it has one. Foldmark only asks for a high rate while something moves, but on some phones the highest setting keeps the whole screen fast and uses more battery.</string>
+    <string name="help_read_6_h">Bookmarks</string>
+    <string name="help_read_6">Tap the ⋮ button and then Bookmark this page to mark the page you are on. Open Contents and choose Bookmarks to see them, jump to one, or rename or remove it. Foldmark keeps your bookmarks on this phone: the file itself isn\'t changed. Bookmarks work in PDFs, XPS files, comics (CBZ) and pictures. E-books (EPUB, FB2, MOBI), text, web, Word, Excel, PowerPoint and Hancom files don\'t have them yet.</string>
+    <string name="help_read_7_h">Turn pages with the volume keys</string>
+    <string name="help_read_7">Turn on Volume keys turn pages in Settings. Volume down then shows the next part of the page, or the next page, and volume up goes back. The keys work as usual during a call, while sound is playing, with TalkBack on, and while a menu is open or you type.</string>
 
     <!-- Search -->
     <string name="help_search_intro">Search finds words and phrases in the file.</string>

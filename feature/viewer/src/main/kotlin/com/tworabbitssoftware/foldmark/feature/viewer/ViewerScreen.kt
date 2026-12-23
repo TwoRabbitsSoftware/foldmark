@@ -184,6 +184,14 @@ internal class PageNavigator {
     fun scrollBy(px: Float) {
         scrollByRequest = ScrollByRequest(nextId++, px)
     }
+
+    /** F-24: what the page list does for one volume key press (set while it is composed); null while there is no page list. */
+    var stepper: ((forward: Boolean) -> Unit)? = null
+
+    /** One press of a volume key: the next screen ([forward]) or the previous one. Nothing while there is no page list. */
+    fun step(forward: Boolean) {
+        stepper?.invoke(forward)
+    }
 }
 
 /** Test tags, so the instrumented tests can find the parts of the viewer. */
@@ -250,6 +258,13 @@ fun ViewerScreen(
     officeNotices: OfficeNoticeMemory? = null,
     /** The keep line (F-71, cycle keep-a-copy): for a file without lasting access, "From *source* · Save a copy" under the top bar while the bars show. Null: none. */
     keepLine: KeepLine? = null,
+    /**
+     * F-24 ("Volume keys turn pages", 0.9.3): true while something of the app's own lies over the pages, which the viewer cannot see: the search bar (S-04), annotate mode (S-03), a text selection (SH-07) or a mark (SH-06) selected,
+     * the form's pick list. Read at each press. The default says nothing is.
+     */
+    volumeKeysBlocked: () -> Boolean = { false },
+    /** F-21: the bookmarks of this document (the menu's row, Ctrl+D, the live region that announces a change). Null: none (a flowing file has no bookmarks yet). */
+    bookmarks: BookmarkController? = null,
 ) {
     val navigator = state.navigator
     state.recompositions.hit("ViewerScreen")
@@ -258,6 +273,7 @@ fun ViewerScreen(
     // SH-01 Contents: a side panel beside the page on a Medium or Expanded window that is also tall enough, a sheet over the page otherwise (06, the compact-height
     // rule). The panel narrows the page area, so the reading-place rules keep the reader where they were; a jump from the panel leaves it open.
     val sidePanel = rememberSidePanel()
+    val pagesNow = when (val s = session.state.collectAsStateWithLifecycle().value) { is SessionState.Open -> s.pageCount; is SessionState.Reloading -> s.pageCount; else -> 0 }
     // **A jump made while a re-layout runs waits for it** (F-98, cycle 65): it is then made in the new layout, and its jump-back step is the new layout's place
     val jumpScope = rememberCoroutineScope()
     val refreshInput = LocalRefreshInput.current
@@ -297,11 +313,11 @@ fun ViewerScreen(
         if (split == null) {
             Row(Modifier.fillMaxSize()) {
                 if (state.contentsOpen && sidePanel) {
-                    ContentsSidePanel(session, state, contentsPage, onJump = jump, onClose = { state.contentsOpen = false })
+                    ContentsSidePanel(session, state, contentsPage, onJump = jump, onClose = { state.contentsOpen = false }, bookmarks = bookmarks, pageCount = pagesNow)
                 }
                 ViewerBody(
                     session, state, Modifier.weight(1f).fillMaxHeight(), highlightTool, menuRows, onCancelLoading, aboveSettled, zoom, showMenuButton,
-                    navigator = navigator, contentsAsSheet = !sidePanel, onJump = jump, onScrub = scrub, overlays = overlays, annotate = annotate, textSize = textSize, pageColors = pageColors, officeNotices = officeNotices, keepLine = keepLine,
+                    navigator = navigator, contentsAsSheet = !sidePanel, pageCountNow = pagesNow, onJump = jump, onScrub = scrub, overlays = overlays, annotate = annotate, textSize = textSize, pageColors = pageColors, officeNotices = officeNotices, keepLine = keepLine, bookmarks = bookmarks, volumeKeysBlocked = volumeKeysBlocked,
                 )
             }
         } else {
@@ -310,13 +326,13 @@ fun ViewerScreen(
                 page = {
                     ViewerBody(
                         session, state, Modifier.fillMaxSize(), highlightTool, menuRows, onCancelLoading, aboveSettled, zoom, showMenuButton,
-                        navigator = navigator, contentsAsSheet = false, onJump = jump, onScrub = scrub, overlays = overlays, annotate = annotate, textSize = textSize, pageColors = pageColors, officeNotices = officeNotices, keepLine = keepLine,
+                        navigator = navigator, contentsAsSheet = false, pageCountNow = pagesNow, onJump = jump, onScrub = scrub, overlays = overlays, annotate = annotate, textSize = textSize, pageColors = pageColors, officeNotices = officeNotices, keepLine = keepLine, bookmarks = bookmarks, volumeKeysBlocked = volumeKeysBlocked,
                     )
                 },
                 other = {
                     if (state.contentsOpen) {
                         ContentsSidePanel(
-                            session, state, contentsPage, onJump = jump, onClose = { state.contentsOpen = false },
+                            session, state, contentsPage, onJump = jump, onClose = { state.contentsOpen = false }, bookmarks = bookmarks, pageCount = pagesNow,
                             modifier = if (split.vertical) Modifier.width(with(LocalDensity.current) { split.otherLength.toDp() }) else Modifier,
                         )
                     }
@@ -356,6 +372,7 @@ private fun ViewerBody(
     showMenuButton: Boolean,
     navigator: PageNavigator,
     contentsAsSheet: Boolean,
+    pageCountNow: Int,
     onJump: (JumpTarget) -> Unit,
     onScrub: (Int) -> Unit,
     overlays: List<PageOverlay>,
@@ -364,6 +381,8 @@ private fun ViewerBody(
     pageColors: PageColorsSetting?,
     officeNotices: OfficeNoticeMemory?,
     keepLine: KeepLine?,
+    volumeKeysBlocked: () -> Boolean,
+    bookmarks: BookmarkController?,
 ) {
     val sessionState by session.state.collectAsStateWithLifecycle()
     val wasRepaired by session.wasRepaired.collectAsStateWithLifecycle()
@@ -375,6 +394,7 @@ private fun ViewerBody(
     var selection by state::selection
     var highlightFailed by remember(session) { mutableStateOf(false) }
     var goToOpen by rememberSaveable(session) { mutableStateOf(false) } // SH-09 stays open through a turn or a fold (06)
+    val goToOpenNow by rememberUpdatedState(goToOpen)
     state.recompositions.hit("ViewerBody")
     val refreshInput = LocalRefreshInput.current
     val placeState = session.place.collectAsStateWithLifecycle()
@@ -453,6 +473,28 @@ private fun ViewerBody(
     val topPadPx = barsPadPx + noticeHeightPx
     val topPadDp = with(density) { topPadPx.toDp() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // F-24: while this is in front the volume keys are offered to it (MainActivity.dispatchKeyEvent). Everything the gate asks is read at the press, from the state of that moment.
+    val volumeKeys = LocalVolumeKeys.current
+    if (volumeKeys != null) {
+        val blockedNow by rememberUpdatedState(volumeKeysBlocked)
+        val contentsSheetNow by rememberUpdatedState(contentsAsSheet)
+        val target = remember(volumeKeys, session, state, navigator) {
+            object : VolumeKeyTarget {
+                override fun showsPlainReading(): Boolean =
+                    session.state.value.let { it is SessionState.Open && it.pageCount > 0 } &&
+                        !state.menuOpen && !goToOpenNow && state.selection == null && state.marksListPage == null && state.pendingLink == null &&
+                        !(state.contentsOpen && contentsSheetNow) && !state.underSearchPanel && !blockedNow()
+
+                override fun turn(forward: Boolean) {
+                    navigator.step(forward)
+                }
+            }
+        }
+        DisposableEffect(volumeKeys, target) {
+            volumeKeys.register(target)
+            onDispose { volumeKeys.unregister(target) }
+        }
+    }
     // The bar is measured again whenever its own container is laid out. Compose's layout callback alone is not enough: on Android 10 the container is
     // often still 0 high when the page list is first laid out and nothing in Compose changes afterwards, so the callback never came again, the pad
     // never became ready, and the place (page, point, zoom) was never followed or restored (found with the zoom tests on the Android 10 emulator).
@@ -485,6 +527,14 @@ private fun ViewerBody(
                 if (!event.isCtrlPressed) return@onPreviewKeyEvent false
                 when (event.key) {
                     Key.G -> if (pages(sessionState) > 0) goToOpen = true
+                    // F-21: Ctrl+D bookmarks the page the page indicator shows, or removes its bookmark
+                    Key.D -> {
+                        val count = pages(sessionState)
+                        if (bookmarks == null || count <= 0) return@onPreviewKeyEvent false
+                        // a held key repeats: only the first press toggles (it would add, remove, add...)
+                        if (event.nativeKeyEvent.repeatCount > 0) return@onPreviewKeyEvent true
+                        bookmarks.toggle(currentPage.coerceIn(0, count - 1), count)
+                    }
                     Key.Equals, Key.Plus, Key.NumPadAdd -> zoom.zoomIn()
                     Key.Minus, Key.NumPadSubtract -> zoom.zoomOut()
                     Key.Zero, Key.NumPad0 -> zoom.fitWidth()
@@ -505,6 +555,12 @@ private fun ViewerBody(
         }
         val revision by session.revision.collectAsStateWithLifecycle()
         val pageRevisions by session.pageRevisions.collectAsStateWithLifecycle()
+        BookmarkNoteRegion(bookmarks, Modifier.align(Alignment.BottomCenter)) // F-21: "Page 30 bookmarked", for a screen reader
+        // F-21: a change that failed or was refused (the file is full) is shown too, in the window's ordinary short notice
+        bookmarks?.note?.takeIf { it.visible }?.let { note ->
+            val text = bookmarkNoteText(note)
+            LaunchedEffect(note.serial) { if (bookmarks.claimShown(note.serial)) state.savedMessage = text }
+        }
         if (pages > 0) {
             PageList(
                 session, state, zoom, pages, revision, pageRevisions, selection, topPadPx, padReady, aboveSettled, { rootTopOnScreen },
@@ -640,7 +696,10 @@ private fun ViewerBody(
                             onDismiss = { state.jumps.clear() },
                         )
                     }
-                    if (!underResultsBar) PagePill(page = currentPage.coerceIn(0, pages - 1) + 1, pageCount = pages, onClick = { goToOpen = true })
+                    if (!underResultsBar) PagePill(
+                        page = currentPage.coerceIn(0, pages - 1) + 1, pageCount = pages, onClick = { goToOpen = true },
+                        modifier = if (state.pillUnderCard) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier,
+                    )
                 }
             }
             state.pendingLink?.let { link ->
@@ -654,7 +713,7 @@ private fun ViewerBody(
                 )
             }
             if (state.contentsOpen && contentsAsSheet) {
-                ContentsSheet(session, state, currentPage, onJump = onJump, onDismiss = { state.contentsOpen = false })
+                ContentsSheet(session, state, currentPage, onJump = onJump, onDismiss = { state.contentsOpen = false }, bookmarks = bookmarks, pageCount = pageCountNow)
             }
             if (goToOpen && pages > 0) {
                 val jump = onJump
@@ -1092,6 +1151,38 @@ private fun PageList(
             val consumed = listState.scrollBy(asked.px)
             state.note { "scrollBy ${asked.px.toInt()} (id ${asked.id}): the list consumed ${consumed.toInt()}" }
         }
+        // F-24: one press of a volume key moves the list by [VolumeKeyStep] at once (no animation). It is made inside a scroll of its own, which first stops a fling that is still running, and the step
+        // starts from where the view stopped. A move that changed nothing (an end of the document) makes no refresh request; one that moved counts as input (NFR-14), as a jump does.
+        val pageWidthNow by rememberUpdatedState(pageW)
+        val refreshForKey = LocalRefreshInput.current
+        val refreshForKeyNow by rememberUpdatedState(refreshForKey)
+        DisposableEffect(navigator, listState) {
+            val stepper: (Boolean) -> Unit = { forward ->
+                scope.launch {
+                    try {
+                        listState.scroll {
+                            val info = listState.layoutInfo
+                            val areaTop = info.viewportStartOffset + info.beforeContentPadding
+                            val areaBottom = info.viewportEndOffset - info.afterContentPadding
+                            val pagesNow = info.visibleItemsInfo.map { StepPage(it.index, it.offset - areaTop, it.offset - areaTop + it.size) }
+                            val px = VolumeKeyStep.move(
+                                pagesNow, info.totalItemsCount, areaBottom - areaTop, with(density) { VOLUME_KEY_OVERLAP_DP.dp.roundToPx() }, with(density) { 1.dp.roundToPx() },
+                                with(density) { PAGE_GAP_DP.dp.roundToPx() }, forward,
+                            ) { index -> PageMath.heightPx(pageWidthNow, sizes[index] ?: PageSize(1f, estimateNow)) }
+                            val moved = if (px != 0 && (if (px > 0) listState.canScrollForward else listState.canScrollBackward)) scrollBy(px.toFloat()) else 0f
+                            if (moved != 0f) refreshForKeyNow()
+                            state.note { "volume key ${if (forward) "down" else "up"}: asked ${px} px, moved ${moved.toInt()} px, page area ${areaBottom - areaTop} px" }
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: IllegalStateException) {
+                        // the list left the composition while the press was made: the press is over, nothing moves
+                    }
+                }
+            }
+            navigator.stepper = stepper
+            onDispose { if (navigator.stepper === stepper) navigator.stepper = null }
+        }
         val navRequest = navigator.request
         val widthNow by rememberUpdatedState(widthPx)
         val topPadNow by rememberUpdatedState(topPadPx)
@@ -1406,6 +1497,9 @@ private const val A4_ASPECT = 1.4142f
 /** A committed zoom this far below the lowest zoom of the window is raised to it (smaller differences are only the estimate of the page shape). */
 private const val BELOW_MIN_SLACK = 0.005f
 private const val PAGE_GAP_DP = 8
+
+/** F-24: the last lines read stay in view after a volume key's press: the step is the page area's height less this. */
+private const val VOLUME_KEY_OVERLAP_DP = 48
 
 /** How many frames in a row the viewer's top and height must not change before the reader's place is put back (about a tenth of a second). */
 private const val RESTORE_SETTLE_FRAMES = 8

@@ -69,6 +69,7 @@ class SettingsScreenTest {
         var report = DraftsReport(emptyList())
         override fun setRememberPosition(on: Boolean) { calls += "position=$on" }
         override fun setKeepScreenOn(on: Boolean) { calls += "keepScreenOn=$on" }
+        override fun setVolumeKeys(on: Boolean) { calls += "volumeKeys=$on" }
         override fun setDefaultZoom(zoom: DefaultZoom) { calls += "zoom=${zoom.key}" }
         override fun setAskBeforeLinks(on: Boolean) { calls += "links=$on" }
         override fun setPageColors(colors: com.tworabbitssoftware.foldmark.core.model.PageColors) { calls += "pages=${colors.key}" }
@@ -129,7 +130,7 @@ class SettingsScreenTest {
         for (t in listOf(
             SettingsTags.choice("mode", "system"), SettingsTags.choice("mode", "light"), SettingsTags.choice("mode", "dark"),
             SettingsTags.choice("theme", "ink"), SettingsTags.choice("theme", "sage"), SettingsTags.choice("theme", "plum"), SettingsTags.choice("theme", "ember"), SettingsTags.choice("theme", "wallpaper"),
-            SettingsTags.REMEMBER_POSITION, SettingsTags.choice("zoom", "fit_width"), SettingsTags.choice("zoom", "fit_page"), SettingsTags.ASK_LINKS, SettingsTags.KEEP_SCREEN_ON,
+            SettingsTags.REMEMBER_POSITION, SettingsTags.choice("zoom", "fit_width"), SettingsTags.choice("zoom", "fit_page"), SettingsTags.ASK_LINKS, SettingsTags.KEEP_SCREEN_ON, SettingsTags.VOLUME_KEYS,
             SettingsTags.SAVE_AUTOMATICALLY, SettingsTags.REMEMBER_RECENT, SettingsTags.CLEAR_RECENT, SettingsTags.DELETE_DRAFTS, SettingsTags.RESET_ALL,
         )) tag(t).performScrollTo().assertIsDisplayed()
         assertTrue("without a Help screen there is no Help row, not a dead one", compose.onAllNodesWithTagCount(SettingsTags.HELP) == 0)
@@ -163,6 +164,7 @@ class SettingsScreenTest {
         tag(SettingsTags.REMEMBER_POSITION).performScrollTo().assertIsOn()
         tag(SettingsTags.ASK_LINKS).performScrollTo().assertIsOn()
         tag(SettingsTags.KEEP_SCREEN_ON).performScrollTo().assertIsOff() // F-99: off by default
+        tag(SettingsTags.VOLUME_KEYS).performScrollTo().assertIsOff() // F-24: off by default
         tag(SettingsTags.choice("zoom", "fit_width")).performScrollTo().assertIsSelected()
         tag(SettingsTags.choice("mode", "system")).assertIsSelected()
         tag(SettingsTags.choice("theme", "ink")).assertIsSelected()
@@ -175,10 +177,11 @@ class SettingsScreenTest {
         tapped(SettingsTags.REMEMBER_POSITION)
         tapped(SettingsTags.ASK_LINKS)
         tapped(SettingsTags.KEEP_SCREEN_ON)
+        tapped(SettingsTags.VOLUME_KEYS)
         tapped(SettingsTags.choice("zoom", "fit_page"))
         tapped(SettingsTags.choice("mode", "dark"))
         tapped(SettingsTags.choice("theme", "plum"))
-        assertEquals(listOf("autosave=true", "recent=false", "position=false", "links=false", "keepScreenOn=true", "zoom=fit_page", "mode=dark", "theme=plum"), actions.calls)
+        assertEquals(listOf("autosave=true", "recent=false", "position=false", "links=false", "keepScreenOn=true", "volumeKeys=true", "zoom=fit_page", "mode=dark", "theme=plum"), actions.calls)
     }
 
     @Test fun theStateTheAppGivesIsWhatTheScreenShows() {

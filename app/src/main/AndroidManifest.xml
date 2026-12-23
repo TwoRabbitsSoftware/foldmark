@@ -4,6 +4,16 @@
 
     <!-- No INTERNET and no storage permission (OD-07): files come through the system picker, nothing leaves the phone. -->
 
+    <!-- Look up (F-35, 0.9.3): lets the app ask which apps take text (Android's "process text") on Android 11 and later, so that SH-13 can list them. It is NOT a permission: the manifest still has no
+         uses-permission and no QUERY_ALL_PACKAGES, and it names no package. Asking sends nothing; the selected words go only to the app the person picks, at that tap. A test compares this entry
+         (ManifestMatchesFormatsTest). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT" />
+            <data android:mimeType="text/plain" />
+        </intent>
+    </queries>
+
     <application
         android:name=".FoldmarkApp"
         android:allowBackup="false"

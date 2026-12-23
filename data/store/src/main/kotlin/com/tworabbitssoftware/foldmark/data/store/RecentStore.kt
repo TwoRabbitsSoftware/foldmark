@@ -330,6 +330,11 @@ class RecentPrefs(private val file: File) : StylusPrefs, SigningPrefs {
         get() = values()["keep_screen_on"] == "true"
         set(value) = put("keep_screen_on", value.toString())
 
+    /** "Volume keys turn pages" (F-24, 0.9.3; **off by default**): only an explicitly written "true" turns it on; a missing or damaged file reads as off. */
+    var volumeKeys: Boolean
+        get() = values()["volume_keys"] == "true"
+        set(value) = put("volume_keys", value.toString())
+
     /** "Default zoom for new documents" (F-11; fit width by default). */
     var defaultZoom: DefaultZoom
         get() = DefaultZoom.of(values()["default_zoom"])

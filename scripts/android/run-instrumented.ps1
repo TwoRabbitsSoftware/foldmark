@@ -24,6 +24,10 @@
 #          while a document is open, and the document comes back (WO-3, WO-7). Pass a small -Tests class when only this is wanted.
 # -NightStartup  after the instrumented run, run scripts\device-tests\night-startup.ps1 on this emulator (K7): the start-up screen is dark with Night chosen and light again with Normal (Android 13 and later;
 #          nothing to check on an older Android). Needs the debug APK and its test APK, which the run installs. Pass a small -Tests class when only this is wanted.
+# -VolumeKeysBoth  after the instrumented run, run scripts\device-tests\volume-keys-both.ps1 on this emulator (F-24, the review's MINOR-5): both volume keys held start the accessibility shortcut and the view does
+#          not move; the screenshot chord (volume down with power) too. Needs the debug APK and its test APK, which the run installs. Pass a small -Tests class when only this is wanted.
+# The run ends with how many tests ran, passed, skipped themselves (an assumption that failed, for example on the wrong kind of phone) and failed, and the name and reason of each skipped test
+#          (scripts\android\instrument-outcome.ps1, from `am instrument -r`). A skip does not fail the run; a run in which every test skipped does.
 # -Kill    after the instrumented run, run the host-driven kill scenarios (see scripts\android\kill-scenarios.ps1).
 # Read-only (the default): every instance is started with the emulator's -read-only, so its writes go to a temporary overlay that is thrown away at exit. Nothing a run does (settings,
 #          a density override, the installed APKs) stays in the AVD, and the SAME AVD can run in both slots at once: the emulator refuses a second instance of one AVD unless EVERY
@@ -48,6 +52,7 @@ param(
     [switch]$Kill,
     [switch]$ProcessDeath,
     [switch]$NightStartup,
+    [switch]$VolumeKeysBoth,
     [string]$DebugApk = '',
     [string]$TestApk = '',
     [string]$AppPackage = 'com.tworabbitssoftware.foldmark',
@@ -63,6 +68,7 @@ $ErrorActionPreference = 'Stop'
 if ($ThreeButton -and $Writable) { throw '-ThreeButton is for read-only runs: a writable AVD would keep 3-button navigation' }
 . (Join-Path $PSScriptRoot 'emulator-slot.ps1')
 . (Join-Path $PSScriptRoot 'system-dialog.ps1')
+. (Join-Path $PSScriptRoot 'instrument-outcome.ps1')
 $slotInfo = Get-EmulatorSlot $Slot
 $otherInfo = Get-EmulatorSlot (3 - $Slot)
 $serial = $slotInfo.Serial
@@ -281,7 +287,8 @@ try {
         Start-Sleep 25
         Write-Host "3-button navigation is on for the tests (-ThreeButton); gesture navigation is put back right after them"
     }
-    $args = @('shell', 'am', 'instrument', '-w')
+    # -r: the raw status of every test, which is what tells a test that passed from one that skipped itself (an assumption that failed); the text it ends with ("OK (n tests)") is still in the file
+    $args = @('shell', 'am', 'instrument', '-w', '-r')
     if ($Tests) { $args += @('-e', 'class', $Tests) }
     $args += "$pkg.test/androidx.test.runner.AndroidJUnitRunner"
     $result = Join-Path $OutDir "instrument-$Avd.txt"
@@ -331,8 +338,12 @@ try {
     $phoneUp = ((-not $gaveUp) -or ($voidEarly.Count -gt 0)) -and (Test-DeviceAliveTwice 10)
     if (-not $phoneUp) { Write-Host "the device $serial does not answer after the run: no phone log, no files pulled, no kill scenarios or process-death script" }
     $text = Get-Content $result -Raw
-    $ok = $text -match '(?m)^OK \((\d+) tests?\)'
-    $count = if ($ok) { $Matches[1] } else { '?' }
+    # which tests skipped themselves (a skip does not fail the run), and whether the run passed, failing safe: "OK (0 tests)", a failed or unfinished test in the raw status, or a run in which EVERY test skipped is not a pass
+    $outcome = Get-InstrumentOutcome $text
+    $verdict = Get-RunVerdict $text $outcome
+    $ok = $verdict.Ok
+    $count = $verdict.Count
+    Format-InstrumentOutcome $outcome | ForEach-Object { Write-Host $_ }
     # was it the phone's own system? (the log is read whole: the early stop above only catches the out-of-memory)
     if ($logcatProc) { Start-Sleep 2 }
     $systemFailure = @(Find-SystemFailure $logFull)
@@ -340,7 +351,7 @@ try {
     if ($ok) { Write-Host ("RESULT OK: $count tests on $Avd" + $(if ($systemFailure.Count -gt 0) { ' (note: see the system failures above; the tests passed all the same)' } else { '' })) }
     elseif ($systemFailure.Count -gt 0) { $voidRun = $true; Write-Host "RESULT VOID on ${Avd}: the emulator's system failed (the launcher or SystemUI ran out of memory or died), so this run says nothing about the change. Run it again. (see $result and $logFull)" }
     elseif ($gaveUp -or -not $phoneUp) { $voidRun = $true; Write-Host "RESULT VOID on ${Avd}: the emulator is gone (crashed?) or stopped answering; results VOID (see $result)" }
-    else { Write-Host "RESULT FAILED on $Avd (see $result)" }
+    else { Write-Host ("RESULT FAILED on ${Avd}: " + $(if ($verdict.Reason) { "$($verdict.Reason) " } else { '' }) + "(see $result)") }
     $exitCode = if ($ok) { 0 } else { 1 }
     if (-not $ok) {
         # A failure that cannot be explained afterwards (the reviewer's 27 engine-open failures were gone on the next run) needs the phone's own log: keep the last part.
@@ -377,7 +388,7 @@ try {
 
     # the host-driven scripts below need the phone: if it died during the run they are not started (said so), and the run still ends and gives its slot back
     $stillThere = $phoneUp
-    if (-not $stillThere -and ($Kill -or $ProcessDeath -or $NightStartup)) { $exitCode = 1 }
+    if (-not $stillThere -and ($Kill -or $ProcessDeath -or $NightStartup -or $VolumeKeysBoth)) { $exitCode = 1 }
     if ($Kill -and $stillThere) {
         $killScript = Join-Path $PSScriptRoot 'kill-scenarios.ps1'
         if (Test-Path $killScript) {
@@ -388,6 +399,11 @@ try {
     if ($NightStartup -and $stillThere) {
         $nightScript = Join-Path $root 'scripts\device-tests\night-startup.ps1'
         & $nightScript -Out (Join-Path $OutDir "night-startup-$Avd") -Slot $Slot -LockFile $LockFile -Avd $Avd *>&1 | Tee-Object (Join-Path $OutDir "night-startup-$Avd.txt")
+        if ($LASTEXITCODE -ne 0) { $exitCode = 1 }
+    }
+    if ($VolumeKeysBoth -and $stillThere) {
+        $bothScript = Join-Path $root 'scripts\device-tests\volume-keys-both.ps1'
+        & $bothScript -Out (Join-Path $OutDir "volume-keys-both-$Avd") -Slot $Slot -LockFile $LockFile -Avd $Avd *>&1 | Tee-Object (Join-Path $OutDir "volume-keys-both-$Avd.txt")
         if ($LASTEXITCODE -ne 0) { $exitCode = 1 }
     }
     if ($ProcessDeath -and $stillThere) {

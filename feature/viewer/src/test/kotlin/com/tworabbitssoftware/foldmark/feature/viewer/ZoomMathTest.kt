@@ -224,10 +224,10 @@ class DocumentMenuOrderTest {
     }
 
     @Test fun `rows come in the fixed order of the specification whatever order they were given in`() {
-        val shuffled = listOf(DocumentMenuRowId.DiscardChanges, DocumentMenuRowId.Help, DocumentMenuRowId.SaveACopy, DocumentMenuRowId.Settings, DocumentMenuRowId.Share)
+        val shuffled = listOf(DocumentMenuRowId.DiscardChanges, DocumentMenuRowId.Help, DocumentMenuRowId.SaveACopy, DocumentMenuRowId.Settings, DocumentMenuRowId.Bookmark, DocumentMenuRowId.Share)
         assertEquals(
             listOf(
-                DocumentMenuRowId.SaveACopy, DocumentMenuRowId.Share, DocumentMenuRowId.Zoom,
+                DocumentMenuRowId.SaveACopy, DocumentMenuRowId.Share, DocumentMenuRowId.Bookmark, DocumentMenuRowId.Zoom,
                 DocumentMenuRowId.Settings, DocumentMenuRowId.Help, DocumentMenuRowId.DiscardChanges,
             ),
             orderedMenuRows(shuffled.map(::row)),
