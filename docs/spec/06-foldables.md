@@ -219,7 +219,9 @@ unfold mid-task**.
 | SH-10 Form choice list | Over the page | Anchored to the field | Anchored to the field | Sheet; scrolls | Same side as the field | Bottom half | Not offered | Over the page | Choice in progress kept |
 | SH-11 File actions | Over the list | Anchored to the file | Anchored to the file | Menu; scrolls | Not across the fold | Normal | Open and Remove only | Over the list | Stays open for the same file |
 | SH-12 View options (v1) | Over the page | Anchored | Anchored | Sheet; scrolls | One side | Bottom half | Not offered | Over the page | Stays open |
-| SH-13 Look up with (0.9.3) | Sheet over the page | Anchored to the selection card | Anchored to the selection card | Sheet; scrolls | On the selection's side, never across the fold | Bottom half | Offered; the list scrolls | Over the page | Stays open; the selection is kept |
+| SH-13 Look up with (0.9.3) | Sheet from the bottom, over the page | Sheet from the bottom, centred, at most 640 dp wide | Sheet from the bottom, centred, at most 640 dp wide | Sheet from the bottom; scrolls | Sheet from the bottom, centred, so it can cross the fold (note below) | Sheet from the bottom (the later layout; note below) | Offered; the list scrolls | Sheet from the bottom, over the page | Stays open; the selection is kept |
+
+**For a later cycle, all sheets together:** the sheets built from the bottom (SH-13 Look up with, and Save a copy, Share, signing, tool options and the others like them) open centred, at most 640 dp wide (Material's default), and are not kept off a half-open fold; today only the top bars, the page pane and the selection card (SH-07) are (rq-ceca026fda56, question 3; accepted for 0.9.3).
 
 ### Dialogs and system screens
 

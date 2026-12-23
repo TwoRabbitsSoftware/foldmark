@@ -12,9 +12,10 @@ cannot send anything off the phone.
 - **"Collected"** means sent off the phone by the app.
 - **"Shared"** means given to someone else.
 - **Sharing a file or opening a link** hands data to another app on the phone. Google lists an on-device transfer to another app as sharing, **except** a transfer 'based on a specific user-initiated action, where the user reasonably expects the data to be shared' (Play Console Help, Data safety). Foldmark only does this when the person taps Share and picks an app, or taps a link, so the answer stays **no data shared**.
+- **Look up (0.9.3)** hands only the selected words to the app the person picks, at that moment: a transfer the person starts, so it isn't sharing. The list of apps that can look up words comes from Android on the phone each time; it isn't kept or sent anywhere.
 
 Data that the app only keeps and uses on the phone is neither ("processed on device"), so Foldmark's
-recent files, settings, signatures and drafts do not count.
+recent files, settings, signatures, drafts and bookmarks (0.9.3) do not count.
 
 ## The questions, in the order the form asks them
 
@@ -31,7 +32,7 @@ the answers are:
 | Question | Answer | Why |
 |---|---|---|
 | Is all of the user data collected by your app encrypted in transit? | Not applicable: nothing is collected | As above |
-| Do you provide a way for users to request that their data is deleted? | Not applicable: nothing is collected. Everything the app keeps is on the phone, and can be cleared in Settings or removed by uninstalling | `help_privacy_2` and 09 "Privacy" |
+| Do you provide a way for users to request that their data is deleted? | Not applicable: nothing is collected. Everything the app keeps is on the phone. Settings can clear most of it (where you stopped reading in each file stays), and uninstalling removes all of it | `help_privacy_2` and 09 "Privacy" |
 | Does your app allow users to create an account? | **No** | There is no account of any kind |
 
 ### 2. Data types

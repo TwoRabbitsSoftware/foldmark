@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Foldmark privacy policy
 
-*Effective 12 December 2026 (updated from the version of 1 December 2026)*
+*Effective 23 December 2026 (updated from the version of 12 December 2026)*
 
 Foldmark is a PDF reader and editor for Android, made by Two Rabbits Software. This policy explains
 what happens to your information when you use it. **In short: Foldmark collects nothing, shares
@@ -18,6 +18,7 @@ receive no information about you from the app.
 
 To do its job, Foldmark keeps a few things in its own private storage on your phone:
 - the list of files you opened recently, and where you stopped reading;
+- your bookmarks, if you make any;
 - your settings, including the author name for annotations if you choose to set one (it is blank
   unless you type it, and Foldmark writes it into the files you mark up, as the author of your marks);
 - your saved signatures, if you make any;
@@ -26,8 +27,11 @@ To do its job, Foldmark keeps a few things in its own private storage on your ph
 
 **These never leave your phone,** except as the author of the marks in files you choose to share.
 They are not included in phone backups or in transfers to a new phone. You can clear the recent files,
-delete drafts and signatures, and clear the author name (empty its field, or use Reset all settings)
-in Settings, and uninstalling Foldmark removes all of it.
+delete drafts and signatures, delete your bookmarks, and clear the author name (empty its field, or
+use Reset all settings) in Settings, and uninstalling Foldmark removes all of it. Bookmarks stay when
+you clear the recent files; delete them with Delete all bookmarks in Settings. Where you stopped
+reading in each file is kept even when you clear the recent files, use Remove from list, use Reset
+all settings or turn off Remember reading position; uninstalling Foldmark removes it.
 
 ## Your files
 
@@ -38,8 +42,15 @@ into a copy: in your Downloads folder, or a place you pick.
 ## When something leaves the phone
 
 Only when you ask for it:
-- **Sharing:** when you share a file, it goes to the app you pick from Android's share menu.
-- **Links:** when you open a link in a document, it opens in your browser.
+- **Sharing:** when you share a file or selected text, it goes to the app you pick from Android's
+  share menu.
+- **Look up:** when you choose Look up for selected words, only those words go to the app you pick,
+  such as a dictionary or a translator.
+- **Links:** when you open a link in a document, a web link opens in your browser, a mail link in
+  your mail app, and a phone number in your phone app. The link to Foldmark's source code, in Help
+  and about, opens in your browser.
+- **Saving to a place you pick:** a copy you save through Android's picker goes to the place you
+  choose. If that place belongs to another app, such as a cloud drive, that app handles it.
 
 Those apps and websites follow their own privacy rules.
 

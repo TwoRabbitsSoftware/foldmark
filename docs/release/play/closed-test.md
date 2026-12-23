@@ -74,6 +74,10 @@ page.**
      end of the ⋮ menu: after asking, it throws away your unsaved changes without leaving the document. The
      back arrow at the top now finishes the form field you are typing in, instead of leaving the document and
      losing what you typed."
+   - **The update to 0.9.3** (the bundle `foldmark-0.9.3-4-9062313f.aab`):
+     "Adds your own bookmarks in PDFs (⋮ menu, Bookmark this page; find them with the Contents button at
+     the top), an option to turn pages with the volume keys (Settings, Reading), and Look up: select words,
+     then tap Look up to send them to a dictionary or translator app you pick (it needs one installed)."
 
 ## After the 14 days
 

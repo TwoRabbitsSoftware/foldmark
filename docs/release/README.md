@@ -59,7 +59,9 @@ Play takes a `versionCode` **once** and refuses it again, so it must go up on ev
 public source without these options gets the defaults above:
 - vc1, `foldmark-0.9.0-1-82d9a735.aab`: `-VersionCode 1 -VersionName 0.9.0`;
 - vc2, `foldmark-0.9.1-2-5f8ad3f0.aab`: `-VersionCode 2 -VersionName 0.9.1` (the first upload to Play);
-- vc3, `foldmark-0.9.2-3-4fcd378c.aab`: `-VersionCode 3 -VersionName 0.9.2`.
+- vc3, `foldmark-0.9.2-3-4fcd378c.aab`: `-VersionCode 3 -VersionName 0.9.2`;
+- vc4, `foldmark-0.9.3-4-9062313f.aab`: `-VersionCode 4 -VersionName 0.9.3`
+  (SHA-256 9062313fa5c4b559b36d550c23a6804821c8772deeb0815f0ec1f309731c3c17, 18,479,888 bytes).
 
 Rule: **the next upload's versionCode is the last upload's plus one.** Keep the list in the lead's notes (the file name of every bundle says its versionCode). The phone-test build keeps its own `-test` ending
 on the name.
